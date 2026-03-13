@@ -88,15 +88,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         });
       }
 
-      // Fetch role
+      // Fetch role (pick highest privilege if multiple)
       const { data: roleData } = await supabase
         .from('user_roles')
         .select('role')
-        .eq('user_id', userId)
-        .single();
+        .eq('user_id', userId);
 
-      if (roleData) {
-        setRole(roleData.role as AppRole);
+      if (roleData && roleData.length > 0) {
+        const priorityOrder: AppRole[] = ['admin', 'gerente', 'corretor'];
+        const bestRole = priorityOrder.find(r => roleData.some(rd => rd.role === r)) || 'corretor';
+        setRole(bestRole as AppRole);
       }
     } catch (error) {
       // Only log in development to avoid exposing internal details

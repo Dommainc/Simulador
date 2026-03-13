@@ -1,0 +1,1 @@
+DELETE FROM public.user_roles WHERE id = '27409a13-4671-4d36-9712-74df926ced74';

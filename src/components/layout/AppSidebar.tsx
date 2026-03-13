@@ -1,0 +1,190 @@
+import { useLocation, useNavigate } from 'react-router-dom';
+import { useAuth } from '@/contexts/AuthContext';
+import { NavLink } from '@/components/NavLink';
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  useSidebar,
+} from '@/components/ui/sidebar';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { ClipboardList, PlusCircle, User, LogOut, ChevronUp, ShieldCheck } from 'lucide-react';
+import dommaLogo from '@/assets/simbolo-domma.png';
+
+const menuItems = [
+  {
+    title: 'Nova Simulação',
+    url: '/dashboard/nova-simulacao',
+    icon: PlusCircle,
+  },
+  {
+    title: 'Meus Registros',
+    url: '/dashboard',
+    icon: ClipboardList,
+  },
+];
+
+export function AppSidebar() {
+  const { state } = useSidebar();
+  const collapsed = state === 'collapsed';
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { profile, signOut, isAdmin } = useAuth();
+
+  const handleSignOut = async () => {
+    await signOut();
+    navigate('/login');
+  };
+
+  const getInitials = (name: string) => {
+    return name
+      .split(' ')
+      .map((n) => n[0])
+      .join('')
+      .substring(0, 2)
+      .toUpperCase();
+  };
+
+  return (
+    <Sidebar collapsible="icon" className="border-r border-sidebar-border">
+      <SidebarHeader className="border-b border-sidebar-border p-4">
+        <div className={`flex items-center ${collapsed ? 'justify-center' : 'gap-3'}`}>
+          <div className="flex-shrink-0">
+            <img 
+              src={dommaLogo} 
+              alt="Domma" 
+              className={`object-contain transition-all duration-200 ${collapsed ? 'h-7 w-7' : 'h-8 w-8'}`}
+            />
+          </div>
+          {!collapsed && (
+            <div className="flex flex-col overflow-hidden">
+              <span className="font-semibold text-sidebar-foreground truncate">
+                Simulador de Pagamento
+              </span>
+              <span className="text-xs text-sidebar-foreground/60 truncate">
+                Intenção de Compra
+              </span>
+            </div>
+          )}
+        </div>
+      </SidebarHeader>
+
+      <SidebarContent className="p-2">
+        <SidebarGroup>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {menuItems.map((item) => {
+                const isActive = location.pathname === item.url;
+                return (
+                  <SidebarMenuItem key={item.title}>
+                    <SidebarMenuButton
+                      asChild
+                      isActive={isActive}
+                      tooltip={item.title}
+                    >
+                      {item.url === '/dashboard/nova-simulacao' ? (
+                        <button
+                          onClick={() => navigate(item.url, { state: { resetKey: Date.now() } })}
+                          className={`flex items-center gap-3 rounded-lg px-3 py-2 transition-colors hover:bg-sidebar-accent ${collapsed ? 'justify-center' : ''} ${isActive ? 'bg-sidebar-accent text-sidebar-primary font-medium' : ''}`}
+                        >
+                          <item.icon className="h-5 w-5 flex-shrink-0" />
+                          {!collapsed && <span>{item.title}</span>}
+                        </button>
+                      ) : (
+                        <NavLink
+                          to={item.url}
+                          className={`flex items-center gap-3 rounded-lg px-3 py-2 transition-colors hover:bg-sidebar-accent ${collapsed ? 'justify-center' : ''}`}
+                          activeClassName="bg-sidebar-accent text-sidebar-primary font-medium"
+                        >
+                          <item.icon className="h-5 w-5 flex-shrink-0" />
+                          {!collapsed && <span>{item.title}</span>}
+                        </NavLink>
+                      )}
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                );
+              })}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      </SidebarContent>
+
+      <SidebarFooter className="border-t border-sidebar-border p-2">
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <SidebarMenuButton
+                  size="lg"
+                  className={`w-full hover:bg-sidebar-accent rounded-lg ${collapsed ? 'justify-center' : ''}`}
+                  tooltip="Perfil"
+                >
+                  <Avatar className="h-8 w-8 flex-shrink-0">
+                    <AvatarFallback className="bg-sidebar-primary text-sidebar-primary-foreground text-sm font-semibold">
+                      {profile?.full_name ? getInitials(profile.full_name) : 'U'}
+                    </AvatarFallback>
+                  </Avatar>
+                  {!collapsed && (
+                    <>
+                      <div className="flex flex-col flex-1 text-left overflow-hidden">
+                        <span className="text-sm font-medium text-sidebar-foreground truncate">
+                          {profile?.full_name || 'Usuário'}
+                        </span>
+                        <span className="text-xs text-sidebar-foreground/60 truncate">
+                          {profile?.email || ''}
+                        </span>
+                      </div>
+                      <ChevronUp className="h-4 w-4 text-sidebar-foreground/60" />
+                    </>
+                  )}
+                </SidebarMenuButton>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                side="top"
+                align="start"
+                className="w-56 z-[100]"
+              >
+                <div className="px-2 py-1.5">
+                  <p className="text-sm font-medium">{profile?.full_name}</p>
+                  <p className="text-xs text-muted-foreground">{profile?.email}</p>
+                </div>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => navigate('/dashboard/perfil')}>
+                  <User className="mr-2 h-4 w-4" />
+                  Meu Perfil
+                </DropdownMenuItem>
+                {isAdmin && (
+                  <DropdownMenuItem onClick={() => navigate('/dashboard/admin')}>
+                    <ShieldCheck className="mr-2 h-4 w-4" />
+                    Painel Administrativo
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem 
+                  onClick={handleSignOut}
+                  className="text-destructive focus:text-destructive"
+                >
+                  <LogOut className="mr-2 h-4 w-4" />
+                  Sair
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarFooter>
+    </Sidebar>
+  );
+}

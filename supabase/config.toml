@@ -1,4 +1,1 @@
 project_id = "zqhpzajznrvfxurakcyx"
-
-[functions.bootstrap-admin]
-verify_jwt = false

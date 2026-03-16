@@ -85,16 +85,6 @@ export interface SimulationParams {
   modalidade?: 'MCMV' | 'SBPE' | 'Venda Direta';
 }
 
-export interface Campaign {
-  id?: string;
-  name: string;
-  discount_type?: 'fixed' | 'percentage';
-  discount_value?: number;
-  bonus_description?: string;
-  bonus_value?: number;
-  special_conditions?: string;
-  status: 'pendente' | 'aprovada' | 'rejeitada';
-}
 
 export interface PaymentFlowRow {
   month: number;

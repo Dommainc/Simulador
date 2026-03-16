@@ -91,10 +91,9 @@ export function calculateConstructionFee(
 export function generatePaymentFlow(
   approvalLetter: ApprovalLetter,
   params: SimulationParams,
-  campaigns: Campaign[]
 ): PaymentFlowRow[] {
   const flow: PaymentFlowRow[] = [];
-  const effectiveEntry = calculateEffectiveEntry(approvalLetter, campaigns);
+  const effectiveEntry = calculateEffectiveEntry(approvalLetter);
   const entryPayments = distributeEntryPayments(effectiveEntry, params);
   
   const startDate = new Date(params.simulation_start_date);

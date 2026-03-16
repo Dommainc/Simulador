@@ -5,7 +5,7 @@ import { WizardNavigation } from './WizardNavigation';
 import { ClientsStep } from './steps/ClientsStep';
 import { IntermediariesStep } from './steps/IntermediariesStep';
 import { PropertyStep } from './steps/PropertyStep';
-import { CampaignsStep } from './steps/CampaignsStep';
+
 import { ApprovalStep } from './steps/ApprovalStep';
 import { SimulationStep } from './steps/SimulationStep';
 import { CalculationsStep } from './steps/CalculationsStep';

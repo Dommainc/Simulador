@@ -2,7 +2,6 @@ import type {
   Client, 
   ApprovalLetter, 
   SimulationParams, 
-  Campaign,
   PaymentFlowRow, 
   IncomeCommitment,
   ConstructionPhase 
@@ -13,22 +12,9 @@ export function calculateTotalFamilyIncome(clients: Client[]): number {
 }
 
 export function calculateEffectiveEntry(
-  approvalLetter: ApprovalLetter,
-  campaigns: Campaign[]
+  approvalLetter: ApprovalLetter
 ): number {
-  let effectiveEntry = approvalLetter.entry_value || 0;
-  
-  for (const campaign of campaigns) {
-    if (campaign.status === 'aprovada' && campaign.discount_value) {
-      if (campaign.discount_type === 'fixed') {
-        effectiveEntry -= campaign.discount_value;
-      } else if (campaign.discount_type === 'percentage') {
-        effectiveEntry -= (effectiveEntry * campaign.discount_value) / 100;
-      }
-    }
-  }
-  
-  return Math.max(0, effectiveEntry);
+  return Math.max(0, approvalLetter.entry_value || 0);
 }
 
 export function distributeEntryPayments(
@@ -105,10 +91,9 @@ export function calculateConstructionFee(
 export function generatePaymentFlow(
   approvalLetter: ApprovalLetter,
   params: SimulationParams,
-  campaigns: Campaign[]
 ): PaymentFlowRow[] {
   const flow: PaymentFlowRow[] = [];
-  const effectiveEntry = calculateEffectiveEntry(approvalLetter, campaigns);
+  const effectiveEntry = calculateEffectiveEntry(approvalLetter);
   const entryPayments = distributeEntryPayments(effectiveEntry, params);
   
   const startDate = new Date(params.simulation_start_date);

@@ -20,7 +20,7 @@ function calculateProSolutoRealFromState(proposal: ProposalData): number {
     proposal.property,
     proposal.approval_letter,
     proposal.simulation_params,
-    proposal.campaigns
+    
   );
   return summary.proSolutoReal;
 }

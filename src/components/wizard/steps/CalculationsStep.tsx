@@ -43,15 +43,15 @@ import { FlowBalanceSummary } from './FlowBalanceSummary';
 
 export function CalculationsStep() {
   const { state, dispatch } = useProposal();
-  const { clients, approval_letter, simulation_params, campaigns, property, intermediary } = state.proposal;
+  const { clients, approval_letter, simulation_params, property, intermediary } = state.proposal;
 
   const [showConfirmDialog, setShowConfirmDialog] = useState(false);
 
   const totalIncome = useMemo(() => calculateTotalFamilyIncome(clients), [clients]);
 
   const summary = useMemo(
-    () => calculateProSolutoSummary(property, approval_letter, simulation_params, campaigns),
-    [property, approval_letter, simulation_params, campaigns]
+    () => calculateProSolutoSummary(property, approval_letter, simulation_params),
+    [property, approval_letter, simulation_params]
   );
 
   const { getById: getEmpreendimentoById } = useEmpreendimentoData();

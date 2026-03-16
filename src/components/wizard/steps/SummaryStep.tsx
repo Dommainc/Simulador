@@ -49,7 +49,7 @@ export function SummaryStep({ actionsRef, initialSimulationId }: SummaryStepProp
   const { user } = useAuth();
   const { setOpen: setSidebarOpen, setOpenMobile } = useSidebar();
   const { proposal, isPresentationMode } = state;
-  const { clients, intermediary, property, approval_letter, simulation_params, campaigns } = proposal;
+  const { clients, intermediary, property, approval_letter, simulation_params } = proposal;
 
   const [isSaving, setIsSaving] = useState(false);
   const [savedSimulationId, setSavedSimulationId] = useState<string | null>(initialSimulationId || null);
@@ -58,8 +58,8 @@ export function SummaryStep({ actionsRef, initialSimulationId }: SummaryStepProp
   const totalIncome = useMemo(() => calculateTotalFamilyIncome(clients), [clients]);
 
   const summary = useMemo(
-    () => calculateProSolutoSummary(property, approval_letter, simulation_params, campaigns),
-    [property, approval_letter, simulation_params, campaigns]
+    () => calculateProSolutoSummary(property, approval_letter, simulation_params),
+    [property, approval_letter, simulation_params]
   );
 
   const { getById: getEmpreendimentoById } = useEmpreendimentoData();

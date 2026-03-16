@@ -6,7 +6,6 @@ import type {
   Property, 
   ApprovalLetter, 
   SimulationParams,
-  Campaign,
   WizardStep
 } from '@/types/proposal';
 import type { ProSolutoFlowRow } from '@/lib/proSolutoCalculations';
@@ -71,7 +70,7 @@ const initialProposalData: ProposalData = {
   property: defaultProperty,
   approval_letter: defaultApprovalLetter,
   simulation_params: defaultSimulationParams,
-  campaigns: [],
+  
 };
 
 interface ManualFlowState {
@@ -102,10 +101,6 @@ type ProposalAction =
   | { type: 'UPDATE_PROPERTY'; payload: Property }
   | { type: 'UPDATE_APPROVAL_LETTER'; payload: ApprovalLetter }
   | { type: 'UPDATE_SIMULATION_PARAMS'; payload: SimulationParams }
-  | { type: 'UPDATE_CAMPAIGNS'; payload: Campaign[] }
-  | { type: 'ADD_CAMPAIGN'; payload: Campaign }
-  | { type: 'UPDATE_CAMPAIGN'; payload: { index: number; campaign: Campaign } }
-  | { type: 'REMOVE_CAMPAIGN'; payload: number }
   | { type: 'UPDATE_MANUAL_FLOW'; payload: ManualFlowState | null }
   | { type: 'RESET_PROPOSAL' };
 
@@ -157,34 +152,6 @@ function proposalReducer(state: ProposalState, action: ProposalAction): Proposal
       return { ...state, proposal: { ...state.proposal, approval_letter: action.payload } };
     case 'UPDATE_SIMULATION_PARAMS':
       return { ...state, proposal: { ...state.proposal, simulation_params: action.payload } };
-    case 'UPDATE_CAMPAIGNS':
-      return { ...state, proposal: { ...state.proposal, campaigns: action.payload } };
-    case 'ADD_CAMPAIGN':
-      return {
-        ...state,
-        proposal: {
-          ...state.proposal,
-          campaigns: [...state.proposal.campaigns, action.payload],
-        },
-      };
-    case 'UPDATE_CAMPAIGN':
-      return {
-        ...state,
-        proposal: {
-          ...state.proposal,
-          campaigns: state.proposal.campaigns.map((c, i) =>
-            i === action.payload.index ? action.payload.campaign : c
-          ),
-        },
-      };
-    case 'REMOVE_CAMPAIGN':
-      return {
-        ...state,
-        proposal: {
-          ...state.proposal,
-          campaigns: state.proposal.campaigns.filter((_, i) => i !== action.payload),
-        },
-      };
     case 'UPDATE_MANUAL_FLOW':
       return { ...state, manualFlow: action.payload };
     case 'RESET_PROPOSAL':

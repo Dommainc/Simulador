@@ -50,8 +50,8 @@ export function CalculationsStep() {
   const totalIncome = useMemo(() => calculateTotalFamilyIncome(clients), [clients]);
 
   const summary = useMemo(
-    () => calculateProSolutoSummary(property, approval_letter, simulation_params, campaigns),
-    [property, approval_letter, simulation_params, campaigns]
+    () => calculateProSolutoSummary(property, approval_letter, simulation_params),
+    [property, approval_letter, simulation_params]
   );
 
   const { getById: getEmpreendimentoById } = useEmpreendimentoData();

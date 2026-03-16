@@ -6,7 +6,6 @@ import type {
   Property, 
   ApprovalLetter, 
   SimulationParams,
-  Campaign,
   WizardStep
 } from '@/types/proposal';
 import type { ProSolutoFlowRow } from '@/lib/proSolutoCalculations';

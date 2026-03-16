@@ -2,7 +2,6 @@ import type {
   Client, 
   ApprovalLetter, 
   SimulationParams, 
-  Campaign,
   PaymentFlowRow, 
   IncomeCommitment,
   ConstructionPhase 

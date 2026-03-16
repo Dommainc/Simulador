@@ -49,7 +49,7 @@ export function SummaryStep({ actionsRef, initialSimulationId }: SummaryStepProp
   const { user } = useAuth();
   const { setOpen: setSidebarOpen, setOpenMobile } = useSidebar();
   const { proposal, isPresentationMode } = state;
-  const { clients, intermediary, property, approval_letter, simulation_params, campaigns } = proposal;
+  const { clients, intermediary, property, approval_letter, simulation_params } = proposal;
 
   const [isSaving, setIsSaving] = useState(false);
   const [savedSimulationId, setSavedSimulationId] = useState<string | null>(initialSimulationId || null);

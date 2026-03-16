@@ -153,34 +153,6 @@ function proposalReducer(state: ProposalState, action: ProposalAction): Proposal
       return { ...state, proposal: { ...state.proposal, approval_letter: action.payload } };
     case 'UPDATE_SIMULATION_PARAMS':
       return { ...state, proposal: { ...state.proposal, simulation_params: action.payload } };
-    case 'UPDATE_CAMPAIGNS':
-      return { ...state, proposal: { ...state.proposal, campaigns: action.payload } };
-    case 'ADD_CAMPAIGN':
-      return {
-        ...state,
-        proposal: {
-          ...state.proposal,
-          campaigns: [...state.proposal.campaigns, action.payload],
-        },
-      };
-    case 'UPDATE_CAMPAIGN':
-      return {
-        ...state,
-        proposal: {
-          ...state.proposal,
-          campaigns: state.proposal.campaigns.map((c, i) =>
-            i === action.payload.index ? action.payload.campaign : c
-          ),
-        },
-      };
-    case 'REMOVE_CAMPAIGN':
-      return {
-        ...state,
-        proposal: {
-          ...state.proposal,
-          campaigns: state.proposal.campaigns.filter((_, i) => i !== action.payload),
-        },
-      };
     case 'UPDATE_MANUAL_FLOW':
       return { ...state, manualFlow: action.payload };
     case 'RESET_PROPOSAL':

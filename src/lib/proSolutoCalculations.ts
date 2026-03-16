@@ -59,8 +59,7 @@ export interface IncomeBasedFlowResult {
 export function calculateProSolutoSummary(
   property: Property,
   approvalLetter: ApprovalLetter,
-  simulationParams: SimulationParams,
-  campaigns: Campaign[]
+  simulationParams: SimulationParams
 ): ProSolutoSummary {
   const saleValue = property.sale_value || 0;
   const appraisalValue = property.appraisal_value || 0;
@@ -70,17 +69,7 @@ export function calculateProSolutoSummary(
   const entryAto = simulationParams.entry_ato || 0;
   const firstInstallment = approvalLetter.first_installment || 0;
   
-  // Apply campaign discounts
   let totalDiscount = simulationParams.discount || 0;
-  for (const campaign of campaigns) {
-    if (campaign.status === 'aprovada' && campaign.discount_value) {
-      if (campaign.discount_type === 'fixed') {
-        totalDiscount += campaign.discount_value;
-      } else if (campaign.discount_type === 'percentage') {
-        totalDiscount += (saleValue * campaign.discount_value) / 100;
-      }
-    }
-  }
   
   const documentationCost = simulationParams.has_documentation 
     ? appraisalValue * 0.05 

@@ -113,7 +113,7 @@ export interface ProposalData {
   property: Property;
   approval_letter: ApprovalLetter;
   simulation_params: SimulationParams;
-  campaigns: Campaign[];
+  
   payment_flow?: PaymentFlowRow[];
   income_commitment?: IncomeCommitment;
   notes?: string;

@@ -215,7 +215,6 @@ const stepOrder: WizardStep[] = [
   'clients',
   'intermediaries',
   'property',
-  'campaigns',
   'approval',
   'simulation',
   'calculations',

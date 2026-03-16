@@ -211,8 +211,6 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
         return <IntermediariesStep />;
       case 'property':
         return <PropertyStep />;
-      case 'campaigns':
-        return <CampaignsStep />;
       case 'approval':
         return <ApprovalStep />;
       case 'simulation':

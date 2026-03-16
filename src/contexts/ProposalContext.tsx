@@ -71,7 +71,7 @@ const initialProposalData: ProposalData = {
   property: defaultProperty,
   approval_letter: defaultApprovalLetter,
   simulation_params: defaultSimulationParams,
-  campaigns: [],
+  
 };
 
 interface ManualFlowState {

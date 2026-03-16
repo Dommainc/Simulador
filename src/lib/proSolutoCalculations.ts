@@ -1,4 +1,4 @@
-import type { ApprovalLetter, SimulationParams, Property, Campaign, Client } from '@/types/proposal';
+import type { ApprovalLetter, SimulationParams, Property, Client } from '@/types/proposal';
 import { 
   getEmpreendimentoById, 
   calculateMonthlyConstructionFee,

@@ -5,7 +5,7 @@ import { WizardNavigation } from './WizardNavigation';
 import { ClientsStep } from './steps/ClientsStep';
 import { IntermediariesStep } from './steps/IntermediariesStep';
 import { PropertyStep } from './steps/PropertyStep';
-import { CampaignsStep } from './steps/CampaignsStep';
+
 import { ApprovalStep } from './steps/ApprovalStep';
 import { SimulationStep } from './steps/SimulationStep';
 import { CalculationsStep } from './steps/CalculationsStep';
@@ -65,7 +65,7 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
         }
         // Go to summary step
         dispatch({ type: 'SET_STEP', payload: 'summary' });
-        setCompletedSteps(['clients', 'intermediaries', 'property', 'campaigns', 'approval', 'simulation', 'calculations']);
+        setCompletedSteps(['clients', 'intermediaries', 'property', 'approval', 'simulation', 'calculations']);
         toast({
           title: 'Simulação carregada',
           description: 'Os dados da simulação foram restaurados.',
@@ -211,8 +211,6 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
         return <IntermediariesStep />;
       case 'property':
         return <PropertyStep />;
-      case 'campaigns':
-        return <CampaignsStep />;
       case 'approval':
         return <ApprovalStep />;
       case 'simulation':

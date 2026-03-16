@@ -135,7 +135,6 @@ export type WizardStep =
   | 'clients'
   | 'intermediaries'
   | 'property'
-  | 'campaigns'
   | 'approval'
   | 'simulation'
   | 'calculations'
@@ -145,9 +144,8 @@ export const WIZARD_STEPS: { key: WizardStep; label: string; number: number }[] 
   { key: 'clients', label: 'Clientes', number: 1 },
   { key: 'intermediaries', label: 'Intermediadores', number: 2 },
   { key: 'property', label: 'Imóvel', number: 3 },
-  { key: 'campaigns', label: 'Campanhas', number: 4 },
-  { key: 'approval', label: 'Carta de Aprovação', number: 5 },
-  { key: 'simulation', label: 'Parâmetros', number: 6 },
-  { key: 'calculations', label: 'Cálculos', number: 7 },
-  { key: 'summary', label: 'Resumo', number: 8 },
+  { key: 'approval', label: 'Carta de Aprovação', number: 4 },
+  { key: 'simulation', label: 'Parâmetros', number: 5 },
+  { key: 'calculations', label: 'Cálculos', number: 6 },
+  { key: 'summary', label: 'Resumo', number: 7 },
 ];

@@ -102,10 +102,6 @@ type ProposalAction =
   | { type: 'UPDATE_PROPERTY'; payload: Property }
   | { type: 'UPDATE_APPROVAL_LETTER'; payload: ApprovalLetter }
   | { type: 'UPDATE_SIMULATION_PARAMS'; payload: SimulationParams }
-  | { type: 'UPDATE_CAMPAIGNS'; payload: Campaign[] }
-  | { type: 'ADD_CAMPAIGN'; payload: Campaign }
-  | { type: 'UPDATE_CAMPAIGN'; payload: { index: number; campaign: Campaign } }
-  | { type: 'REMOVE_CAMPAIGN'; payload: number }
   | { type: 'UPDATE_MANUAL_FLOW'; payload: ManualFlowState | null }
   | { type: 'RESET_PROPOSAL' };
 

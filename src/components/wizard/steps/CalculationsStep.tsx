@@ -43,7 +43,7 @@ import { FlowBalanceSummary } from './FlowBalanceSummary';
 
 export function CalculationsStep() {
   const { state, dispatch } = useProposal();
-  const { clients, approval_letter, simulation_params, campaigns, property, intermediary } = state.proposal;
+  const { clients, approval_letter, simulation_params, property, intermediary } = state.proposal;
 
   const [showConfirmDialog, setShowConfirmDialog] = useState(false);
 

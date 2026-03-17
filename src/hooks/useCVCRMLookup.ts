@@ -2,73 +2,52 @@ import { useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import type { Client } from '@/types/proposal';
 
-interface CVCRMCliente {
-  nome_completo?: string;
-  nome?: string;
-  email?: string;
-  celular?: string;
-  telefone?: string;
-  fone?: string;
-  data_nascimento?: string;
-  nascimento?: string;
-  endereco?: string;
-  logradouro?: string;
-  bairro?: string;
-  cep?: string;
-  rg?: string;
-  estado_civil?: string;
-  estadoCivil?: string;
-  profissao?: string;
-  ocupacao?: string;
-}
-
 export function useCVCRMLookup() {
   const [isLooking, setIsLooking] = useState(false);
-  const [found, setFound] = useState<boolean | null>(null);
+  const [status, setStatus] = useState<'idle' | 'found' | 'not_found' | 'error'>('idle');
 
-  async function lookupByCPF(cpf: string): Promise<Partial<Client> | null> {
-    const cpfLimpo = cpf.replace(/\D/g, '');
-    if (cpfLimpo.length !== 11) return null;
+  async function lookupById(id: string): Promise<Partial<Client> | null> {
+    if (!id.trim()) return null;
 
     setIsLooking(true);
-    setFound(null);
+    setStatus('idle');
 
     try {
       const { data, error } = await supabase.functions.invoke('cv-crm-lookup', {
-        body: { cpf: cpfLimpo },
+        body: { id: id.trim() },
       });
 
       if (error || !data || data.error) {
-        setFound(false);
+        setStatus('not_found');
         return null;
       }
 
-      const cliente = (Array.isArray(data) ? data[0] : data) as CVCRMCliente;
-      if (!cliente?.nome_completo && !cliente?.nome) {
-        setFound(false);
+      const cliente = Array.isArray(data) ? data[0] : data;
+      if (!cliente) {
+        setStatus('not_found');
         return null;
       }
 
-      setFound(true);
+      setStatus('found');
       return {
-        full_name: cliente.nome_completo || cliente.nome || '',
-        email: cliente.email || '',
-        phone: cliente.celular || cliente.telefone || cliente.fone || '',
-        birth_date: cliente.data_nascimento || cliente.nascimento || '',
-        address: cliente.endereco || cliente.logradouro || '',
-        bairro: cliente.bairro || '',
-        cep: cliente.cep || '',
-        rg: cliente.rg || '',
+        full_name:    cliente.nome_completo || cliente.nome || '',
+        email:        cliente.email || '',
+        phone:        cliente.celular || cliente.telefone || cliente.fone || '',
+        birth_date:   cliente.data_nascimento || cliente.nascimento || '',
+        address:      cliente.endereco || cliente.logradouro || '',
+        bairro:       cliente.bairro || '',
+        cep:          cliente.cep || '',
+        rg:           cliente.rg || '',
         estado_civil: cliente.estado_civil || cliente.estadoCivil || '',
-        profissao: cliente.profissao || cliente.ocupacao || '',
+        profissao:    cliente.profissao || cliente.ocupacao || '',
       };
     } catch {
-      setFound(false);
+      setStatus('error');
       return null;
     } finally {
       setIsLooking(false);
     }
   }
 
-  return { lookupByCPF, isLooking, found };
+  return { lookupById, isLooking, status };
 }

@@ -102,33 +102,85 @@ export function ClientsStep() {
     dispatch({ type: 'UPDATE_CLIENTS', payload: updated });
   };
 
-  const handleCVCRMLookup = async (index: number) => {
-    const result = await lookupById(cvCrmId);
-    if (!result) return;
+  const handleCVCRMLookup = async () => {
+    const resultado = await lookupById(cvCrmId);
+    if (!resultado) return;
 
-    // Merge client data
-    const current = clients[index];
-    const merged = { ...current };
-    (Object.keys(result.client) as (keyof Client)[]).forEach((key) => {
-      const val = result.client[key];
-      if (val !== undefined && val !== '') {
-        (merged as any)[key] = val;
-      }
+    // 1. Preencher cliente principal no card atual
+    dispatch({
+      type: 'UPDATE_CLIENT',
+      payload: {
+        index: 0,
+        client: {
+          ...state.proposal.clients[0],
+          ...resultado.clientePrincipal,
+          isMainProponent: true,
+        },
+      },
     });
-    dispatch({ type: 'UPDATE_CLIENT', payload: { index, client: merged } });
 
-    // Auto-fill approval letter if financial data exists and fields are empty
-    const fin = result.financial;
-    const approval = state.proposal.approval_letter;
-    const hasFinancialData = fin.valor_aprovado || fin.valor_subsidio || fin.valor_fgts || fin.primeira_prestacao;
-    if (hasFinancialData) {
-      const updated = { ...approval };
-      if (fin.valor_subsidio && !approval.subsidy) updated.subsidy = fin.valor_subsidio;
-      if (fin.valor_fgts && !approval.fgts) updated.fgts = fin.valor_fgts;
-      if (fin.primeira_prestacao && !approval.first_installment) updated.first_installment = fin.primeira_prestacao;
-      if (fin.valor_aprovado && !approval.financed_value) updated.financed_value = fin.valor_aprovado;
-      dispatch({ type: 'UPDATE_APPROVAL_LETTER', payload: updated });
+    // 2. Remover associados existentes (índices > 0) antes de adicionar novos
+    const clientesAtuais = state.proposal.clients;
+    for (let i = clientesAtuais.length - 1; i >= 1; i--) {
+      dispatch({ type: 'REMOVE_CLIENT', payload: i });
     }
+
+    // 3. Adicionar cada associado como novo cliente
+    for (const assoc of resultado.associados) {
+      dispatch({
+        type: 'ADD_CLIENT',
+        payload: {
+          full_name:      assoc.full_name      || '',
+          cpf:            assoc.cpf            || '',
+          rg:             '',
+          phone:          assoc.phone          || '',
+          email:          assoc.email          || '',
+          birth_date:     assoc.birth_date     || '',
+          estado_civil:   assoc.estado_civil   || '',
+          monthly_income: assoc.monthly_income || 0,
+          address:        '',
+          bairro:         '',
+          cep:            '',
+          profissao:      '',
+          vinculo:        (assoc.vinculo as any) || 'Segundo Proponente',
+          isMainProponent: false,
+        },
+      });
+    }
+
+    // 4. Preencher carta de aprovação com dados financeiros
+    const fin = resultado.financeiro;
+    dispatch({
+      type: 'UPDATE_APPROVAL_LETTER',
+      payload: {
+        ...state.proposal.approval_letter,
+        approved_value:    fin.valor_aprovado,
+        financed_value:    fin.valor_aprovado,
+        subsidy:           fin.valor_subsidio,
+        fgts:              fin.valor_fgts,
+        first_installment: fin.valor_prestacao,
+      },
+    });
+
+    // 5. Preencher valor de avaliação no imóvel
+    if (fin.valor_avaliacao > 0) {
+      dispatch({
+        type: 'UPDATE_PROPERTY',
+        payload: {
+          ...state.proposal.property,
+          appraisal_value: fin.valor_avaliacao,
+        },
+      });
+    }
+
+    // 6. Toast de confirmação
+    const temAssociado = resultado.associados.length > 0;
+    toast({
+      title: "Dados preenchidos do CV CRM",
+      description: temAssociado
+        ? `Cliente principal e ${resultado.associados.length} associado(s) adicionados automaticamente. RG, endereço e profissão devem ser preenchidos manualmente.`
+        : "Dados do cliente principal preenchidos. RG, endereço e profissão devem ser preenchidos manualmente.",
+    });
   };
 
   const totalIncome = calculateTotalFamilyIncome(clients);

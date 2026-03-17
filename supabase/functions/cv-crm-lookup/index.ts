@@ -21,96 +21,84 @@ serve(async (req) => {
 
   try {
     const { id } = await req.json();
-
     if (!id) {
       return new Response(JSON.stringify({ error: "ID obrigatório" }), {
-        status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
     const CV_EMAIL  = Deno.env.get("CVCRM_EMAIL")  ?? "";
     const CV_TOKEN  = Deno.env.get("CVCRM_TOKEN")  ?? "";
-    const CV_DOMAIN = (Deno.env.get("CVCRM_DOMAIN") ?? "").replace(/\/+$/, "");
+    const CV_DOMAIN = Deno.env.get("CVCRM_DOMAIN") ?? "";
 
-    const headers = {
-      "email": CV_EMAIL,
-      "token": CV_TOKEN,
-      "Content-Type": "application/json",
-    };
-
-    const cleanId = String(id).replace(/[^a-zA-Z0-9]/g, "");
-
-    // Chamada 1: buscar o pré-cadastro pelo ID
-    const precadastroRes = await fetch(
-      `${CV_DOMAIN}/api/v1/comercial/precadastro/${cleanId}`,
-      { method: "GET", headers }
+    const response = await fetch(
+      `${CV_DOMAIN}/api/v1/comercial/precadastro/${id}`,
+      {
+        method: "GET",
+        headers: {
+          "email": CV_EMAIL,
+          "token": CV_TOKEN,
+          "Content-Type": "application/json",
+        },
+      }
     );
 
-    const precadastroText = await precadastroRes.text();
-    console.log("CV CRM precadastro - Status:", precadastroRes.status, "Body:", precadastroText);
-
-    if (!precadastroRes.ok) {
+    if (!response.ok) {
       return new Response(
-        JSON.stringify({ error: "Pré-cadastro não encontrado no CV CRM", status: precadastroRes.status }),
+        JSON.stringify({ error: "Pré-cadastro não encontrado no CV CRM" }),
         { status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
-    const precadastroData = JSON.parse(precadastroText);
-    const precadastro = precadastroData?.precadastros?.[0];
+    const data = await response.json();
+    const pre = data?.precadastros?.[0];
 
-    if (!precadastro) {
+    if (!pre) {
       return new Response(
         JSON.stringify({ error: "Pré-cadastro não encontrado" }),
         { status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
-    const clienteBasico = precadastro.cliente;
-    const idCliente = clienteBasico?.id;
+    const c = pre.cliente;
 
-    // Chamada 2: buscar dados completos do cliente (RG, endereço, profissão etc.)
-    let clienteCompleto: any = {};
-    if (idCliente) {
-      const clienteRes = await fetch(
-        `${CV_DOMAIN}/api/v1/pessoas/clientes/${idCliente}`,
-        { method: "GET", headers }
-      );
-      const clienteText = await clienteRes.text();
-      console.log("CV CRM cliente - Status:", clienteRes.status, "Body:", clienteText);
-      if (clienteRes.ok) {
-        const clienteData = JSON.parse(clienteText);
-        clienteCompleto = clienteData?.clientes?.[0] || clienteData || {};
-      }
-    }
+    const associados = (pre.associados || []).map((a: any) => ({
+      nome:            a.nome            || '',
+      documento:       a.documento       || '',
+      telefone:        a.telefone        || '',
+      email:           a.email           || '',
+      data_nasc:       a.data_nasc       || '',
+      estado_civil:    ESTADO_CIVIL_MAP[a.estado_civil] || '',
+      tipo_associacao: a.tipo_associacao || 'Segundo Proponente',
+    }));
 
-    // Montar resposta combinada
     const resultado = {
-      nome:           clienteBasico?.nome || '',
-      documento:      clienteBasico?.documento || '',
-      telefone:       clienteBasico?.telefone || '',
-      email:          clienteBasico?.email || '',
-      data_nasc:      clienteBasico?.data_nasc || '',
-      estado_civil:   ESTADO_CIVIL_MAP[clienteBasico?.estado_civil] || '',
-      rg:             clienteCompleto?.rg || clienteCompleto?.identidade || '',
-      profissao:      clienteCompleto?.profissao || clienteCompleto?.ocupacao || '',
-      cep:            clienteCompleto?.cep || clienteCompleto?.endereco?.cep || '',
-      endereco:       clienteCompleto?.endereco || clienteCompleto?.logradouro || '',
-      bairro:         clienteCompleto?.bairro || clienteCompleto?.endereco?.bairro || '',
-      renda_principal:    precadastro?.renda_cliente_principal || '',
-      valor_aprovado:     precadastro?.valor_aprovado || '',
-      valor_subsidio:     precadastro?.valor_subsidio || '',
-      valor_fgts:         precadastro?.valor_fgts || '',
-      primeira_prestacao: precadastro?.valor_prestacao || '',
+      cliente: {
+        nome:         c?.nome         || '',
+        documento:    c?.documento    || '',
+        telefone:     c?.telefone     || '',
+        email:        c?.email        || '',
+        data_nasc:    c?.data_nasc    || '',
+        estado_civil: ESTADO_CIVIL_MAP[c?.estado_civil] || '',
+        renda:        pre.renda_cliente_principal || '0',
+      },
+      associados,
+      financeiro: {
+        valor_avaliacao:     pre.valor_avaliacao     || '0',
+        valor_aprovado:      pre.valor_aprovado      || '0',
+        valor_subsidio:      pre.valor_subsidio      || '0',
+        valor_fgts:          pre.valor_fgts          || '0',
+        valor_prestacao:     pre.valor_prestacao     || '0',
+        prazo_financiamento: pre.prazo_financiamento || '0',
+        renda_total:         pre.renda_total         || '0',
+      },
     };
 
     return new Response(JSON.stringify(resultado), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
 
-  } catch (error) {
-    console.error("CV CRM lookup - Error:", error);
+  } catch {
     return new Response(
       JSON.stringify({ error: "Erro interno na Edge Function" }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }

@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState } from 'react';
 import { useProposal } from '@/contexts/ProposalContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -11,10 +11,11 @@ import { PhoneInput } from '@/components/ui/phone-input';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
-import { Plus, Trash2, User, Users, Loader2, Search, CheckCircle2, AlertTriangle, XCircle } from 'lucide-react';
+import { Plus, Trash2, User, Users, Loader2, Search, CheckCircle, AlertTriangle, XCircle } from 'lucide-react';
 import type { Client } from '@/types/proposal';
 import { formatCurrency, calculateTotalFamilyIncome } from '@/lib/calculations';
 import { useCVCRMLookup } from '@/hooks/useCVCRMLookup';
+import { toast } from '@/hooks/use-toast';
 
 const ESTADO_CIVIL_OPTIONS = [
   'Solteiro',

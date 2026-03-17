@@ -22,24 +22,25 @@ export function useCVCRMLookup() {
         return null;
       }
 
-      const cliente = Array.isArray(data) ? data[0] : data;
-      if (!cliente) {
+      // A resposta vem em { precadastros: [...] }
+      const precadastros = data.precadastros;
+      const pre = Array.isArray(precadastros) ? precadastros[0] : null;
+      if (!pre) {
         setStatus('not_found');
         return null;
       }
 
+      const cliente = pre.cliente || {};
+
       setStatus('found');
       return {
-        full_name:    cliente.nome_completo || cliente.nome || '',
+        full_name:    cliente.nome || '',
+        cpf:          cliente.documento || '',
         email:        cliente.email || '',
-        phone:        cliente.celular || cliente.telefone || cliente.fone || '',
-        birth_date:   cliente.data_nascimento || cliente.nascimento || '',
-        address:      cliente.endereco || cliente.logradouro || '',
-        bairro:       cliente.bairro || '',
-        cep:          cliente.cep || '',
-        rg:           cliente.rg || '',
-        estado_civil: cliente.estado_civil || cliente.estadoCivil || '',
-        profissao:    cliente.profissao || cliente.ocupacao || '',
+        phone:        cliente.telefone || '',
+        birth_date:   cliente.data_nasc || '',
+        estado_civil: String(cliente.estado_civil || ''),
+        monthly_income: pre.renda_cliente_principal ? parseFloat(pre.renda_cliente_principal) : 0,
       };
     } catch {
       setStatus('error');

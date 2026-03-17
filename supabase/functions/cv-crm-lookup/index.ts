@@ -24,7 +24,9 @@ serve(async (req) => {
     const CV_TOKEN  = Deno.env.get("CVCRM_TOKEN")  ?? "";
     const CV_DOMAIN = (Deno.env.get("CVCRM_DOMAIN") ?? "").replace(/\/+$/, "");
 
-    const url = `${CV_DOMAIN}/api/v1/comercial/precadastro/${id}`;
+    // Sanitiza o ID: remove #, espaços e caracteres especiais
+    const cleanId = String(id).replace(/[^a-zA-Z0-9]/g, "");
+    const url = `${CV_DOMAIN}/api/v1/comercial/precadastro/${cleanId}`;
     console.log("CV CRM lookup - URL:", url);
 
     const response = await fetch(url, {

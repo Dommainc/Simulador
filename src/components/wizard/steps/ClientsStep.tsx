@@ -251,13 +251,13 @@ export function ClientsStep() {
                     </div>
 
                     {status === 'found' && (
-                      <div className="flex items-center gap-1.5 text-xs text-green-600">
+                      <div className="flex items-center gap-1.5 text-xs text-primary">
                         <CheckCircle2 className="h-3.5 w-3.5" />
                         Dados preenchidos com sucesso a partir do CV CRM.
                       </div>
                     )}
                     {status === 'not_found' && (
-                      <div className="flex items-center gap-1.5 text-xs text-amber-600">
+                      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                         <AlertTriangle className="h-3.5 w-3.5" />
                         ID não encontrado no CV CRM. Preencha os dados manualmente.
                       </div>

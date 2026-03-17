@@ -25,10 +25,10 @@ serve(async (req) => {
 
     const cpfLimpo = cpf.replace(/\D/g, "");
 
-    const response = await fetch(
-      `${CV_DOMAIN}/api/v1/pessoas/clientes?cpf=${cpfLimpo}`,
+    // Tentativa 1: pré-cadastro (leads/prospectos)
+    let response = await fetch(
+      `${CV_DOMAIN}/api/cvio/precadastro?cpf=${cpfLimpo}`,
       {
-        method: "GET",
         headers: {
           email: CV_EMAIL,
           token: CV_TOKEN,
@@ -36,6 +36,20 @@ serve(async (req) => {
         },
       }
     );
+
+    // Tentativa 2: fallback para cliente final
+    if (!response.ok) {
+      response = await fetch(
+        `${CV_DOMAIN}/api/v1/pessoas/clientes?cpf=${cpfLimpo}`,
+        {
+          headers: {
+            email: CV_EMAIL,
+            token: CV_TOKEN,
+            "Content-Type": "application/json",
+          },
+        }
+      );
+    }
 
     if (!response.ok) {
       return new Response(

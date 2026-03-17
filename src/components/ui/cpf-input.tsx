@@ -6,6 +6,7 @@ import { validateCPF } from "@/lib/calculations";
 interface CPFInputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'value'> {
   value: string;
   onChange: (value: string) => void;
+  onBlur?: () => void;
   showValidation?: boolean;
 }
 

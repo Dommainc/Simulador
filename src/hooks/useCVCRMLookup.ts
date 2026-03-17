@@ -44,7 +44,7 @@ export function useCVCRMLookup() {
       }
 
       const cliente = (Array.isArray(data) ? data[0] : data) as CVCRMCliente;
-      if (!cliente?.nome_completo) {
+      if (!cliente?.nome_completo && !cliente?.nome) {
         setFound(false);
         return null;
       }

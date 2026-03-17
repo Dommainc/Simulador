@@ -4,16 +4,22 @@ import type { Client } from '@/types/proposal';
 
 interface CVCRMCliente {
   nome_completo?: string;
+  nome?: string;
   email?: string;
   celular?: string;
   telefone?: string;
+  fone?: string;
   data_nascimento?: string;
+  nascimento?: string;
   endereco?: string;
+  logradouro?: string;
   bairro?: string;
   cep?: string;
   rg?: string;
   estado_civil?: string;
+  estadoCivil?: string;
   profissao?: string;
+  ocupacao?: string;
 }
 
 export function useCVCRMLookup() {

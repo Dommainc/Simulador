@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef, useCallback } from 'react';
 import { useProposal } from '@/contexts/ProposalContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -10,9 +10,11 @@ import { CPFInput } from '@/components/ui/cpf-input';
 import { PhoneInput } from '@/components/ui/phone-input';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Plus, Trash2, User, Users } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Plus, Trash2, User, Users, Loader2, CheckCircle2, Info } from 'lucide-react';
 import type { Client } from '@/types/proposal';
 import { formatCurrency, calculateTotalFamilyIncome } from '@/lib/calculations';
+import { useCVCRMLookup } from '@/hooks/useCVCRMLookup';
 
 const ESTADO_CIVIL_OPTIONS = [
   'Solteiro',
@@ -22,7 +24,7 @@ const ESTADO_CIVIL_OPTIONS = [
   'Separado Judicialmente',
 ];
 
-const MAX_INCOME = 99999999; // 8 digits max
+const MAX_INCOME = 99999999;
 
 const emptyClient: Client = {
   full_name: '',
@@ -50,15 +52,11 @@ function formatRG(val: string): string {
   return val.replace(/\D/g, '').slice(0, 9);
 }
 
-// RG validation removed per business requirement - accept any numeric sequence
-
 function validateName(name: string): boolean {
-  // No numbers allowed
   return !/\d/.test(name);
 }
 
 function sanitizeName(val: string): string {
-  // Remove any digit from the name
   return val.replace(/\d/g, '');
 }
 
@@ -68,20 +66,28 @@ export function ClientsStep() {
   const [expandedClient, setExpandedClient] = useState<number | null>(
     clients.length === 0 ? 0 : null
   );
+  const { lookupByCPF, isLooking, found } = useCVCRMLookup();
+  // Track which client index had the last lookup and which fields were manually edited
+  const [lookupIndex, setLookupIndex] = useState<number | null>(null);
+  const manuallyEdited = useRef<Record<number, Set<string>>>({});
 
   const addClient = () => {
-    const newClient = { 
-      ...emptyClient, 
-      isMainProponent: clients.length === 0 
+    const newClient = {
+      ...emptyClient,
+      isMainProponent: clients.length === 0,
     };
     dispatch({ type: 'ADD_CLIENT', payload: newClient });
     setExpandedClient(clients.length);
   };
 
   const updateClient = (index: number, field: keyof Client, value: any) => {
-    // Clamp income
     if (field === 'monthly_income' && typeof value === 'number' && value > MAX_INCOME) {
       value = MAX_INCOME;
+    }
+    // Track manual edits (any field except cpf)
+    if (field !== 'cpf') {
+      if (!manuallyEdited.current[index]) manuallyEdited.current[index] = new Set();
+      manuallyEdited.current[index].add(field);
     }
     const updated = { ...clients[index], [field]: value };
     dispatch({ type: 'UPDATE_CLIENT', payload: { index, client: updated } });
@@ -92,6 +98,7 @@ export function ClientsStep() {
     if (expandedClient === index) {
       setExpandedClient(null);
     }
+    delete manuallyEdited.current[index];
   };
 
   const setMainProponent = (index: number) => {
@@ -101,6 +108,27 @@ export function ClientsStep() {
     }));
     dispatch({ type: 'UPDATE_CLIENTS', payload: updated });
   };
+
+  const handleCPFBlur = useCallback(async (index: number, cpf: string) => {
+    const cleaned = cpf.replace(/\D/g, '');
+    if (cleaned.length !== 11) return;
+
+    setLookupIndex(index);
+    const result = await lookupByCPF(cpf);
+    if (!result) return;
+
+    const edited = manuallyEdited.current[index] || new Set();
+    const current = clients[index];
+    const merged = { ...current };
+
+    (Object.keys(result) as (keyof Client)[]).forEach((key) => {
+      if (!edited.has(key) && result[key] !== undefined && result[key] !== '') {
+        (merged as any)[key] = result[key];
+      }
+    });
+
+    dispatch({ type: 'UPDATE_CLIENT', payload: { index, client: merged } });
+  }, [clients, dispatch, lookupByCPF]);
 
   const totalIncome = calculateTotalFamilyIncome(clients);
 
@@ -119,7 +147,6 @@ export function ClientsStep() {
         </Button>
       </div>
 
-      {/* Summary Card */}
       {clients.length > 0 && (
         <Card className="bg-primary/5 border-primary/20">
           <CardContent className="flex items-center justify-between py-4">
@@ -140,7 +167,6 @@ export function ClientsStep() {
         </Card>
       )}
 
-      {/* Client Cards */}
       {clients.length === 0 ? (
         <Card className="border-dashed">
           <CardContent className="flex flex-col items-center justify-center py-12">
@@ -153,13 +179,12 @@ export function ClientsStep() {
         </Card>
       ) : (
         <div className="space-y-4">
-          {clients.map((client, index) => {
-            return (
-            <Card 
-              key={index} 
+          {clients.map((client, index) => (
+            <Card
+              key={index}
               className={expandedClient === index ? 'ring-2 ring-primary' : ''}
             >
-              <CardHeader 
+              <CardHeader
                 className="cursor-pointer"
                 onClick={() => setExpandedClient(expandedClient === index ? null : index)}
               >
@@ -211,7 +236,7 @@ export function ClientsStep() {
                         checked={client.isMainProponent}
                         onCheckedChange={() => setMainProponent(index)}
                       />
-                      <Label 
+                      <Label
                         htmlFor={`main-${index}`}
                         className="text-sm cursor-pointer font-medium"
                       >
@@ -232,15 +257,42 @@ export function ClientsStep() {
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor={`cpf-${index}`}>CPF <span className="text-destructive">*</span></Label>
-                      <CPFInput
-                        id={`cpf-${index}`}
-                        value={client.cpf}
-                        onChange={(val) => updateClient(index, 'cpf', val)}
-                      />
+                      <div className="relative">
+                        <CPFInput
+                          id={`cpf-${index}`}
+                          value={client.cpf}
+                          onChange={(val) => updateClient(index, 'cpf', val)}
+                          onBlur={() => handleCPFBlur(index, client.cpf)}
+                        />
+                        {isLooking && lookupIndex === index && (
+                          <div className="absolute right-3 top-1/2 -translate-y-1/2">
+                            <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+                          </div>
+                        )}
+                      </div>
+                      {/* CV CRM feedback */}
+                      {lookupIndex === index && isLooking && (
+                        <p className="text-xs text-muted-foreground flex items-center gap-1">
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                          Consultando CV CRM...
+                        </p>
+                      )}
+                      {lookupIndex === index && !isLooking && found === true && (
+                        <Badge variant="default" className="bg-green-600 hover:bg-green-600 text-white text-xs gap-1">
+                          <CheckCircle2 className="h-3 w-3" />
+                          Dados preenchidos do CV CRM
+                        </Badge>
+                      )}
+                      {lookupIndex === index && !isLooking && found === false && (
+                        <p className="text-xs text-muted-foreground flex items-center gap-1">
+                          <Info className="h-3 w-3" />
+                          CPF não encontrado no CV CRM, preencha manualmente
+                        </p>
+                      )}
                     </div>
                   </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <Label htmlFor={`rg-${index}`}>RG <span className="text-destructive">*</span></Label>
                       <Input
@@ -387,12 +439,10 @@ export function ClientsStep() {
                       rows={3}
                     />
                   </div>
-
                 </CardContent>
               )}
             </Card>
-          );
-          })}
+          ))}
         </div>
       )}
     </div>

@@ -20,10 +20,9 @@ import { toast } from '@/hooks/use-toast';
 const ESTADO_CIVIL_OPTIONS = [
   'Solteiro',
   'Casado',
-  'Divorciado',
   'Viúvo',
-  'Separado Judicialmente',
-  'União Estável',
+  'Divorciado',
+  'Separado',
 ];
 
 const MAX_INCOME = 99999999;

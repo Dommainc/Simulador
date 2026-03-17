@@ -16,6 +16,8 @@ import type { Client } from '@/types/proposal';
 import { formatCurrency, calculateTotalFamilyIncome } from '@/lib/calculations';
 import { useCVCRMLookup } from '@/hooks/useCVCRMLookup';
 import { toast } from '@/hooks/use-toast';
+import { supabase } from '@/integrations/supabase/client';
+import { useEmpreendimentoData } from '@/hooks/useEmpreendimentoData';
 
 const ESTADO_CIVIL_OPTIONS = [
   'Solteiro',

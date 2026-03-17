@@ -74,8 +74,6 @@ serve(async (req) => {
       data_nasc:       a.data_nasc       || '',
       estado_civil:    ESTADO_CIVIL_MAP[a.estado_civil] || '',
       tipo_associacao: a.tipo_associacao || 'Segundo Proponente',
-      // Apenas para o primeiro associado — renda_total - renda_principal
-      // Se houver mais de um associado, dividir o saldo igualmente
       renda: index === 0
         ? rendaAssociado
         : rendaAssociado / (pre.associados.length),
@@ -107,6 +105,7 @@ serve(async (req) => {
         corretor_email:    pre.corretor?.email                || '',
         cca_company_name:  pre.empresa_correspondente?.nome   || '',
       },
+      empreendimento_nome: pre.empreendimento?.nome || '',
     };
 
     return new Response(JSON.stringify(resultado), {

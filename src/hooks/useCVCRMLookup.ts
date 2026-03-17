@@ -12,10 +12,18 @@ export interface CVCRMFinanceiro {
   renda_total:         number;
 }
 
+export interface CVCRMIntermediario {
+  imobiliaria_name: string;
+  corretor_name:    string;
+  corretor_email:   string;
+  cca_company_name: string;
+}
+
 export interface CVCRMResult {
   clientePrincipal: Partial<Client>;
   associados:       Partial<Client>[];
   financeiro:       CVCRMFinanceiro;
+  intermediario:    CVCRMIntermediario;
 }
 
 export function useCVCRMLookup() {
@@ -29,11 +37,11 @@ export function useCVCRMLookup() {
 
   function mapCliente(c: any, vinculo?: string): Partial<Client> {
     return {
-      full_name:      c.nome       || '',
-      cpf:            c.documento  || '',
-      phone:          c.telefone   || '',
-      email:          c.email      || '',
-      birth_date:     c.data_nasc  || '',
+      full_name:      c.nome         || '',
+      cpf:            c.documento    || '',
+      phone:          c.telefone     || '',
+      email:          c.email        || '',
+      birth_date:     c.data_nasc    || '',
       estado_civil:   c.estado_civil || '',
       monthly_income: parseValor(c.renda),
       rg:             '',
@@ -75,6 +83,12 @@ export function useCVCRMLookup() {
           valor_prestacao:     parseValor(data.financeiro.valor_prestacao),
           prazo_financiamento: parseValor(data.financeiro.prazo_financiamento),
           renda_total:         parseValor(data.financeiro.renda_total),
+        },
+        intermediario: {
+          imobiliaria_name: data.intermediario?.imobiliaria_name || '',
+          corretor_name:    data.intermediario?.corretor_name    || '',
+          corretor_email:   data.intermediario?.corretor_email   || '',
+          cca_company_name: data.intermediario?.cca_company_name || '',
         },
       };
 

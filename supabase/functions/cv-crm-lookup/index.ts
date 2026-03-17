@@ -8,10 +8,9 @@ const corsHeaders = {
 const ESTADO_CIVIL_MAP: Record<number, string> = {
   1: "Solteiro",
   2: "Casado",
-  3: "Divorciado",
-  4: "Viúvo",
-  5: "Separado Judicialmente",
-  6: "União Estável",
+  3: "Viúvo",
+  4: "Divorciado",
+  5: "Separado",
 };
 
 serve(async (req) => {
@@ -62,7 +61,12 @@ serve(async (req) => {
 
     const c = pre.cliente;
 
-    const associados = (pre.associados || []).map((a: any) => ({
+    // Calcular renda do associado = renda_total - renda_cliente_principal
+    const rendaTotal      = parseFloat(pre.renda_total             || '0') || 0;
+    const rendaPrincipal  = parseFloat(pre.renda_cliente_principal || '0') || 0;
+    const rendaAssociado  = rendaTotal - rendaPrincipal;
+
+    const associados = (pre.associados || []).map((a: any, index: number) => ({
       nome:            a.nome            || '',
       documento:       a.documento       || '',
       telefone:        a.telefone        || '',
@@ -70,6 +74,11 @@ serve(async (req) => {
       data_nasc:       a.data_nasc       || '',
       estado_civil:    ESTADO_CIVIL_MAP[a.estado_civil] || '',
       tipo_associacao: a.tipo_associacao || 'Segundo Proponente',
+      // Apenas para o primeiro associado — renda_total - renda_principal
+      // Se houver mais de um associado, dividir o saldo igualmente
+      renda: index === 0
+        ? rendaAssociado
+        : rendaAssociado / (pre.associados.length),
     }));
 
     const resultado = {
@@ -80,7 +89,7 @@ serve(async (req) => {
         email:        c?.email        || '',
         data_nasc:    c?.data_nasc    || '',
         estado_civil: ESTADO_CIVIL_MAP[c?.estado_civil] || '',
-        renda:        pre.renda_cliente_principal || '0',
+        renda:        rendaPrincipal,
       },
       associados,
       financeiro: {
@@ -90,7 +99,13 @@ serve(async (req) => {
         valor_fgts:          pre.valor_fgts          || '0',
         valor_prestacao:     pre.valor_prestacao     || '0',
         prazo_financiamento: pre.prazo_financiamento || '0',
-        renda_total:         pre.renda_total         || '0',
+        renda_total:         rendaTotal,
+      },
+      intermediario: {
+        imobiliaria_name:  pre.imobiliaria?.nome              || '',
+        corretor_name:     pre.corretor?.nome                 || '',
+        corretor_email:    pre.corretor?.email                || '',
+        cca_company_name:  pre.empresa_correspondente?.nome   || '',
       },
     };
 

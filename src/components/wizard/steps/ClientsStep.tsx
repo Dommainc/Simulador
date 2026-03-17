@@ -300,7 +300,7 @@ export function ClientsStep() {
                         placeholder="ID do pré-cadastro"
                         value={cvCrmId}
                         onChange={(e) => setCvCrmId(e.target.value)}
-                        onKeyDown={(e) => e.key === 'Enter' && handleCVCRMLookup(index)}
+                        onKeyDown={(e) => e.key === 'Enter' && handleCVCRMLookup()}
                         className="h-9 text-sm"
                       />
                       <Button

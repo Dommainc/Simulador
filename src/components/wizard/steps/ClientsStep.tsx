@@ -67,6 +67,7 @@ function sanitizeEstadoCivil(valor: string): string {
 export function ClientsStep() {
   const { state, dispatch } = useProposal();
   const { clients } = state.proposal;
+  const { empreendimentos } = useEmpreendimentoData();
   const [expandedClient, setExpandedClient] = useState<number | null>(
     clients.length === 0 ? 0 : null
   );

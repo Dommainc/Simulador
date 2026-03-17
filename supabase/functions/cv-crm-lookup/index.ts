@@ -25,41 +25,58 @@ serve(async (req) => {
 
     const cpfLimpo = cpf.replace(/\D/g, "");
 
+    console.log("CV CRM lookup - CPF:", cpfLimpo);
+    console.log("CV CRM lookup - Domain:", CV_DOMAIN);
+    console.log("CV CRM lookup - Email:", CV_EMAIL);
+    console.log("CV CRM lookup - Token length:", CV_TOKEN.length);
+
     // Tentativa 1: pré-cadastro (leads/prospectos)
-    let response = await fetch(
-      `${CV_DOMAIN}/api/cvio/precadastro?cpf=${cpfLimpo}`,
-      {
+    const url1 = `${CV_DOMAIN}/api/cvio/precadastro?cpf=${cpfLimpo}`;
+    console.log("CV CRM lookup - Trying URL 1:", url1);
+    let response = await fetch(url1, {
+      headers: {
+        email: CV_EMAIL,
+        token: CV_TOKEN,
+        "Content-Type": "application/json",
+      },
+    });
+    const body1 = await response.text();
+    console.log("CV CRM lookup - URL 1 status:", response.status, "body:", body1);
+
+    // Tentativa 2: fallback para cliente final
+    if (!response.ok) {
+      const url2 = `${CV_DOMAIN}/api/v1/pessoas/clientes?cpf=${cpfLimpo}`;
+      console.log("CV CRM lookup - Trying URL 2:", url2);
+      response = await fetch(url2, {
         headers: {
           email: CV_EMAIL,
           token: CV_TOKEN,
           "Content-Type": "application/json",
         },
+      });
+      const body2 = await response.text();
+      console.log("CV CRM lookup - URL 2 status:", response.status, "body:", body2);
+
+      if (!response.ok) {
+        return new Response(
+          JSON.stringify({ error: "Cliente não encontrado no CV CRM", details: { url1_status: response.status, url1_body: body1, url2_body: body2 } }),
+          {
+            status: 404,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          }
+        );
       }
-    );
 
-    // Tentativa 2: fallback para cliente final
-    if (!response.ok) {
-      response = await fetch(
-        `${CV_DOMAIN}/api/v1/pessoas/clientes?cpf=${cpfLimpo}`,
-        {
-          headers: {
-            email: CV_EMAIL,
-            token: CV_TOKEN,
-            "Content-Type": "application/json",
-          },
-        }
-      );
+      const data = JSON.parse(body2);
+      return new Response(JSON.stringify(data), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
 
-    if (!response.ok) {
-      return new Response(
-        JSON.stringify({ error: "Cliente não encontrado no CV CRM" }),
-        {
-          status: 404,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        }
-      );
-    }
+    const data = JSON.parse(body1);
+    return new Response(JSON.stringify(data), {
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
 
     const data = await response.json();
     return new Response(JSON.stringify(data), {

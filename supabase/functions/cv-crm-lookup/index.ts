@@ -26,8 +26,10 @@ serve(async (req) => {
 
     const cpfLimpo = cpf.replace(/\D/g, "");
 
+    // Remove trailing slash do domínio
+    const domain = CV_DOMAIN.replace(/\/+$/, "");
     // Endpoint correto: CPF no path, sem query string
-    const url = `${CV_DOMAIN}/api/v1/comercial/precadastro/${cpfLimpo}`;
+    const url = `${domain}/api/v1/comercial/precadastro/${cpfLimpo}`;
     console.log("CV CRM lookup - URL:", url);
 
     const response = await fetch(url, {

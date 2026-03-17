@@ -319,7 +319,7 @@ export function ClientsStep() {
 
                     {status === 'found' && (
                       <div className="flex items-center gap-1.5 text-xs text-primary">
-                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        <CheckCircle className="h-3.5 w-3.5" />
                         Dados preenchidos com sucesso a partir do CV CRM.
                       </div>
                     )}

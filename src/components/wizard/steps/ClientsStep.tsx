@@ -105,7 +105,7 @@ export function ClientsStep() {
     const resultado = await lookupById(cvCrmId);
     if (!resultado) return;
 
-    // 1. Preencher cliente principal no card atual
+    // 1. Preencher cliente principal no card atual (índice 0)
     dispatch({
       type: 'UPDATE_CLIENT',
       payload: {
@@ -118,13 +118,13 @@ export function ClientsStep() {
       },
     });
 
-    // 2. Remover associados existentes (índices > 0) antes de adicionar novos
+    // 2. Remover associados existentes (índices > 0)
     const clientesAtuais = state.proposal.clients;
     for (let i = clientesAtuais.length - 1; i >= 1; i--) {
       dispatch({ type: 'REMOVE_CLIENT', payload: i });
     }
 
-    // 3. Adicionar cada associado como novo cliente
+    // 3. Adicionar cada associado como novo cliente com renda calculada
     for (const assoc of resultado.associados) {
       dispatch({
         type: 'ADD_CLIENT',
@@ -147,7 +147,19 @@ export function ClientsStep() {
       });
     }
 
-    // 4. Preencher carta de aprovação com dados financeiros
+    // 4. Preencher intermediadores (imobiliária, corretor e empresa correspondente)
+    const inter = resultado.intermediario;
+    dispatch({
+      type: 'UPDATE_INTERMEDIARY',
+      payload: {
+        ...state.proposal.intermediary,
+        imobiliaria_name: inter.imobiliaria_name,
+        corretor_name:    inter.corretor_name,
+        cca_company_name: inter.cca_company_name,
+      },
+    });
+
+    // 5. Preencher carta de aprovação com dados financeiros
     const fin = resultado.financeiro;
     dispatch({
       type: 'UPDATE_APPROVAL_LETTER',
@@ -161,7 +173,7 @@ export function ClientsStep() {
       },
     });
 
-    // 5. Preencher valor de avaliação no imóvel
+    // 6. Preencher valor de avaliação no imóvel
     if (fin.valor_avaliacao > 0) {
       dispatch({
         type: 'UPDATE_PROPERTY',
@@ -172,13 +184,13 @@ export function ClientsStep() {
       });
     }
 
-    // 6. Toast de confirmação
+    // 7. Toast de confirmação
     const temAssociado = resultado.associados.length > 0;
     toast({
       title: "Dados preenchidos do CV CRM",
       description: temAssociado
-        ? `Cliente principal e ${resultado.associados.length} associado(s) adicionados automaticamente. RG, endereço e profissão devem ser preenchidos manualmente.`
-        : "Dados do cliente principal preenchidos. RG, endereço e profissão devem ser preenchidos manualmente.",
+        ? `Cliente principal e ${resultado.associados.length} associado(s) adicionados automaticamente. Preencha manualmente: RG, CEP, endereço, bairro e profissão.`
+        : "Dados do cliente preenchidos. Preencha manualmente: RG, CEP, endereço, bairro e profissão.",
     });
   };
 

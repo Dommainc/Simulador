@@ -22,6 +22,7 @@ const ESTADO_CIVIL_OPTIONS = [
   'Divorciado',
   'Viúvo',
   'Separado Judicialmente',
+  'União Estável',
 ];
 
 const MAX_INCOME = 99999999;
@@ -101,19 +102,32 @@ export function ClientsStep() {
   };
 
   const handleCVCRMLookup = async (index: number) => {
-    const dados = await lookupById(cvCrmId);
-    if (!dados) return;
+    const result = await lookupById(cvCrmId);
+    if (!result) return;
 
+    // Merge client data
     const current = clients[index];
     const merged = { ...current };
-
-    (Object.keys(dados) as (keyof Client)[]).forEach((key) => {
-      if (dados[key] !== undefined && dados[key] !== '') {
-        (merged as any)[key] = dados[key];
+    (Object.keys(result.client) as (keyof Client)[]).forEach((key) => {
+      const val = result.client[key];
+      if (val !== undefined && val !== '') {
+        (merged as any)[key] = val;
       }
     });
-
     dispatch({ type: 'UPDATE_CLIENT', payload: { index, client: merged } });
+
+    // Auto-fill approval letter if financial data exists and fields are empty
+    const fin = result.financial;
+    const approval = state.proposal.approval_letter;
+    const hasFinancialData = fin.valor_aprovado || fin.valor_subsidio || fin.valor_fgts || fin.primeira_prestacao;
+    if (hasFinancialData) {
+      const updated = { ...approval };
+      if (fin.valor_subsidio && !approval.subsidy) updated.subsidy = fin.valor_subsidio;
+      if (fin.valor_fgts && !approval.fgts) updated.fgts = fin.valor_fgts;
+      if (fin.primeira_prestacao && !approval.first_installment) updated.first_installment = fin.primeira_prestacao;
+      if (fin.valor_aprovado && !approval.financed_value) updated.financed_value = fin.valor_aprovado;
+      dispatch({ type: 'UPDATE_APPROVAL_LETTER', payload: updated });
+    }
   };
 
   const totalIncome = calculateTotalFamilyIncome(clients);

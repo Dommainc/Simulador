@@ -59,6 +59,11 @@ function sanitizeName(val: string): string {
   return val.replace(/\d/g, '');
 }
 
+function sanitizeEstadoCivil(valor: string): string {
+  const opcoes = ['Solteiro', 'Casado', 'Viúvo', 'Divorciado', 'Separado'];
+  return opcoes.find(o => o.toLowerCase() === valor.toLowerCase()) || '';
+}
+
 export function ClientsStep() {
   const { state, dispatch } = useProposal();
   const { clients } = state.proposal;

@@ -305,7 +305,7 @@ export function ClientsStep() {
                       />
                       <Button
                         size="sm"
-                        onClick={() => handleCVCRMLookup(index)}
+                        onClick={() => handleCVCRMLookup()}
                         disabled={isLooking || !cvCrmId.trim()}
                         className="gap-1.5 shrink-0"
                       >

@@ -22,6 +22,7 @@ const ESTADO_CIVIL_OPTIONS = [
   'Divorciado',
   'Viúvo',
   'Separado Judicialmente',
+  'União Estável',
 ];
 
 const MAX_INCOME = 99999999;

@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef } from 'react';
 import { useProposal } from '@/contexts/ProposalContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -11,7 +11,7 @@ import { PhoneInput } from '@/components/ui/phone-input';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
-import { Plus, Trash2, User, Users, Loader2, CheckCircle2, Info } from 'lucide-react';
+import { Plus, Trash2, User, Users, Loader2, Search, CheckCircle2, AlertTriangle, XCircle } from 'lucide-react';
 import type { Client } from '@/types/proposal';
 import { formatCurrency, calculateTotalFamilyIncome } from '@/lib/calculations';
 import { useCVCRMLookup } from '@/hooks/useCVCRMLookup';
@@ -52,10 +52,6 @@ function formatRG(val: string): string {
   return val.replace(/\D/g, '').slice(0, 9);
 }
 
-function validateName(name: string): boolean {
-  return !/\d/.test(name);
-}
-
 function sanitizeName(val: string): string {
   return val.replace(/\d/g, '');
 }
@@ -66,10 +62,10 @@ export function ClientsStep() {
   const [expandedClient, setExpandedClient] = useState<number | null>(
     clients.length === 0 ? 0 : null
   );
-  const { lookupByCPF, isLooking, found } = useCVCRMLookup();
-  // Track which client index had the last lookup and which fields were manually edited
-  const [lookupIndex, setLookupIndex] = useState<number | null>(null);
-  const manuallyEdited = useRef<Record<number, Set<string>>>({});
+
+  // CV CRM lookup state (shared, since only one client is expanded at a time)
+  const [cvCrmId, setCvCrmId] = useState('');
+  const { lookupById, isLooking, status } = useCVCRMLookup();
 
   const addClient = () => {
     const newClient = {
@@ -78,16 +74,12 @@ export function ClientsStep() {
     };
     dispatch({ type: 'ADD_CLIENT', payload: newClient });
     setExpandedClient(clients.length);
+    setCvCrmId('');
   };
 
   const updateClient = (index: number, field: keyof Client, value: any) => {
     if (field === 'monthly_income' && typeof value === 'number' && value > MAX_INCOME) {
       value = MAX_INCOME;
-    }
-    // Track manual edits (any field except cpf)
-    if (field !== 'cpf') {
-      if (!manuallyEdited.current[index]) manuallyEdited.current[index] = new Set();
-      manuallyEdited.current[index].add(field);
     }
     const updated = { ...clients[index], [field]: value };
     dispatch({ type: 'UPDATE_CLIENT', payload: { index, client: updated } });
@@ -98,7 +90,6 @@ export function ClientsStep() {
     if (expandedClient === index) {
       setExpandedClient(null);
     }
-    delete manuallyEdited.current[index];
   };
 
   const setMainProponent = (index: number) => {
@@ -109,26 +100,21 @@ export function ClientsStep() {
     dispatch({ type: 'UPDATE_CLIENTS', payload: updated });
   };
 
-  const handleCPFBlur = useCallback(async (index: number, cpf: string) => {
-    const cleaned = cpf.replace(/\D/g, '');
-    if (cleaned.length !== 11) return;
+  const handleCVCRMLookup = async (index: number) => {
+    const dados = await lookupById(cvCrmId);
+    if (!dados) return;
 
-    setLookupIndex(index);
-    const result = await lookupByCPF(cpf);
-    if (!result) return;
-
-    const edited = manuallyEdited.current[index] || new Set();
     const current = clients[index];
     const merged = { ...current };
 
-    (Object.keys(result) as (keyof Client)[]).forEach((key) => {
-      if (!edited.has(key) && result[key] !== undefined && result[key] !== '') {
-        (merged as any)[key] = result[key];
+    (Object.keys(dados) as (keyof Client)[]).forEach((key) => {
+      if (dados[key] !== undefined && dados[key] !== '') {
+        (merged as any)[key] = dados[key];
       }
     });
 
     dispatch({ type: 'UPDATE_CLIENT', payload: { index, client: merged } });
-  }, [clients, dispatch, lookupByCPF]);
+  };
 
   const totalIncome = calculateTotalFamilyIncome(clients);
 
@@ -186,7 +172,11 @@ export function ClientsStep() {
             >
               <CardHeader
                 className="cursor-pointer"
-                onClick={() => setExpandedClient(expandedClient === index ? null : index)}
+                onClick={() => {
+                  const next = expandedClient === index ? null : index;
+                  setExpandedClient(next);
+                  if (next !== null) setCvCrmId('');
+                }}
               >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-3">
@@ -229,6 +219,57 @@ export function ClientsStep() {
 
               {expandedClient === index && (
                 <CardContent className="border-t pt-6 space-y-6">
+                  {/* CV CRM Lookup Block */}
+                  <div className="rounded-lg border border-primary/20 bg-primary/5 p-4 space-y-3">
+                    <div className="flex items-center gap-2">
+                      <Search className="h-4 w-4 text-primary" />
+                      <span className="text-sm font-medium text-foreground">Buscar pelo CV CRM</span>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Informe o ID do pré-cadastro do cliente no CV CRM para preencher os dados automaticamente.
+                    </p>
+                    <div className="flex gap-2">
+                      <Input
+                        placeholder="ID do pré-cadastro"
+                        value={cvCrmId}
+                        onChange={(e) => setCvCrmId(e.target.value)}
+                        onKeyDown={(e) => e.key === 'Enter' && handleCVCRMLookup(index)}
+                        className="h-9 text-sm"
+                      />
+                      <Button
+                        size="sm"
+                        onClick={() => handleCVCRMLookup(index)}
+                        disabled={isLooking || !cvCrmId.trim()}
+                        className="gap-1.5 shrink-0"
+                      >
+                        {isLooking ? (
+                          <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Buscando...</>
+                        ) : (
+                          <><Search className="h-3.5 w-3.5" /> Buscar</>
+                        )}
+                      </Button>
+                    </div>
+
+                    {status === 'found' && (
+                      <div className="flex items-center gap-1.5 text-xs text-green-600">
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Dados preenchidos com sucesso a partir do CV CRM.
+                      </div>
+                    )}
+                    {status === 'not_found' && (
+                      <div className="flex items-center gap-1.5 text-xs text-amber-600">
+                        <AlertTriangle className="h-3.5 w-3.5" />
+                        ID não encontrado no CV CRM. Preencha os dados manualmente.
+                      </div>
+                    )}
+                    {status === 'error' && (
+                      <div className="flex items-center gap-1.5 text-xs text-destructive">
+                        <XCircle className="h-3.5 w-3.5" />
+                        Erro ao conectar com o CV CRM. Tente novamente.
+                      </div>
+                    )}
+                  </div>
+
                   {clients.length > 1 && (
                     <div className="flex items-center space-x-2 p-3 rounded-lg border border-primary/20 bg-primary/5">
                       <Checkbox
@@ -257,38 +298,11 @@ export function ClientsStep() {
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor={`cpf-${index}`}>CPF <span className="text-destructive">*</span></Label>
-                      <div className="relative">
-                        <CPFInput
-                          id={`cpf-${index}`}
-                          value={client.cpf}
-                          onChange={(val) => updateClient(index, 'cpf', val)}
-                          onBlur={() => handleCPFBlur(index, client.cpf)}
-                        />
-                        {isLooking && lookupIndex === index && (
-                          <div className="absolute right-3 top-1/2 -translate-y-1/2">
-                            <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
-                          </div>
-                        )}
-                      </div>
-                      {/* CV CRM feedback */}
-                      {lookupIndex === index && isLooking && (
-                        <p className="text-xs text-muted-foreground flex items-center gap-1">
-                          <Loader2 className="h-3 w-3 animate-spin" />
-                          Consultando CV CRM...
-                        </p>
-                      )}
-                      {lookupIndex === index && !isLooking && found === true && (
-                        <Badge variant="default" className="bg-green-600 hover:bg-green-600 text-white text-xs gap-1">
-                          <CheckCircle2 className="h-3 w-3" />
-                          Dados preenchidos do CV CRM
-                        </Badge>
-                      )}
-                      {lookupIndex === index && !isLooking && found === false && (
-                        <p className="text-xs text-muted-foreground flex items-center gap-1">
-                          <Info className="h-3 w-3" />
-                          CPF não encontrado no CV CRM, preencha manualmente
-                        </p>
-                      )}
+                      <CPFInput
+                        id={`cpf-${index}`}
+                        value={client.cpf}
+                        onChange={(val) => updateClient(index, 'cpf', val)}
+                      />
                     </div>
                   </div>
 

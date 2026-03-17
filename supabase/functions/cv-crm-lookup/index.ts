@@ -11,10 +11,10 @@ serve(async (req) => {
   }
 
   try {
-    const { cpf } = await req.json();
+    const { id } = await req.json();
 
-    if (!cpf) {
-      return new Response(JSON.stringify({ error: "CPF obrigatório" }), {
+    if (!id) {
+      return new Response(JSON.stringify({ error: "ID obrigatório" }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -22,14 +22,9 @@ serve(async (req) => {
 
     const CV_EMAIL  = Deno.env.get("CVCRM_EMAIL")  ?? "";
     const CV_TOKEN  = Deno.env.get("CVCRM_TOKEN")  ?? "";
-    const CV_DOMAIN = Deno.env.get("CVCRM_DOMAIN") ?? "";
+    const CV_DOMAIN = (Deno.env.get("CVCRM_DOMAIN") ?? "").replace(/\/+$/, "");
 
-    const cpfLimpo = cpf.replace(/\D/g, "");
-
-    // Remove trailing slash do domínio
-    const domain = CV_DOMAIN.replace(/\/+$/, "");
-    // Endpoint correto: CPF no path, sem query string
-    const url = `${domain}/api/v1/comercial/precadastro/${cpfLimpo}`;
+    const url = `${CV_DOMAIN}/api/v1/comercial/precadastro/${id}`;
     console.log("CV CRM lookup - URL:", url);
 
     const response = await fetch(url, {
@@ -46,13 +41,12 @@ serve(async (req) => {
 
     if (!response.ok) {
       return new Response(
-        JSON.stringify({ error: "Cliente não encontrado no CV CRM", status: response.status, details: bodyText }),
+        JSON.stringify({ error: "Pré-cadastro não encontrado no CV CRM", status: response.status }),
         { status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
     const data = JSON.parse(bodyText);
-
     return new Response(JSON.stringify(data), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

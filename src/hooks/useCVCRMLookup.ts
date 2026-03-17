@@ -4,16 +4,22 @@ import type { Client } from '@/types/proposal';
 
 interface CVCRMCliente {
   nome_completo?: string;
+  nome?: string;
   email?: string;
   celular?: string;
   telefone?: string;
+  fone?: string;
   data_nascimento?: string;
+  nascimento?: string;
   endereco?: string;
+  logradouro?: string;
   bairro?: string;
   cep?: string;
   rg?: string;
   estado_civil?: string;
+  estadoCivil?: string;
   profissao?: string;
+  ocupacao?: string;
 }
 
 export function useCVCRMLookup() {
@@ -38,23 +44,23 @@ export function useCVCRMLookup() {
       }
 
       const cliente = (Array.isArray(data) ? data[0] : data) as CVCRMCliente;
-      if (!cliente?.nome_completo) {
+      if (!cliente?.nome_completo && !cliente?.nome) {
         setFound(false);
         return null;
       }
 
       setFound(true);
       return {
-        full_name: cliente.nome_completo,
+        full_name: cliente.nome_completo || cliente.nome || '',
         email: cliente.email || '',
-        phone: cliente.celular || cliente.telefone || '',
-        birth_date: cliente.data_nascimento || '',
-        address: cliente.endereco || '',
+        phone: cliente.celular || cliente.telefone || cliente.fone || '',
+        birth_date: cliente.data_nascimento || cliente.nascimento || '',
+        address: cliente.endereco || cliente.logradouro || '',
         bairro: cliente.bairro || '',
         cep: cliente.cep || '',
         rg: cliente.rg || '',
-        estado_civil: cliente.estado_civil || '',
-        profissao: cliente.profissao || '',
+        estado_civil: cliente.estado_civil || cliente.estadoCivil || '',
+        profissao: cliente.profissao || cliente.ocupacao || '',
       };
     } catch {
       setFound(false);

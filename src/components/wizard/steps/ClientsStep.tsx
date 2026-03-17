@@ -16,6 +16,8 @@ import type { Client } from '@/types/proposal';
 import { formatCurrency, calculateTotalFamilyIncome } from '@/lib/calculations';
 import { useCVCRMLookup } from '@/hooks/useCVCRMLookup';
 import { toast } from '@/hooks/use-toast';
+import { supabase } from '@/integrations/supabase/client';
+import { useEmpreendimentoData } from '@/hooks/useEmpreendimentoData';
 
 const ESTADO_CIVIL_OPTIONS = [
   'Solteiro',
@@ -57,9 +59,15 @@ function sanitizeName(val: string): string {
   return val.replace(/\d/g, '');
 }
 
+function sanitizeEstadoCivil(valor: string): string {
+  const opcoes = ['Solteiro', 'Casado', 'Viúvo', 'Divorciado', 'Separado'];
+  return opcoes.find(o => o.toLowerCase() === valor.toLowerCase()) || '';
+}
+
 export function ClientsStep() {
   const { state, dispatch } = useProposal();
   const { clients } = state.proposal;
+  const { empreendimentos } = useEmpreendimentoData();
   const [expandedClient, setExpandedClient] = useState<number | null>(
     clients.length === 0 ? 0 : null
   );
@@ -113,6 +121,7 @@ export function ClientsStep() {
         client: {
           ...state.proposal.clients[0],
           ...resultado.clientePrincipal,
+          estado_civil: sanitizeEstadoCivil(resultado.clientePrincipal.estado_civil || ''),
           isMainProponent: true,
         },
       },
@@ -135,7 +144,7 @@ export function ClientsStep() {
           phone:          assoc.phone          || '',
           email:          assoc.email          || '',
           birth_date:     assoc.birth_date     || '',
-          estado_civil:   assoc.estado_civil   || '',
+          estado_civil:   sanitizeEstadoCivil(assoc.estado_civil || ''),
           monthly_income: assoc.monthly_income || 0,
           address:        '',
           bairro:         '',
@@ -147,15 +156,28 @@ export function ClientsStep() {
       });
     }
 
-    // 4. Preencher intermediadores (imobiliária, corretor e empresa correspondente)
+    // 4. Preencher intermediadores — buscar UUID da CCA pelo nome
     const inter = resultado.intermediario;
+    let ccaId = '';
+    const ccaNome = inter.cca_company_name;
+    if (ccaNome) {
+      const { data: ccaData } = await supabase
+        .from('cca_companies')
+        .select('id, name')
+        .ilike('name', `%${ccaNome}%`)
+        .limit(1)
+        .single();
+      if (ccaData) ccaId = ccaData.id;
+    }
+
     dispatch({
       type: 'UPDATE_INTERMEDIARY',
       payload: {
         ...state.proposal.intermediary,
         imobiliaria_name: inter.imobiliaria_name,
         corretor_name:    inter.corretor_name,
-        cca_company_name: inter.cca_company_name,
+        cca_company_id:   ccaId,
+        cca_company_name: ccaNome,
       },
     });
 
@@ -173,8 +195,38 @@ export function ClientsStep() {
       },
     });
 
-    // 6. Preencher valor de avaliação no imóvel
-    if (fin.valor_avaliacao > 0) {
+    // 6. Buscar UUID do empreendimento pelo nome e preencher imóvel
+    const empNome = resultado.empreendimento_nome;
+    if (empNome) {
+      const { data: empData } = await supabase
+        .from('empreendimentos')
+        .select('id, name')
+        .ilike('name', `%${empNome}%`)
+        .limit(1)
+        .single();
+
+      if (empData) {
+        const empCompleto = empreendimentos.find(e => e.id === empData.id);
+        dispatch({
+          type: 'UPDATE_PROPERTY',
+          payload: {
+            ...state.proposal.property,
+            empreendimento_id:   empData.id,
+            empreendimento_name: empData.name,
+            appraisal_value:     fin.valor_avaliacao > 0 ? fin.valor_avaliacao : state.proposal.property.appraisal_value,
+          },
+        });
+        if (empCompleto) {
+          dispatch({
+            type: 'UPDATE_SIMULATION_PARAMS',
+            payload: {
+              ...state.proposal.simulation_params,
+              construction_months: empCompleto.constructionMonths,
+            },
+          });
+        }
+      }
+    } else if (fin.valor_avaliacao > 0) {
       dispatch({
         type: 'UPDATE_PROPERTY',
         payload: {

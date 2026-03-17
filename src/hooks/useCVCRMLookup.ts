@@ -24,6 +24,7 @@ export interface CVCRMResult {
   associados:       Partial<Client>[];
   financeiro:       CVCRMFinanceiro;
   intermediario:    CVCRMIntermediario;
+  empreendimento_nome: string;
 }
 
 export function useCVCRMLookup() {
@@ -90,6 +91,7 @@ export function useCVCRMLookup() {
           corretor_email:   data.intermediario?.corretor_email   || '',
           cca_company_name: data.intermediario?.cca_company_name || '',
         },
+        empreendimento_nome: data.empreendimento_nome || '',
       };
 
     } catch {

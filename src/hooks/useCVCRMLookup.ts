@@ -3,75 +3,88 @@ import { supabase } from '@/integrations/supabase/client';
 import type { Client } from '@/types/proposal';
 
 export interface CVCRMFinanceiro {
-  valor_avaliacao:     number;
-  valor_aprovado:      number;
-  valor_subsidio:      number;
-  valor_fgts:          number;
-  valor_prestacao:     number;
+  valor_avaliacao: number;
+  valor_aprovado: number;
+  valor_subsidio: number;
+  valor_fgts: number;
+  valor_prestacao: number;
   prazo_financiamento: number;
-  renda_total:         number;
+  renda_total: number;
 }
 
 export interface CVCRMIntermediario {
   imobiliaria_name: string;
-  corretor_name:    string;
-  corretor_email:   string;
+  corretor_name: string;
+  corretor_email: string;
   cca_company_name: string;
 }
 
 export interface CVCRMResult {
-  clientePrincipal:   Partial<Client>;
-  associados:         Partial<Client>[];
-  financeiro:         CVCRMFinanceiro;
-  intermediario:      CVCRMIntermediario;
+  clientePrincipal: Partial<Client>;
+  associados: Partial<Client>[];
+  financeiro: CVCRMFinanceiro;
+  intermediario: CVCRMIntermediario;
   empreendimento_nome: string;
 }
 
-const ESTADO_CIVIL_VALIDOS = ['Solteiro', 'Casado', 'Viúvo', 'Divorciado', 'Separado'];
+// Mapa oficial do CV CRM da Domma — confirmado na tela Estado Civil (Integrações)
+// ID 1 = Solteiro, 2 = Casado, 3 = Viúvo, 4 = Divorciado, 5 = Separado
+const EC: Record<number, string> = {
+  1: 'Solteiro',
+  2: 'Casado',
+  3: 'Viúvo',
+  4: 'Divorciado',
+  5: 'Separado',
+};
 
-function normalizar(valor: string): string {
-  if (!valor) return '';
-  return valor.trim()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
-}
+// Opções válidas do simulador — devem ser idênticas ao ESTADO_CIVIL_OPTIONS do ClientsStep
+const OPCOES_VALIDAS = ['Solteiro', 'Casado', 'Viúvo', 'Divorciado', 'Separado'];
 
-function resolverEstadoCivil(valor: string): string {
-  if (!valor) return '';
-  const n = normalizar(valor);
-  const encontrado = ESTADO_CIVIL_VALIDOS.find(
-    opt => normalizar(opt) === n
-  );
-  return encontrado ?? '';
+function resolverEstadoCivil(valor: any): string {
+  // Se vier como número (ex: 4), converter pelo mapa oficial
+  if (typeof valor === 'number') {
+    return EC[valor] ?? '';
+  }
+  // Se vier como string, normalizar e comparar
+  if (typeof valor === 'string' && valor.trim()) {
+    const v = valor.trim()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+    const encontrado = OPCOES_VALIDAS.find(
+      opt => opt.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase() === v
+    );
+    return encontrado ?? '';
+  }
+  return '';
 }
 
 function pv(v: any): number {
   if (!v) return 0;
-  return parseFloat(String(v)) || 0;
+  return parseFloat(String(v).replace(',', '.')) || 0;
 }
 
 function mapCliente(c: any, vinculo?: string): Partial<Client> {
   return {
-    full_name:      c.nome         ?? '',
-    cpf:            c.documento    ?? '',
-    phone:          c.telefone     ?? '',
-    email:          c.email        ?? '',
-    birth_date:     c.data_nasc    ?? '',
-    estado_civil:   resolverEstadoCivil(c.estado_civil ?? ''),
+    full_name:      c.nome        ?? '',
+    cpf:            c.documento   ?? '',
+    phone:          c.telefone    ?? '',
+    email:          c.email       ?? '',
+    birth_date:     c.data_nasc   ?? '',
+    estado_civil:   resolverEstadoCivil(c.estado_civil),
     monthly_income: pv(c.renda),
-    rg:             '',
-    address:        '',
-    bairro:         '',
-    cep:            '',
-    profissao:      '',
-    vinculo:        vinculo as any,
+    rg:      '',
+    address: '',
+    bairro:  '',
+    cep:     '',
+    profissao: '',
+    vinculo: vinculo as any,
   };
 }
 
 export function useCVCRMLookup() {
   const [isLooking, setIsLooking] = useState(false);
-  const [status, setStatus] = useState<'idle'|'found'|'not_found'|'error'>('idle');
+  const [status, setStatus] = useState<'idle' | 'found' | 'not_found' | 'error'>('idle');
 
   async function lookupById(id: string): Promise<CVCRMResult | null> {
     if (!id.trim()) return null;

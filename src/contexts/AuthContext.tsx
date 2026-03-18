@@ -151,6 +151,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signOut = async () => {
+    // Clear sensitive drafts from localStorage before signing out
+    localStorage.removeItem('simulador_draft');
+    localStorage.removeItem('simulador_draft_step');
+    localStorage.removeItem('simulador_draft_ts');
     await supabase.auth.signOut();
     setUser(null);
     setSession(null);

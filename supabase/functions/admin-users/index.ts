@@ -1,11 +1,50 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 
 const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Origin": Deno.env.get("ALLOWED_ORIGIN") ?? "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
+
+const CreateSchema = z.object({
+  action: z.literal("create"),
+  email: z.string().email(),
+  password: z.string().min(8).max(72),
+  full_name: z.string().min(2).max(255),
+  role: z.enum(["admin", "gerente", "corretor"]).default("corretor"),
+});
+
+const DeleteSchema = z.object({
+  action: z.literal("delete"),
+  user_id: z.string().uuid(),
+});
+
+const UpdateRoleSchema = z.object({
+  action: z.literal("update-role"),
+  user_id: z.string().uuid(),
+  role: z.enum(["admin", "gerente", "corretor"]),
+});
+
+const ResetPasswordSchema = z.object({
+  action: z.literal("reset-password"),
+  user_id: z.string().uuid(),
+});
+
+const ToggleBlockSchema = z.object({
+  action: z.literal("toggle-block"),
+  user_id: z.string().uuid(),
+  is_blocked: z.boolean(),
+});
+
+const BodySchema = z.discriminatedUnion("action", [
+  CreateSchema,
+  DeleteSchema,
+  UpdateRoleSchema,
+  ResetPasswordSchema,
+  ToggleBlockSchema,
+]);
 
 serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -27,20 +66,11 @@ serve(async (req) => {
       { auth: { autoRefreshToken: false, persistSession: false } }
     );
 
-    const supabaseUser = createClient(
-      Deno.env.get("SUPABASE_URL") ?? "",
-      Deno.env.get("SUPABASE_ANON_KEY") ?? "",
-      {
-        global: { headers: { Authorization: authHeader } },
-        auth: { autoRefreshToken: false, persistSession: false },
-      }
-    );
+    // Verify caller
+    const token = authHeader.replace("Bearer ", "");
+    const { data: { user }, error: userError } = await supabaseAdmin.auth.getUser(token);
 
-    const {
-      data: { user },
-    } = await supabaseUser.auth.getUser();
-
-    if (!user) {
+    if (userError || !user) {
       return new Response(
         JSON.stringify({ error: "Invalid user" }),
         { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 401 }
@@ -60,12 +90,20 @@ serve(async (req) => {
       );
     }
 
+    // Validate input
     const body = await req.json();
-    const { action } = body;
+    const parsed = BodySchema.safeParse(body);
+    if (!parsed.success) {
+      return new Response(
+        JSON.stringify({ error: "Dados inválidos", details: parsed.error.flatten() }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 400 }
+      );
+    }
+    const validatedBody = parsed.data;
 
-    switch (action) {
+    switch (validatedBody.action) {
       case "create": {
-        const { email, password, full_name, role = "corretor" } = body;
+        const { email, password, full_name, role } = validatedBody;
 
         const { data: authData, error: authError } =
           await supabaseAdmin.auth.admin.createUser({
@@ -91,11 +129,9 @@ serve(async (req) => {
       }
 
       case "delete": {
-        const { user_id } = body;
-
+        const { user_id } = validatedBody;
         const { error: deleteError } =
           await supabaseAdmin.auth.admin.deleteUser(user_id);
-
         if (deleteError) throw deleteError;
 
         return new Response(
@@ -105,13 +141,11 @@ serve(async (req) => {
       }
 
       case "update-role": {
-        const { user_id, role } = body;
-
+        const { user_id, role } = validatedBody;
         const { error: roleError } = await supabaseAdmin
           .from("user_roles")
           .update({ role })
           .eq("user_id", user_id);
-
         if (roleError) throw roleError;
 
         return new Response(
@@ -121,9 +155,7 @@ serve(async (req) => {
       }
 
       case "reset-password": {
-        const { user_id } = body;
-
-        // Get user email
+        const { user_id } = validatedBody;
         const { data: userData, error: userError } =
           await supabaseAdmin.auth.admin.getUserById(user_id);
 
@@ -131,8 +163,7 @@ serve(async (req) => {
           throw new Error("Usuário não encontrado.");
         }
 
-        // Generate password reset link
-        const { data: linkData, error: linkError } =
+        const { error: linkError } =
           await supabaseAdmin.auth.admin.generateLink({
             type: "recovery",
             email: userData.user.email,
@@ -150,7 +181,7 @@ serve(async (req) => {
       }
 
       case "toggle-block": {
-        const { user_id, is_blocked } = body;
+        const { user_id, is_blocked } = validatedBody;
 
         const { error: blockError } = await supabaseAdmin
           .from("profiles")
@@ -159,14 +190,11 @@ serve(async (req) => {
 
         if (blockError) throw blockError;
 
-        // If blocking, also invalidate their sessions
         if (is_blocked) {
-          // Sign out the user from all sessions
           await supabaseAdmin.auth.admin.updateUserById(user_id, {
-            ban_duration: "876000h", // ~100 years
+            ban_duration: "876000h",
           });
         } else {
-          // Unban the user
           await supabaseAdmin.auth.admin.updateUserById(user_id, {
             ban_duration: "none",
           });

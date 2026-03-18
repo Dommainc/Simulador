@@ -4,6 +4,32 @@ import type { ProposalData } from '@/types/proposal';
 const AUTOSAVE_KEY = 'simulador_draft';
 const AUTOSAVE_STEP_KEY = 'simulador_draft_step';
 
+/**
+ * Strips PII (CPF, RG, phone, income) from clients before persisting to localStorage.
+ */
+function sanitizeForStorage(proposal: ProposalData): Partial<ProposalData> {
+  return {
+    property: proposal.property,
+    approval_letter: proposal.approval_letter,
+    simulation_params: proposal.simulation_params,
+    intermediary: proposal.intermediary,
+    status: proposal.status,
+    notes: proposal.notes,
+    // Save only non-sensitive client data (names for reference)
+    clients: proposal.clients.map(c => ({
+      full_name: c.full_name,
+      cpf: '',
+      rg: '',
+      phone: '',
+      email: '',
+      monthly_income: 0,
+      estado_civil: c.estado_civil,
+      vinculo: c.vinculo,
+      isMainProponent: c.isMainProponent,
+    })),
+  };
+}
+
 export function useAutoSave(proposal: ProposalData, currentStep: string) {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -17,7 +43,8 @@ export function useAutoSave(proposal: ProposalData, currentStep: string) {
           proposal.approval_letter.financed_value > 0;
 
         if (hasData) {
-          localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(proposal));
+          const safeDraft = sanitizeForStorage(proposal);
+          localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(safeDraft));
           localStorage.setItem(AUTOSAVE_STEP_KEY, currentStep);
           localStorage.setItem('simulador_draft_ts', new Date().toISOString());
         }

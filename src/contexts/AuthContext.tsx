@@ -70,6 +70,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => subscription.unsubscribe();
   }, []);
 
+  // Periodic block check every 60s
+  useEffect(() => {
+    if (!session?.user) return;
+
+    const checkBlocked = async () => {
+      const { data } = await supabase
+        .from('profiles')
+        .select('is_blocked')
+        .eq('user_id', session.user.id)
+        .single();
+
+      if (data?.is_blocked) {
+        await supabase.auth.signOut();
+      }
+    };
+
+    checkBlocked();
+    const interval = setInterval(checkBlocked, 60000);
+    return () => clearInterval(interval);
+  }, [session?.user?.id]);
+
   async function fetchUserData(userId: string) {
     try {
       // Fetch profile

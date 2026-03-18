@@ -12,6 +12,7 @@ import { CalculationsStep } from './steps/CalculationsStep';
 import { SummaryStep } from './steps/SummaryStep';
 import type { WizardStep, ProposalData } from '@/types/proposal';
 import { useToast } from '@/hooks/use-toast';
+import { useAutoSave } from '@/hooks/useAutoSave';
 import { calculateProSolutoSummary } from '@/lib/proSolutoCalculations';
 import { formatCurrency } from '@/lib/calculations';
 

@@ -21,7 +21,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { Separator } from '@/components/ui/separator';
 import { ClipboardList, PlusCircle, User, LogOut, ChevronUp, ShieldCheck } from 'lucide-react';
 import dommaLogo from '@/assets/simbolo-domma.png';
 
@@ -131,37 +130,6 @@ export function AppSidebar() {
               })}
             </SidebarMenu>
 
-            {isAdmin && (
-              <>
-                <Separator className="my-1.5 bg-sidebar-border" />
-                {!collapsed && (
-                  <p className="px-3 mb-1 mt-1 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/40">
-                    Admin
-                  </p>
-                )}
-                <SidebarMenu>
-                  <SidebarMenuItem>
-                    <SidebarMenuButton
-                      asChild
-                      isActive={location.pathname.startsWith('/dashboard/admin')}
-                      tooltip="Painel Administrativo"
-                    >
-                      <NavLink
-                        to="/dashboard/admin"
-                        className={`relative flex items-center gap-3 rounded-lg px-3 py-2 transition-colors hover:bg-sidebar-accent ${collapsed ? 'justify-center' : ''}`}
-                        activeClassName="bg-sidebar-primary/10 text-sidebar-primary font-medium"
-                      >
-                        {location.pathname.startsWith('/dashboard/admin') && (
-                          <span className="absolute left-0 top-[7px] bottom-[7px] w-[3px] rounded-r-sm bg-sidebar-primary" />
-                        )}
-                        <ShieldCheck className="h-5 w-5 flex-shrink-0" />
-                        {!collapsed && <span>Painel Administrativo</span>}
-                      </NavLink>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                </SidebarMenu>
-              </>
-            )}
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>

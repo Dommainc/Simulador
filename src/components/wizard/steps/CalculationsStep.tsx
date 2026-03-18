@@ -40,6 +40,7 @@ import { useEmpreendimentoData } from '@/hooks/useEmpreendimentoData';
 import { useManualFlowEditor, type ManualFlowRow } from '@/hooks/useManualFlowEditor';
 import { ManualModeConfirmDialog } from './ManualModeConfirmDialog';
 import { FlowBalanceSummary } from './FlowBalanceSummary';
+import { FlowChart } from './FlowChart';
 
 export function CalculationsStep() {
   const { state, dispatch } = useProposal();
@@ -454,6 +455,27 @@ export function CalculationsStep() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Flow Chart */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <TrendingUp className="h-5 w-5 text-primary" />
+            Evolução do Fluxo Mensal
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <FlowChart
+            flow={displayFlow}
+            entryTermMonths={simulation_params.entry_term_months}
+            monthlyIncomeCeiling={monthlyIncomeCeiling}
+            totalFamilyIncome={totalIncome}
+          />
+          <p className="text-xs text-muted-foreground mt-2">
+            Linha vermelha tracejada = teto de {commitmentPercentage}% da renda familiar ({formatCurrency(monthlyIncomeCeiling)})
+          </p>
+        </CardContent>
+      </Card>
 
       {/* Payment Flow Table */}
       <Card>

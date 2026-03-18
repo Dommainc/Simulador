@@ -12,6 +12,7 @@ import { CalculationsStep } from './steps/CalculationsStep';
 import { SummaryStep } from './steps/SummaryStep';
 import type { WizardStep, ProposalData } from '@/types/proposal';
 import { useToast } from '@/hooks/use-toast';
+import { useAutoSave } from '@/hooks/useAutoSave';
 import { calculateProSolutoSummary } from '@/lib/proSolutoCalculations';
 import { formatCurrency } from '@/lib/calculations';
 
@@ -41,6 +42,9 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
   const [loaded, setLoaded] = useState(false);
   const { toast } = useToast();
   const summaryActionsRef = useRef<{ save: () => void } | null>(null);
+
+  // Autosave to localStorage
+  useAutoSave(state.proposal, state.currentStep);
 
   // Load saved simulation data if provided
   useEffect(() => {

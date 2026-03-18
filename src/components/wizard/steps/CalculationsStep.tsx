@@ -40,6 +40,7 @@ import { useEmpreendimentoData } from '@/hooks/useEmpreendimentoData';
 import { useManualFlowEditor, type ManualFlowRow } from '@/hooks/useManualFlowEditor';
 import { ManualModeConfirmDialog } from './ManualModeConfirmDialog';
 import { FlowBalanceSummary } from './FlowBalanceSummary';
+import { FlowChart } from './FlowChart';
 
 export function CalculationsStep() {
   const { state, dispatch } = useProposal();

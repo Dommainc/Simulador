@@ -5,6 +5,7 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+// Mapa oficial confirmado na tela "Estado Civil (Integrações)" do CV CRM da Domma
 const EC: Record<number, string> = {
   1: "Solteiro",
   2: "Casado",
@@ -43,22 +44,25 @@ serve(async (req) => {
     });
 
     const c = pre.cliente ?? {};
-    const rendaTotal     = parseFloat(pre.renda_total             ?? "0") || 0;
-    const rendaPrincipal = parseFloat(pre.renda_cliente_principal ?? "0") || 0;
+    const rendaTotal     = parseFloat(String(pre.renda_total             ?? "0")) || 0;
+    const rendaPrincipal = parseFloat(String(pre.renda_cliente_principal ?? "0")) || 0;
     const rendaAssociado = Math.max(0, rendaTotal - rendaPrincipal);
-    const numAssociados  = (pre.associados ?? []).length || 1;
+    const numAssociados  = Math.max(1, (pre.associados ?? []).length);
+
+    // Converter estado_civil: vem como número do CV CRM
+    const ecPrincipal = EC[Number(c.estado_civil)] ?? "";
 
     const resultado = {
       cliente: {
-        nome:         c.nome         ?? "",
-        documento:    c.documento    ?? "",
-        telefone:     c.telefone     ?? "",
-        email:        c.email        ?? "",
-        data_nasc:    c.data_nasc    ?? "",
-        estado_civil: EC[Number(c.estado_civil)] ?? "",
+        nome:         c.nome      ?? "",
+        documento:    c.documento ?? "",
+        telefone:     c.telefone  ?? "",
+        email:        c.email     ?? "",
+        data_nasc:    c.data_nasc ?? "",
+        estado_civil: ecPrincipal,
         renda:        rendaPrincipal,
       },
-      associados: (pre.associados ?? []).map((a: any, i: number) => ({
+      associados: (pre.associados ?? []).map((a: any) => ({
         nome:            a.nome            ?? "",
         documento:       a.documento       ?? "",
         telefone:        a.telefone        ?? "",

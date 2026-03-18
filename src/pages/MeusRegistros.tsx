@@ -168,7 +168,7 @@ const MeusRegistros = () => {
     const matchSearch = !search ||
       s.cliente_nome.toLowerCase().includes(search.toLowerCase()) ||
       (s.empreendimento || '').toLowerCase().includes(search.toLowerCase());
-    const matchEmp = !filterEmp || s.empreendimento === filterEmp;
+    const matchEmp = !filterEmp || filterEmp === 'all' || s.empreendimento === filterEmp;
     return matchSearch && matchEmp;
   });
 

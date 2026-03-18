@@ -202,6 +202,7 @@ export function SummaryStep({ actionsRef, initialSimulationId }: SummaryStepProp
       if (error) throw error;
 
       setSavedSimulationId(persisted!.id);
+      clearDraft();
       toast({
         title: isUpdating ? 'Simulação atualizada!' : 'Simulação salva!',
         description: isUpdating

@@ -43,6 +43,9 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
   const { toast } = useToast();
   const summaryActionsRef = useRef<{ save: () => void } | null>(null);
 
+  // Autosave to localStorage
+  useAutoSave(state.proposal, state.currentStep);
+
   // Load saved simulation data if provided
   useEffect(() => {
     if (loadSimulation && !loaded) {

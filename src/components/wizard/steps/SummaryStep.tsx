@@ -36,6 +36,7 @@ import {
 
 import { generatePaymentFlowPdf } from '@/lib/pdfGenerator';
 import { useEmpreendimentoData } from '@/hooks/useEmpreendimentoData';
+import { clearDraft } from '@/hooks/useAutoSave';
 
 interface SummaryStepProps {
   actionsRef?: MutableRefObject<{ save: () => void } | null>;

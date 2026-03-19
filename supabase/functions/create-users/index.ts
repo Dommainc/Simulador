@@ -2,10 +2,20 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 
-const ALLOWED_ORIGINS = (Deno.env.get("ALLOWED_ORIGIN") ?? "")
-  .split(",")
-  .map((o) => o.trim())
-  .filter(Boolean);
+const DEFAULT_ALLOWED_ORIGINS = [
+  "https://simuladordomma.lovable.app",
+  "https://688c47e7-7f73-4f84-a18f-5ec19c14cfca.lovableproject.com",
+];
+
+const ALLOWED_ORIGINS = Array.from(
+  new Set([
+    ...DEFAULT_ALLOWED_ORIGINS,
+    ...(Deno.env.get("ALLOWED_ORIGIN") ?? "")
+      .split(",")
+      .map((o) => o.trim())
+      .filter(Boolean),
+  ])
+);
 
 function getCorsHeaders(origin: string) {
   const allowed = ALLOWED_ORIGINS.includes(origin) ? origin : "";

@@ -122,6 +122,11 @@ serve(async (req) => {
     const rendaAssociado = Math.max(0, rendaTotal - rendaPrincipal);
     const numAssociados  = Math.max(1, (pre.associados ?? []).length);
 
+    console.log("[cv-crm-lookup] Raw estado_civil principal:", JSON.stringify(c.estado_civil), "type:", typeof c.estado_civil);
+    (pre.associados ?? []).forEach((a: any, i: number) => {
+      console.log(`[cv-crm-lookup] Raw estado_civil associado[${i}]:`, JSON.stringify(a.estado_civil), "type:", typeof a.estado_civil);
+    });
+
     const ecPrincipal = EC[Number(c.estado_civil)] ?? "";
 
     const resultado = {

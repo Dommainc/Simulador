@@ -16,7 +16,7 @@ const EC: Record<number, string> = {
   5: "Separado",
 };
 
-
+serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
@@ -73,7 +73,6 @@ const EC: Record<number, string> = {
     const rendaAssociado = Math.max(0, rendaTotal - rendaPrincipal);
     const numAssociados  = Math.max(1, (pre.associados ?? []).length);
 
-    // Converter estado_civil: vem como número do CV CRM
     const ecPrincipal = EC[Number(c.estado_civil)] ?? "";
 
     const resultado = {

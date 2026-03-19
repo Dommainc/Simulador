@@ -78,20 +78,33 @@ serve(async (req) => {
     const TOKEN  = Deno.env.get("CVCRM_TOKEN")  ?? "";
     const DOMAIN = Deno.env.get("CVCRM_DOMAIN") ?? "";
 
-    const res = await fetch(`${DOMAIN}/api/v1/comercial/precadastro/${id}`, {
+    const url = `${DOMAIN}/api/v1/comercial/precadastro/${id}`;
+    console.log("[cv-crm-lookup] Fetching:", url);
+
+    const res = await fetch(url, {
       method: "GET",
       headers: { "email": EMAIL, "token": TOKEN, "Content-Type": "application/json" },
     });
 
-    if (!res.ok) return new Response(JSON.stringify({ error: "Pré-cadastro não encontrado" }), {
-      status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    console.log("[cv-crm-lookup] CV CRM response status:", res.status);
+
+    if (!res.ok) {
+      const errBody = await res.text();
+      console.log("[cv-crm-lookup] CV CRM error body:", errBody);
+      return new Response(JSON.stringify({ error: "Pré-cadastro não encontrado" }), {
+        status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     const data = await res.json();
+    console.log("[cv-crm-lookup] CV CRM keys:", Object.keys(data));
     const pre  = data?.precadastros?.[0];
-    if (!pre) return new Response(JSON.stringify({ error: "Pré-cadastro não encontrado" }), {
-      status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    if (!pre) {
+      console.log("[cv-crm-lookup] No precadastros found in response. Full data:", JSON.stringify(data).substring(0, 500));
+      return new Response(JSON.stringify({ error: "Pré-cadastro não encontrado" }), {
+        status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     const c = pre.cliente ?? {};
     const rendaTotal     = parseFloat(String(pre.renda_total             ?? "0")) || 0;

@@ -4,6 +4,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 const DEFAULT_ALLOWED_ORIGINS = [
   "https://simuladordomma.lovable.app",
   "https://688c47e7-7f73-4f84-a18f-5ec19c14cfca.lovableproject.com",
+  "https://id-preview--688c47e7-7f73-4f84-a18f-5ec19c14cfca.lovable.app",
 ];
 
 const ALLOWED_ORIGINS = Array.from(
@@ -16,8 +17,17 @@ const ALLOWED_ORIGINS = Array.from(
   ])
 );
 
+function isLovablePreviewOrigin(origin: string) {
+  return /^https:\/\/[a-z0-9-]+\.lovable(app|project\.com)$/i.test(origin);
+}
+
+function isAllowedOrigin(origin: string) {
+  if (!origin) return true;
+  return ALLOWED_ORIGINS.includes(origin) || isLovablePreviewOrigin(origin);
+}
+
 function getCorsHeaders(origin: string) {
-  const allowed = ALLOWED_ORIGINS.includes(origin) ? origin : "";
+  const allowed = isAllowedOrigin(origin) ? (origin || "*") : "";
   return {
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Access-Control-Allow-Headers":
@@ -49,7 +59,7 @@ serve(async (req) => {
     );
   }
 
-  if (!ALLOWED_ORIGINS.includes(origin)) {
+  if (!isAllowedOrigin(origin)) {
     console.log("[cv-crm-lookup] Blocked origin:", origin, "| Allowed:", ALLOWED_ORIGINS);
     return new Response(
       JSON.stringify({ error: "Origin not allowed" }),

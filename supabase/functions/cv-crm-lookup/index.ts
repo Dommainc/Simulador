@@ -22,6 +22,21 @@ serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
+  if (!ALLOWED_ORIGIN) {
+    return new Response(
+      JSON.stringify({ error: "ALLOWED_ORIGIN not configured" }),
+      { status: 500, headers: { "Content-Type": "application/json" } }
+    );
+  }
+
+  const origin = req.headers.get("origin") ?? "";
+  if (origin !== ALLOWED_ORIGIN) {
+    return new Response(
+      JSON.stringify({ error: "Origin not allowed" }),
+      { status: 403, headers: { "Content-Type": "application/json" } }
+    );
+  }
+
   try {
     // Authenticate the caller
     const authHeader = req.headers.get("Authorization");

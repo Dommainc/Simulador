@@ -59,7 +59,7 @@ serve(async (req) => {
     );
   }
 
-  if (!ALLOWED_ORIGINS.includes(origin)) {
+  if (!isAllowedOrigin(origin)) {
     console.log("[cv-crm-lookup] Blocked origin:", origin, "| Allowed:", ALLOWED_ORIGINS);
     return new Response(
       JSON.stringify({ error: "Origin not allowed" }),

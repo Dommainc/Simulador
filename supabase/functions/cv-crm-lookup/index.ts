@@ -7,7 +7,16 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-serve(async (req) => {
+// Mapa oficial confirmado na tela "Estado Civil (Integrações)" do CV CRM da Domma
+const EC: Record<number, string> = {
+  1: "Solteiro",
+  2: "Casado",
+  3: "Viúvo",
+  4: "Divorciado",
+  5: "Separado",
+};
+
+
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }

@@ -1,13 +1,20 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
-const ALLOWED_ORIGIN = Deno.env.get("ALLOWED_ORIGIN");
+const ALLOWED_ORIGINS = (Deno.env.get("ALLOWED_ORIGIN") ?? "")
+  .split(",")
+  .map((o) => o.trim())
+  .filter(Boolean);
 
-const corsHeaders = {
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
-  "Access-Control-Allow-Origin": ALLOWED_ORIGIN ?? "",
-};
+function getCorsHeaders(origin: string) {
+  const allowed = ALLOWED_ORIGINS.includes(origin) ? origin : "";
+  return {
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers":
+      "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
+    "Access-Control-Allow-Origin": allowed,
+  };
+}
 
 // Mapa oficial confirmado na tela "Estado Civil (Integrações)" do CV CRM da Domma
 const EC: Record<number, string> = {
@@ -19,21 +26,24 @@ const EC: Record<number, string> = {
 };
 
 serve(async (req) => {
+  const origin = req.headers.get("origin") ?? "";
+  const corsHeaders = getCorsHeaders(origin);
+
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
-  if (!ALLOWED_ORIGIN) {
+  if (ALLOWED_ORIGINS.length === 0) {
     return new Response(
       JSON.stringify({ error: "ALLOWED_ORIGIN not configured" }),
       { status: 500, headers: { "Content-Type": "application/json" } }
     );
   }
 
-  const origin = req.headers.get("origin") ?? "";
-  if (origin !== ALLOWED_ORIGIN) {
+  if (!ALLOWED_ORIGINS.includes(origin)) {
+    console.log("[cv-crm-lookup] Blocked origin:", origin, "| Allowed:", ALLOWED_ORIGINS);
     return new Response(
       JSON.stringify({ error: "Origin not allowed" }),
-      { status: 403, headers: { "Content-Type": "application/json" } }
+      { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }
 

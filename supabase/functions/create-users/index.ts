@@ -2,13 +2,19 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 
-const ALLOWED_ORIGIN = Deno.env.get("ALLOWED_ORIGIN");
+const ALLOWED_ORIGINS = (Deno.env.get("ALLOWED_ORIGIN") ?? "")
+  .split(",")
+  .map((o) => o.trim())
+  .filter(Boolean);
 
-const corsHeaders = {
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Origin": ALLOWED_ORIGIN ?? "",
-};
+function getCorsHeaders(origin: string) {
+  const allowed = ALLOWED_ORIGINS.includes(origin) ? origin : "";
+  return {
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Origin": allowed,
+  };
+}
 
 const UserSchema = z.object({
   email: z.string().email().max(254),
@@ -22,22 +28,24 @@ const BodySchema = z.object({
 });
 
 serve(async (req) => {
+  const origin = req.headers.get("origin") ?? "";
+  const corsHeaders = getCorsHeaders(origin);
+
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
 
-  if (!ALLOWED_ORIGIN) {
+  if (ALLOWED_ORIGINS.length === 0) {
     return new Response(
       JSON.stringify({ error: "ALLOWED_ORIGIN not configured" }),
       { status: 500, headers: { "Content-Type": "application/json" } }
     );
   }
 
-  const origin = req.headers.get("origin") ?? "";
-  if (origin !== ALLOWED_ORIGIN) {
+  if (!ALLOWED_ORIGINS.includes(origin)) {
     return new Response(
       JSON.stringify({ error: "Origin not allowed" }),
-      { status: 403, headers: { "Content-Type": "application/json" } }
+      { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }
 

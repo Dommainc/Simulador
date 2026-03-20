@@ -90,9 +90,11 @@ serve(async (req) => {
     }
 
     const { id } = await req.json();
-    if (!id) return new Response(JSON.stringify({ error: "ID obrigatório" }), {
-      status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    if (!id || !/^[\w-]+$/.test(String(id))) {
+      return new Response(JSON.stringify({ error: "ID inválido" }), {
+        status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     const EMAIL  = Deno.env.get("CVCRM_EMAIL")  ?? "";
     const TOKEN  = Deno.env.get("CVCRM_TOKEN")  ?? "";

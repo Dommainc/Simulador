@@ -42,7 +42,7 @@ export function AppSidebar() {
   const collapsed = state === 'collapsed';
   const location = useLocation();
   const navigate = useNavigate();
-  const { profile, signOut, isAdmin } = useAuth();
+  const { profile, signOut, isAdmin, isGerente } = useAuth();
 
   const handleSignOut = async () => {
     await signOut();

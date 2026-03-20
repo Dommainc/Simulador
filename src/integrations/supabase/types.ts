@@ -670,6 +670,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      get_team_corretor_ids: {
+        Args: { _gerente_id: string }
+        Returns: string[]
+      }
+      get_team_ids_for_user: {
+        Args: { _role: string; _user_id: string }
+        Returns: string[]
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

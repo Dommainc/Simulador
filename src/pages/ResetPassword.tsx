@@ -18,25 +18,45 @@ const ResetPassword = () => {
   const { toast } = useToast();
 
   useEffect(() => {
+    let resolved = false;
+
     // Listen for the PASSWORD_RECOVERY event from Supabase
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       (event, session) => {
         if (event === 'PASSWORD_RECOVERY' && session) {
+          resolved = true;
           setIsValidSession(true);
+          setIsChecking(false);
+        } else if (event === 'SIGNED_IN' && session) {
+          // Recovery tokens also trigger SIGNED_IN — check URL hash for type=recovery
+          const hash = window.location.hash;
+          if (hash.includes('type=recovery')) {
+            resolved = true;
+            setIsValidSession(true);
+            setIsChecking(false);
+          }
         }
-        setIsChecking(false);
       }
     );
 
-    // Also check if there's already a session (user clicked the link)
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    // Check if there's already a session (user may have been redirected with tokens in hash)
+    const hash = window.location.hash;
+    const hasRecoveryHash = hash.includes('type=recovery') || hash.includes('access_token');
+
+    // Give Supabase client time to process hash fragments before checking session
+    const timeout = setTimeout(async () => {
+      if (resolved) return;
+      const { data: { session } } = await supabase.auth.getSession();
       if (session) {
         setIsValidSession(true);
       }
       setIsChecking(false);
-    });
+    }, hasRecoveryHash ? 2000 : 500);
 
-    return () => subscription.unsubscribe();
+    return () => {
+      subscription.unsubscribe();
+      clearTimeout(timeout);
+    };
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {

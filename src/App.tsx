@@ -12,6 +12,7 @@ import MeusRegistros from "./pages/MeusRegistros";
 import NovaSimulacao from "./pages/NovaSimulacao";
 import Perfil from "./pages/Perfil";
 import AdminPanel from "./pages/admin/AdminPanel";
+import GerenteMeuTime from "./pages/GerenteMeuTime";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -34,6 +35,7 @@ const App = () => (
               <Route path="nova-simulacao" element={<NovaSimulacao />} />
               <Route path="perfil" element={<Perfil />} />
               <Route path="admin" element={<AdminRoute><AdminPanel /></AdminRoute>} />
+              <Route path="meu-time" element={<GerenteMeuTime />} />
             </Route>
             
             {/* Redirect root to dashboard */}

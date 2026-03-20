@@ -21,7 +21,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { ClipboardList, PlusCircle, User, LogOut, ChevronUp, ShieldCheck } from 'lucide-react';
+import { ClipboardList, PlusCircle, User, LogOut, ChevronUp, ShieldCheck, Users } from 'lucide-react';
 import dommaLogo from '@/assets/simbolo-domma.png';
 
 const menuItems = [
@@ -42,7 +42,7 @@ export function AppSidebar() {
   const collapsed = state === 'collapsed';
   const location = useLocation();
   const navigate = useNavigate();
-  const { profile, signOut, isAdmin } = useAuth();
+  const { profile, signOut, isAdmin, isGerente } = useAuth();
 
   const handleSignOut = async () => {
     await signOut();
@@ -129,6 +129,29 @@ export function AppSidebar() {
                 );
               })}
             </SidebarMenu>
+
+            {isGerente && !isAdmin && (
+              <>
+                {!collapsed && (
+                  <p className="px-3 mb-1 mt-4 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/40">
+                    Gestão
+                  </p>
+                )}
+                <SidebarMenu>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton asChild isActive={location.pathname === '/dashboard/meu-time'} tooltip="Meu Time">
+                      <NavLink to="/dashboard/meu-time" className={`relative flex items-center gap-3 rounded-lg px-3 py-2 transition-colors hover:bg-sidebar-accent ${collapsed ? 'justify-center' : ''}`} activeClassName="bg-sidebar-primary/10 text-sidebar-primary font-medium">
+                        {location.pathname === '/dashboard/meu-time' && (
+                          <span className="absolute left-0 top-[7px] bottom-[7px] w-[3px] rounded-r-sm bg-sidebar-primary" />
+                        )}
+                        <Users className="h-5 w-5 flex-shrink-0" />
+                        {!collapsed && <span>Meu Time</span>}
+                      </NavLink>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                </SidebarMenu>
+              </>
+            )}
 
           </SidebarGroupContent>
         </SidebarGroup>

@@ -21,7 +21,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { ClipboardList, PlusCircle, User, LogOut, ChevronUp, ShieldCheck } from 'lucide-react';
+import { ClipboardList, PlusCircle, User, LogOut, ChevronUp, ShieldCheck, Users } from 'lucide-react';
 import dommaLogo from '@/assets/simbolo-domma.png';
 
 const menuItems = [

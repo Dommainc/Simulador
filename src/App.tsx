@@ -35,6 +35,7 @@ const App = () => (
               <Route path="nova-simulacao" element={<NovaSimulacao />} />
               <Route path="perfil" element={<Perfil />} />
               <Route path="admin" element={<AdminRoute><AdminPanel /></AdminRoute>} />
+              <Route path="meu-time" element={<GerenteMeuTime />} />
             </Route>
             
             {/* Redirect root to dashboard */}

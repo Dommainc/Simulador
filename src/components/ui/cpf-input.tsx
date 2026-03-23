@@ -40,7 +40,7 @@ export function CPFInput({
     }
   }
 
-  const cleaned = value.replace(/\D/g, '');
+  const cleaned = (value || '').replace(/\D/g, '');
   const showError = showValidation && cleaned.length === 11 && !isValid;
 
   return (

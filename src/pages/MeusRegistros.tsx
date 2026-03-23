@@ -273,9 +273,6 @@ const MeusRegistros = () => {
               </div>
               <span className="text-2xl font-bold text-foreground">{manualCount}</span>
               <span className="text-xs text-muted-foreground">Ajuste manual</span>
-              {manualCount > 0 && (
-                <span className="stat-card-delta text-warning">Requerem revisão</span>
-              )}
             </div>
           </div>
 

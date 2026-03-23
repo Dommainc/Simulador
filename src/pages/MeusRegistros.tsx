@@ -2,7 +2,6 @@ import { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -24,7 +23,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { Loader2, Eye, FileText, PlusCircle, Trash2, PenLine, Copy, FileDown, Search } from 'lucide-react';
+import { Loader2, Eye, FileText, PlusCircle, Trash2, PenLine, Copy, FileDown, Search, DollarSign, CheckCircle2, Clock, Filter, Building } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { useToast } from '@/hooks/use-toast';
@@ -39,6 +38,23 @@ interface SimulacaoRecord {
   pro_soluto_final: number | null;
   dados_completos: any;
 }
+
+const avatarPalette = [
+  'bg-primary/10 text-primary',
+  'bg-amber-100 text-amber-700',
+  'bg-emerald-100 text-emerald-700',
+  'bg-blue-100 text-blue-700',
+  'bg-purple-100 text-purple-700',
+];
+
+const formatCompact = (value: number): string => {
+  if (value >= 1_000_000) return `R$ ${(value / 1_000_000).toFixed(1).replace('.', ',')}M`;
+  if (value >= 1_000) return `R$ ${(value / 1_000).toFixed(0)}K`;
+  return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
+};
+
+const getInitials = (name: string) =>
+  name.split(' ').slice(0, 2).map(n => n[0]).join('').toUpperCase();
 
 const MeusRegistros = () => {
   const { user } = useAuth();
@@ -174,6 +190,12 @@ const MeusRegistros = () => {
 
   const empreendimentosUnicos = [...new Set(simulacoes.map(s => s.empreendimento).filter(Boolean))] as string[];
 
+  // Metrics
+  const totalVolume = simulacoes.reduce((s, sim) => s + (sim.valor_venda || 0), 0);
+  const withPdf = simulacoes.filter(s => s.dados_completos != null).length;
+  const withPdfPct = simulacoes.length > 0 ? Math.round((withPdf / simulacoes.length) * 100) : 0;
+  const manualCount = simulacoes.filter(s => hasManualAdjustment(s)).length;
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-[calc(100vh-4rem)]">
@@ -184,10 +206,11 @@ const MeusRegistros = () => {
 
   return (
     <div className="p-4 lg:p-6 space-y-6">
+      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Meus Registros</h1>
-          <p className="text-muted-foreground">Gerencie suas simulações salvas</p>
+          <p className="text-muted-foreground text-sm">Gerencie e acompanhe suas simulações de pagamento</p>
         </div>
         <Button onClick={() => navigate('/dashboard/nova-simulacao')}>
           <PlusCircle className="mr-2 h-4 w-4" />
@@ -196,111 +219,204 @@ const MeusRegistros = () => {
       </div>
 
       {simulacoes.length === 0 ? (
-        <Card className="text-center py-12">
-          <CardContent className="space-y-4">
-            <FileText className="h-12 w-12 mx-auto text-muted-foreground" />
-            <div>
-              <h3 className="font-semibold text-lg">Nenhuma simulação encontrada</h3>
-              <p className="text-muted-foreground">Você ainda não salvou nenhuma simulação. Comece agora!</p>
-            </div>
-            <Button onClick={() => navigate('/dashboard/nova-simulacao')}>
-              <PlusCircle className="mr-2 h-4 w-4" />
-              Criar Primeira Simulação
-            </Button>
-          </CardContent>
-        </Card>
+        /* Empty state */
+        <div className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-border bg-muted/30 py-20 px-6 text-center">
+          <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10 mb-5">
+            <FileText className="h-7 w-7 text-primary" />
+          </div>
+          <div className="space-y-2 max-w-md">
+            <h3 className="font-semibold text-lg text-foreground">Nenhuma simulação encontrada</h3>
+            <p className="text-muted-foreground text-sm">
+              Você ainda não criou nenhuma simulação. Comece agora e gere sua primeira proposta de pagamento MCMV.
+            </p>
+          </div>
+          <Button className="mt-6" onClick={() => navigate('/dashboard/nova-simulacao')}>
+            <PlusCircle className="mr-2 h-4 w-4" />
+            Criar Primeira Simulação
+          </Button>
+        </div>
       ) : (
-        <Card>
-          <CardHeader>
-            <CardTitle>Simulações</CardTitle>
-            <CardDescription>{filtered.length} de {simulacoes.length} registro(s)</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {/* Search and Filters */}
-            <div className="flex flex-col sm:flex-row gap-3">
-              <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  placeholder="Buscar por cliente ou empreendimento..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className="pl-9"
-                />
+        <>
+          {/* Stat Cards */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="stat-card">
+              <div className="stat-card-icon bg-primary/[0.08] text-primary">
+                <FileText className="h-[18px] w-[18px]" />
               </div>
-              <Select value={filterEmp} onValueChange={setFilterEmp}>
-                <SelectTrigger className="w-full sm:w-[220px]">
-                  <SelectValue placeholder="Empreendimento" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todos</SelectItem>
-                  {empreendimentosUnicos.map(emp => (
-                    <SelectItem key={emp} value={emp}>{emp}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <span className="text-2xl font-bold text-foreground">{simulacoes.length}</span>
+              <span className="text-xs text-muted-foreground">Total de simulações</span>
+              {filtered.length !== simulacoes.length && (
+                <span className="stat-card-delta text-primary">{filtered.length} exibidas</span>
+              )}
             </div>
 
-            <div className="rounded-md border overflow-hidden">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Cliente</TableHead>
-                    <TableHead>Empreendimento</TableHead>
-                    <TableHead className="text-right">Valor de Venda</TableHead>
-                    <TableHead className="text-right">Pró-Soluto</TableHead>
-                    <TableHead>Data</TableHead>
-                    <TableHead className="text-right">Ações</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filtered.map((simulacao) => (
-                    <TableRow key={simulacao.id}>
-                      <TableCell className="font-medium">
-                        <div className="flex items-center gap-2">
-                          <span>{simulacao.cliente_nome}</span>
-                          {hasManualAdjustment(simulacao) && (
-                            <Badge variant="secondary" className="gap-1">
-                              <PenLine className="h-3 w-3" />
-                              Ajuste Manual
-                            </Badge>
-                          )}
+            <div className="stat-card">
+              <div className="stat-card-icon bg-accent/[0.15] text-amber-600">
+                <DollarSign className="h-[18px] w-[18px]" />
+              </div>
+              <span className="text-2xl font-bold text-foreground">{formatCompact(totalVolume)}</span>
+              <span className="text-xs text-muted-foreground">Volume simulado</span>
+            </div>
+
+            <div className="stat-card">
+              <div className="stat-card-icon bg-success/10 text-success">
+                <CheckCircle2 className="h-[18px] w-[18px]" />
+              </div>
+              <span className="text-2xl font-bold text-foreground">{withPdf}</span>
+              <span className="text-xs text-muted-foreground">Com PDF disponível</span>
+              <span className="stat-card-delta text-success">{withPdfPct}% do total</span>
+            </div>
+
+            <div className="stat-card">
+              <div className="stat-card-icon bg-muted text-muted-foreground">
+                <Clock className="h-[18px] w-[18px]" />
+              </div>
+              <span className="text-2xl font-bold text-foreground">{manualCount}</span>
+              <span className="text-xs text-muted-foreground">Ajuste manual</span>
+              {manualCount > 0 && (
+                <span className="stat-card-delta text-warning">Requerem revisão</span>
+              )}
+            </div>
+          </div>
+
+          {/* Table container */}
+          <div className="rounded-xl border bg-card shadow-sm overflow-hidden">
+            {/* Table header */}
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-5 border-b">
+              <div>
+                <h2 className="text-lg font-semibold text-foreground">Simulações</h2>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  {filtered.length} de {simulacoes.length}
+                </p>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    placeholder="Buscar por cliente ou empreendimento..."
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    className="pl-9 w-full sm:w-[260px]"
+                  />
+                </div>
+                <Select value={filterEmp} onValueChange={setFilterEmp}>
+                  <SelectTrigger className="w-full sm:w-[200px]">
+                    <div className="flex items-center gap-2">
+                      <Filter className="h-3.5 w-3.5 text-muted-foreground" />
+                      <SelectValue placeholder="Empreendimento" />
+                    </div>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Todos</SelectItem>
+                    {empreendimentosUnicos.map(emp => (
+                      <SelectItem key={emp} value={emp}>{emp}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            {/* Table */}
+            <Table>
+              <TableHeader>
+                <TableRow className="bg-muted/40">
+                  <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">Cliente</TableHead>
+                  <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">Empreendimento</TableHead>
+                  <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground text-right">Valor de Venda</TableHead>
+                  <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground text-right">Pró-Soluto</TableHead>
+                  <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">Data</TableHead>
+                  <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground text-right">Ações</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filtered.map((simulacao, index) => {
+                  const isManual = hasManualAdjustment(simulacao);
+                  const initials = getInitials(simulacao.cliente_nome);
+                  const colorClass = avatarPalette[index % 5];
+
+                  return (
+                    <TableRow key={simulacao.id} className="group hover:bg-muted/30">
+                      <TableCell>
+                        <div className="flex items-center gap-3">
+                          <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold ${colorClass}`}>
+                            {initials}
+                          </div>
+                          <div className="flex flex-col">
+                            <div className="flex items-center gap-2">
+                              <span className="font-medium text-foreground text-sm">{simulacao.cliente_nome}</span>
+                              {isManual && (
+                                <Badge variant="secondary" className="gap-1 text-[10px] px-1.5 py-0">
+                                  <PenLine className="h-2.5 w-2.5" />
+                                  Manual
+                                </Badge>
+                              )}
+                            </div>
+                            <span className="text-[11px] text-muted-foreground">
+                              #{String(simulacoes.length - index).padStart(4, '0')}
+                            </span>
+                          </div>
                         </div>
                       </TableCell>
-                      <TableCell>{simulacao.empreendimento || '-'}</TableCell>
-                      <TableCell className="text-right font-mono">{formatCurrencyValue(simulacao.valor_venda)}</TableCell>
-                      <TableCell className="text-right font-mono">{formatCurrencyValue(simulacao.pro_soluto_final)}</TableCell>
                       <TableCell>
-                        {format(new Date(simulacao.created_at), "dd/MM/yyyy", { locale: ptBR })}
+                        {simulacao.empreendimento ? (
+                          <span className="emp-pill">
+                            <Building className="h-3 w-3" />
+                            {simulacao.empreendimento}
+                          </span>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <span className="font-mono text-sm tabular-nums">{formatCurrencyValue(simulacao.valor_venda)}</span>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <span className="font-mono text-sm tabular-nums">{formatCurrencyValue(simulacao.pro_soluto_final)}</span>
+                      </TableCell>
+                      <TableCell>
+                        <span className="text-sm text-muted-foreground">
+                          {format(new Date(simulacao.created_at), "dd/MM/yyyy", { locale: ptBR })}
+                        </span>
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="flex items-center justify-end gap-1">
-                          <Button variant="ghost" size="sm" onClick={() => handleViewDetails(simulacao)} title="Visualizar">
-                            <Eye className="h-4 w-4" />
-                          </Button>
-                          <Button variant="ghost" size="sm" onClick={() => handleDownloadPdf(simulacao)} title="Baixar PDF">
-                            <FileDown className="h-4 w-4" />
-                          </Button>
-                          <Button variant="ghost" size="sm" onClick={() => handleDuplicate(simulacao)} title="Duplicar simulação">
-                            <Copy className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
+                          <button
+                            className="records-action-btn"
+                            onClick={() => handleViewDetails(simulacao)}
+                            title="Visualizar"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            className="records-action-btn"
+                            onClick={() => handleDownloadPdf(simulacao)}
+                            title="Baixar PDF"
+                          >
+                            <FileDown className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            className="records-action-btn"
+                            onClick={() => handleDuplicate(simulacao)}
+                            title="Duplicar simulação"
+                          >
+                            <Copy className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            className="records-action-btn-del"
                             onClick={() => setDeleteTarget(simulacao.id)}
-                            className="text-destructive hover:text-destructive"
                             title="Excluir"
                           >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
                         </div>
                       </TableCell>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          </CardContent>
-        </Card>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
+        </>
       )}
 
       <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>

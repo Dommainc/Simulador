@@ -170,7 +170,13 @@
 
   /* Summary stat cards */
   .stat-card {
-    @apply flex flex-col gap-1 rounded-xl border bg-card p-4 shadow-sm;
+    @apply flex flex-col rounded-xl border bg-card p-[18px] shadow-sm transition-shadow hover:shadow-md;
+  }
+  .stat-card-icon {
+    @apply flex h-9 w-9 items-center justify-center rounded-lg mb-3;
+  }
+  .stat-card-delta {
+    @apply inline-flex items-center gap-1 text-[11px] font-semibold mt-1.5;
   }
 
   .stat-card-primary {
@@ -183,6 +189,17 @@
 
   .stat-card-success {
     @apply stat-card border-success/30 bg-success/10;
+  }
+
+  /* Records page utilities */
+  .emp-pill {
+    @apply inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground;
+  }
+  .records-action-btn {
+    @apply flex h-[30px] w-[30px] items-center justify-center rounded border border-transparent bg-transparent text-muted-foreground/60 transition-all hover:border-border hover:bg-muted hover:text-foreground;
+  }
+  .records-action-btn-del {
+    @apply records-action-btn hover:border-transparent hover:bg-destructive/10 hover:text-destructive;
   }
 
   /* Wizard step indicator */

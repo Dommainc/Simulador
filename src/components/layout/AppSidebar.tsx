@@ -72,7 +72,7 @@ export function AppSidebar() {
           {!collapsed && (
             <div className="flex flex-col overflow-hidden">
               <span className="font-semibold text-sidebar-foreground truncate">
-                Simulador de Pagamento
+                Simulador
               </span>
               <span className="text-xs text-sidebar-foreground/60 truncate">
                 Intenção de Compra

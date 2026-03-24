@@ -106,7 +106,7 @@ const Login = () => {
               <form onSubmit={handleResetPassword} className="space-y-5">
                 <div className="space-y-1.5">
                   <Label className="text-[12px] font-semibold uppercase tracking-wider text-slate-500">
-                    Endereço de e-mail
+                    E-mail
                   </Label>
                   <div className="relative">
                     <Mail className="absolute left-3.5 top-1/2 h-[15px] w-[15px] -translate-y-1/2 text-slate-300" />

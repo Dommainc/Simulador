@@ -321,23 +321,6 @@ const Login = () => {
             </p>
           </div>
 
-          {/* Stats */}
-          <div className="mt-10 flex gap-6">
-            {[
-              { num: '8', unit: ' etapas', label: 'Fluxo\nguiado' },
-              { num: 'PDF', unit: '', label: 'Exportação\ninstantânea' },
-              { num: '100', unit: '%', label: 'MCMV\nadequado' },
-            ].map((s, i) => (
-              <div key={i} className="flex flex-col items-center">
-                <p className="text-[22px] font-extrabold text-white">
-                  {s.num}<span className="text-amber-400">{s.unit}</span>
-                </p>
-                <p className="mt-1 whitespace-pre-line text-[10.5px] leading-tight text-slate-500">
-                  {s.label}
-                </p>
-              </div>
-            ))}
-          </div>
 
         </div>
 

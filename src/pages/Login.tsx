@@ -77,8 +77,8 @@ const Login = () => {
 
           {/* Logo */}
           <div className="mb-10 flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#1e3a5f] shadow-lg shadow-[#1e3a5f]/20">
-              <img src={dommaLogo} alt="Domma" className="h-6 w-auto brightness-0 invert" />
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#1e3a5f] shadow-lg shadow-[#1e3a5f]/20 overflow-hidden">
+              <img src={dommaLogo} alt="Domma" className="h-7 w-7 object-contain" />
             </div>
             <div className="leading-none">
               <p className="text-[15px] font-bold tracking-tight text-slate-900">Domma</p>

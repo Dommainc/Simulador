@@ -316,8 +316,8 @@ const Login = () => {
               Simule. Calcule.<br />
               Feche negócios.
             </h2>
-            <p className="mx-auto max-w-[320px] text-[13px] leading-relaxed text-slate-400">
-              Fluxo completo de simulação imobiliária com geração de propostas e exportação em PDF.
+            <p className="mx-auto max-w-[340px] text-[13px] leading-relaxed text-slate-400">
+              Transforme simulações complexas em propostas comerciais de alto impacto em poucos cliques.
             </p>
           </div>
 

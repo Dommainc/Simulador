@@ -36,13 +36,13 @@ function getCorsHeaders(origin: string) {
   };
 }
 
-// Mapa oficial do CV CRM da Domma — indexação base-0
+// Mapeamento confirmado do CV CRM da Domma — indexação base-1
 const EC: Record<number, string> = {
-  0: "Solteiro",
-  1: "Casado",
-  2: "Viúvo",
-  3: "Divorciado",
-  4: "Separado",
+  1: "Solteiro",
+  2: "Casado",
+  3: "Viúvo",
+  4: "Divorciado",
+  5: "Separado",
 };
 
 serve(async (req) => {

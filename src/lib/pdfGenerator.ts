@@ -3,18 +3,17 @@ import autoTable from 'jspdf-autotable';
 import type { ProSolutoFlowRow, ProSolutoSummary } from './proSolutoCalculations';
 import type { Client, Property, Intermediary } from '@/types/proposal';
 import { formatCurrency, formatDate, formatDateFull } from './calculations';
-import dommaLogo from '@/assets/simbolo-domma.png';
 
 // === BRAND COLORS (RGB) ===
-const NAVY: [number, number, number] = [26, 47, 94];       // #1A2F5E
-const BLUE_MED: [number, number, number] = [45, 90, 158];  // #2D5A9E
+const NAVY: [number, number, number] = [26, 47, 94];
+const BLUE_MED: [number, number, number] = [45, 90, 158];
 const WHITE: [number, number, number] = [255, 255, 255];
-const GRAY_BG: [number, number, number] = [245, 247, 250]; // #F5F7FA
-const GRAY_BORDER: [number, number, number] = [226, 232, 240]; // #E2E8F0
-const ORANGE: [number, number, number] = [249, 115, 22];   // #F97316
-const TEXT_DARK: [number, number, number] = [31, 41, 55];   // #1F2937
-const TEXT_SEC: [number, number, number] = [107, 114, 128]; // #6B7280
-const ALERT_BG: [number, number, number] = [255, 247, 237]; // #FFF7ED
+const GRAY_BG: [number, number, number] = [245, 247, 250];
+const GRAY_BORDER: [number, number, number] = [226, 232, 240];
+const ORANGE: [number, number, number] = [249, 115, 22];
+const TEXT_DARK: [number, number, number] = [31, 41, 55];
+const TEXT_SEC: [number, number, number] = [107, 114, 128];
+const ALERT_BG: [number, number, number] = [255, 247, 237];
 
 export interface PdfData {
   clients: Client[];
@@ -40,16 +39,15 @@ export interface PdfData {
   approvalObservation?: string;
 }
 
-const PW = 210; // page width mm
-const PH = 297; // page height mm
+const PW = 210;
+const MARGIN = 14;
+const CW = PW - MARGIN * 2; // content width
+const FOOTER_Y = 280; // safe bottom before footer
 
-// ─── Mountain icon (two triangles) ───
+// ─── Mountain icon ───
 function drawMountainIcon(doc: jsPDF, x: number, y: number, w: number, h: number) {
   doc.setFillColor(...WHITE);
-  // Back mountain (taller, slightly right)
   doc.triangle(x + w * 0.35, y, x + w, y + h, x + w * 0.05, y + h, 'F');
-  // Front mountain (shorter, slightly left)
-  doc.setFillColor(...WHITE);
   doc.triangle(x + w * 0.65, y + h * 0.25, x + w * 0.95, y + h, x + w * 0.35, y + h, 'F');
 }
 
@@ -60,32 +58,32 @@ function addStdHeader(doc: jsPDF) {
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
   doc.setTextColor(...WHITE);
-  doc.text('DOMMA', 14, 12);
+  doc.text('DOMMA', MARGIN, 12);
   drawMountainIcon(doc, 190, 4, 12, 10);
 }
 
-// ─── Footer (all pages) ───
+// ─── Footer ───
 function addFooter(doc: jsPDF, pageNum: number, totalPages: number) {
   doc.setDrawColor(...GRAY_BORDER);
   doc.setLineWidth(0.3);
-  doc.line(14, 285, PW - 14, 285);
+  doc.line(MARGIN, 285, PW - MARGIN, 285);
   doc.setFont('helvetica', 'italic');
   doc.setFontSize(7);
   doc.setTextColor(...TEXT_SEC);
-  doc.text('Este documento não possui validade contratual. Os valores são estimativos e podem variar.', 14, 290);
-  doc.text(`Página ${pageNum} de ${totalPages}`, 196, 290, { align: 'right' });
+  doc.text('Este documento não possui validade contratual. Os valores são estimativos e podem variar.', MARGIN, 290);
+  doc.text(`Página ${pageNum} de ${totalPages}`, PW - MARGIN, 290, { align: 'right' });
 }
 
-// ─── Card helper ───
-function drawCard(doc: jsPDF, x: number, y: number, w: number, h: number, r = 3) {
+// ─── Card ───
+function drawCard(doc: jsPDF, x: number, y: number, w: number, h: number) {
   doc.setFillColor(...GRAY_BG);
-  doc.roundedRect(x, y, w, h, r, r, 'F');
+  doc.roundedRect(x, y, w, h, 3, 3, 'F');
   doc.setDrawColor(...GRAY_BORDER);
   doc.setLineWidth(0.3);
-  doc.roundedRect(x, y, w, h, r, r, 'S');
+  doc.roundedRect(x, y, w, h, 3, 3, 'S');
 }
 
-// ─── Navy banner card ───
+// ─── Navy banner ───
 function drawNavyBanner(doc: jsPDF, x: number, y: number, w: number, h: number, text: string) {
   doc.setFillColor(...NAVY);
   doc.roundedRect(x, y, w, h, 3, 3, 'F');
@@ -95,19 +93,30 @@ function drawNavyBanner(doc: jsPDF, x: number, y: number, w: number, h: number, 
   doc.text(text, x + w / 2, y + h / 2 + 3, { align: 'center' });
 }
 
-// ─── Section title with underline ───
-function sectionTitle(doc: jsPDF, text: string, y: number, fontSize = 12): number {
+// ─── Card title with underline ───
+function cardTitle(doc: jsPDF, text: string, x: number, y: number) {
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(fontSize);
+  doc.setFontSize(10);
   doc.setTextColor(...NAVY);
-  doc.text(text, 14, y);
+  doc.text(text, x, y);
+  doc.setDrawColor(...NAVY);
+  doc.setLineWidth(0.4);
+  doc.line(x, y + 2, x + doc.getTextWidth(text), y + 2);
+}
+
+// ─── Section title ───
+function sectionTitle(doc: jsPDF, text: string, y: number): number {
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12);
+  doc.setTextColor(...NAVY);
+  doc.text(text, MARGIN, y);
   doc.setDrawColor(...NAVY);
   doc.setLineWidth(0.5);
-  doc.line(14, y + 1.5, 14 + doc.getTextWidth(text), y + 1.5);
+  doc.line(MARGIN, y + 1.5, MARGIN + doc.getTextWidth(text), y + 1.5);
   return y + 8;
 }
 
-// ─── Label + value pair ───
+// ─── Label + value ───
 function labelVal(doc: jsPDF, label: string, value: string, x: number, y: number) {
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
@@ -119,42 +128,79 @@ function labelVal(doc: jsPDF, label: string, value: string, x: number, y: number
   doc.text(value, x, y + 5);
 }
 
+// ─── Bullet with bold label and wrapped text ───
+function renderBullet(doc: jsPDF, label: string, text: string, x: number, y: number, maxW: number): number {
+  const bulletStr = `• ${label} `;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.setTextColor(...NAVY);
+  const labelW = doc.getTextWidth(bulletStr);
+
+  // Render label
+  doc.text(bulletStr, x, y);
+
+  // Render text wrapping under label
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(...TEXT_DARK);
+  const availFirst = maxW - labelW;
+  const words = text.split(' ');
+  let currentLine = '';
+  const lines: string[] = [];
+  let isFirst = true;
+
+  for (const word of words) {
+    const testLine = currentLine ? currentLine + ' ' + word : word;
+    const testW = doc.getTextWidth(testLine);
+    const limit = isFirst ? availFirst : maxW;
+    if (testW > limit && currentLine) {
+      lines.push(currentLine);
+      currentLine = word;
+      isFirst = false;
+    } else {
+      currentLine = testLine;
+    }
+  }
+  if (currentLine) lines.push(currentLine);
+
+  // Draw lines
+  for (let i = 0; i < lines.length; i++) {
+    const lx = i === 0 ? x + labelW : x + 8;
+    doc.text(lines[i], lx, y + i * 3.8);
+  }
+
+  return y + Math.max(1, lines.length) * 3.8 + 2;
+}
+
 function formatCPF(cpf: string): string {
   const digits = cpf.replace(/\D/g, '');
   if (digits.length !== 11) return cpf;
-  return `${digits.slice(0,3)}.${digits.slice(3,6)}.${digits.slice(6,9)}-${digits.slice(9)}`;
+  return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9)}`;
 }
 
 // ════════════════════════════════════════
-// PAGE 1 — Cover + Data + Financial Summary
+// PAGE 1 — Cover
 // ════════════════════════════════════════
 function renderPage1(doc: jsPDF, data: PdfData) {
-  const { clients, property, summary, simulation_params } = extractData(data);
+  const { clients, property, summary } = data;
 
-  // ─── Special header ───
+  // Special header
   doc.setFillColor(...NAVY);
   doc.rect(0, 0, PW, 70, 'F');
 
-  // DOMMA text
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(13);
   doc.setTextColor(...WHITE);
-  doc.text('DOMMA', 14, 14);
-
-  // Mountain icon
+  doc.text('DOMMA', MARGIN, 14);
   drawMountainIcon(doc, 188, 5, 14, 12);
 
-  // Proposta de compra
   doc.setFontSize(28);
-  doc.text('Proposta', 14, 32);
-  doc.text('de compra', 14, 45);
+  doc.text('Proposta', MARGIN, 32);
+  doc.text('de compra', MARGIN, 45);
 
-  // Subtitle
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
-  doc.text('Simulação de Fluxo de Pagamento', 14, 54);
+  doc.text('Simulação de Fluxo de Pagamento', MARGIN, 54);
 
-  // Date / Validity
   doc.setFontSize(9);
   doc.text(`Data: ${formatDate(data.simulationDate)}`, 148, 22);
   doc.text('Validade: 30 dias', 148, 29);
@@ -162,67 +208,40 @@ function renderPage1(doc: jsPDF, data: PdfData) {
   let y = 78;
 
   // ─── Dados do Cliente ───
-  const mainClient = clients.find(c => c.isMainProponent) || clients[0];
+  const main = clients.find(c => c.isMainProponent) || clients[0];
   const hasSecond = clients.length > 1;
-  const cardH = hasSecond ? 44 : 38;
+  const clientCardH = hasSecond ? 44 : 36;
 
-  drawCard(doc, 10, y - 2, 190, cardH);
+  drawCard(doc, 10, y - 2, 190, clientCardH);
+  cardTitle(doc, 'Dados do Cliente', 16, y + 5);
 
-  // Title
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
-  doc.setTextColor(...NAVY);
-  doc.text('Dados do Cliente', 16, y + 5);
-  doc.setDrawColor(...NAVY);
-  doc.setLineWidth(0.4);
-  doc.line(16, y + 7, 70, y + 7);
+  labelVal(doc, 'Nome Completo:', main?.full_name || '—', 16, y + 12);
+  labelVal(doc, 'CPF:', formatCPF(main?.cpf || ''), 130, y + 12);
+  labelVal(doc, 'CEP:', main?.cep || '—', 16, y + 23);
+  labelVal(doc, 'Telefone:', main?.phone || '—', 80, y + 23);
+  labelVal(doc, 'E-mail:', main?.email || '—', 130, y + 23);
 
-  // Row 1: Nome + CPF
-  labelVal(doc, 'Nome Completo:', mainClient?.full_name || '—', 16, y + 12);
-  labelVal(doc, 'CPF:', formatCPF(mainClient?.cpf || ''), 130, y + 12);
-
-  // Row 2: CEP, Telefone, Email
-  labelVal(doc, 'CEP:', mainClient?.cep || '—', 16, y + 23);
-  labelVal(doc, 'Telefone:', mainClient?.phone || '—', 80, y + 23);
-  labelVal(doc, 'E-mail:', mainClient?.email || '—', 130, y + 23);
-
-  // Second proponent
   if (hasSecond) {
     const second = clients.find(c => !c.isMainProponent) || clients[1];
     if (second) {
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8);
       doc.setTextColor(...TEXT_SEC);
-      doc.text(`${second.full_name} (${second.vinculo || 'Segundo Proponente'})`, 16, y + cardH - 4);
+      doc.text(`${second.full_name} (${second.vinculo || 'Segundo Proponente'})`, 16, y + clientCardH - 5);
     }
   }
-
-  y += cardH + 6;
+  y += clientCardH + 6;
 
   // ─── Dados do Imóvel ───
   drawCard(doc, 10, y - 2, 190, 24);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
-  doc.setTextColor(...NAVY);
-  doc.text('Dados do Imóvel', 16, y + 5);
-  doc.setDrawColor(...NAVY);
-  doc.setLineWidth(0.4);
-  doc.line(16, y + 7, 66, y + 7);
-
+  cardTitle(doc, 'Dados do Imóvel', 16, y + 5);
   labelVal(doc, 'Empreendimento:', property.empreendimento_name || '—', 16, y + 12);
   labelVal(doc, 'Bloco / Unidade:', `${property.block || '—'} / ${property.unit || '—'}`, 130, y + 12);
   y += 30;
 
   // ─── Limites de Comprometimento ───
   drawCard(doc, 10, y - 2, 190, 24);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
-  doc.setTextColor(...NAVY);
-  doc.text('Limites de Comprometimento', 16, y + 5);
-  doc.setDrawColor(...NAVY);
-  doc.setLineWidth(0.4);
-  doc.line(16, y + 7, 90, y + 7);
-
+  cardTitle(doc, 'Limites de Comprometimento', 16, y + 5);
   labelVal(doc, 'Renda Familiar:', formatCurrency(data.totalFamilyIncome || 0), 16, y + 12);
   labelVal(doc, 'Comprometimento:', `${data.commitmentPercentage || 30}% da renda`, 80, y + 12);
   labelVal(doc, 'Teto Mensal ideal:', formatCurrency(data.monthlyIncomeCeiling || 0), 145, y + 12);
@@ -241,35 +260,29 @@ function renderPage1(doc: jsPDF, data: PdfData) {
     ['(+) Documentação (5%)', formatCurrency(summary.documentationCost)],
   ];
 
-  const finCardH = rows.length * 6 + 26;
+  const rowH = 5.5;
+  const finCardH = rows.length * rowH + 28;
   drawCard(doc, 10, y - 2, 190, finCardH);
+  cardTitle(doc, 'Resumo Financeiro', 16, y + 5);
 
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
-  doc.setTextColor(...NAVY);
-  doc.text('Resumo Financeiro', 16, y + 5);
-  doc.setDrawColor(...NAVY);
-  doc.setLineWidth(0.4);
-  doc.line(16, y + 7, 66, y + 7);
-
-  let ry = y + 13;
-  doc.setFontSize(9);
+  let ry = y + 14;
+  doc.setFontSize(8.5);
   for (const [label, value] of rows) {
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(...TEXT_DARK);
     doc.text(label, 18, ry);
     doc.setFont('helvetica', 'bold');
     doc.text(value, 192, ry, { align: 'right' });
-    ry += 6;
+    ry += rowH;
   }
 
-  // Separator line
+  // Separator
   doc.setDrawColor(...GRAY_BORDER);
   doc.setLineWidth(0.3);
-  doc.line(16, ry, 194, ry);
-  ry += 2;
+  doc.line(16, ry + 1, 194, ry + 1);
 
-  // PRÓ-SOLUTO REAL highlight bar
+  // PRÓ-SOLUTO REAL bar
+  ry += 3;
   doc.setFillColor(...NAVY);
   doc.roundedRect(16, ry, 178, 12, 2, 2, 'F');
   doc.setFont('helvetica', 'bold');
@@ -278,22 +291,22 @@ function renderPage1(doc: jsPDF, data: PdfData) {
   doc.text('PRÓ-SOLUTO REAL', 22, ry + 8);
   doc.setFontSize(11);
   doc.text(formatCurrency(summary.proSolutoReal), 188, ry + 8, { align: 'right' });
-  ry += 16;
 
   // Prazo info below card
+  ry += 16;
   doc.setFont('helvetica', 'italic');
   doc.setFontSize(8);
   doc.setTextColor(...TEXT_SEC);
   doc.text(
     `Prazo Pró-Soluto: ${data.entryTermMonths} meses | Prazo da Obra: ${data.constructionMonths} meses`,
-    14, ry + 2
+    MARGIN, ry
   );
 }
 
 // ════════════════════════════════════════
 // PAGES 2-N — Payment Flow Table
 // ════════════════════════════════════════
-function renderFlowPages(doc: jsPDF, data: PdfData) {
+function renderFlowPages(doc: jsPDF, data: PdfData): number {
   doc.addPage();
   addStdHeader(doc);
 
@@ -314,8 +327,6 @@ function renderFlowPages(doc: jsPDF, data: PdfData) {
         '', '', '', '', '',
       ]);
     }
-
-    const isAlert = row.notes?.includes('ALERTA') || row.isConstructionFeeOverLimit;
 
     tableBody.push([
       row.month.toString(),
@@ -358,7 +369,7 @@ function renderFlowPages(doc: jsPDF, data: PdfData) {
     alternateRowStyles: {
       fillColor: [...GRAY_BG],
     },
-    margin: { left: 14, right: 14 },
+    margin: { left: MARGIN, right: MARGIN },
     rowPageBreak: 'avoid',
     didParseCell(hookData) {
       if (hookData.row.section === 'body' && hookData.row.raw) {
@@ -382,46 +393,55 @@ function renderFlowPages(doc: jsPDF, data: PdfData) {
     },
   });
 
-  // Footnote after table
+  // Footnote
   const afterY = (doc as any).lastAutoTable.finalY + 6;
   doc.setFont('helvetica', 'italic');
   doc.setFontSize(8);
   doc.setTextColor(...TEXT_SEC);
-  doc.text(
+  const footnoteLines = doc.splitTextToSize(
     'A Taxa de Obra é um valor estimado baseado na evolução física da obra e na liberação de recursos pelo banco, podendo sofrer variações conforme o índice de correção (TR/IPCA) e o ritmo da construção.',
-    14, afterY, { maxWidth: PW - 28 }
+    CW
   );
-
-  return afterY;
+  doc.text(footnoteLines, MARGIN, afterY);
+  return afterY + footnoteLines.length * 3.5 + 4;
 }
 
 // ════════════════════════════════════════
-// PAGE N+1 — "O que acontece a partir de agora?"
+// "O que acontece a partir de agora?" — continues on current page or new page
 // ════════════════════════════════════════
-function renderStepsPage(doc: jsPDF) {
-  doc.addPage();
-  addStdHeader(doc);
-  let y = 28;
-  y = sectionTitle(doc, 'Informações importantes:', y);
+function renderStepsSection(doc: jsPDF, startY: number): void {
+  const STEPS_HEIGHT = 170; // approximate height needed
+  let y = startY;
 
-  // Banner
-  drawNavyBanner(doc, 14, y, PW - 28, 12, 'O que acontece a partir de agora?');
+  // Check if we need a new page
+  if (y + STEPS_HEIGHT > FOOTER_Y) {
+    doc.addPage();
+    addStdHeader(doc);
+    y = 28;
+  }
+
+  y = sectionTitle(doc, 'Informações importantes:', y);
+  drawNavyBanner(doc, MARGIN, y, CW, 12, 'O que acontece a partir de agora?');
   y += 18;
 
   const steps = [
-    { title: 'Etapa 1: Proposta Formalizada!', text: 'Sua Carta Proposta foi enviada para a aprovação! Em poucos minutos teremos um retorno se o seu fluxo foi aprovado! O primeiro passo já foi dado!' },
-    { title: 'Etapa 2: Pagamento do Ato', text: 'Após a Carta Proposta aprovada e enviada, você receberá um boleto para pagamento do ato! Importante: Sua unidade só será bloqueada após a conclusão desta etapa!' },
-    { title: 'Etapa 3: Assinatura do Contrato', text: 'Em um prazo médio de 48hrs úteis o nosso time enviará o seu contrato através do email cadastrado!' },
-    { title: 'Etapa 4: Recebimento dos Boas Vindas', text: 'Em um prazo de até 48hrs úteis após a assinatura do contrato, você receberá uma mensagem através do Whatsapp de atendimento da Domma! É necessário que você responda essa mensagem, pois, dessa forma, você receberá o acesso ao seu portal do cliente, e, será nele que estará disponível o seu boleto para pagamento!' },
-    { title: 'Etapa 5: Início do Fluxo de Pagamento', text: 'Conforme planejado e acordado, suas parcelas de entrada estarão disponíveis mensalmente no seu aplicativo do Portal do Cliente Domma!' },
-    { title: 'Etapa 6: A Jornada de Obra', text: 'Você poderá acompanhar a evolução da sua obra por fotos através do nosso site, ou por vídeo através do nosso canal do YouTube. Eles são postados uma vez ao mês!' },
-    { title: 'Etapa 7: Entrega das Chaves', text: 'O Grande dia!' },
+    ['Etapa 1: Proposta Formalizada!', 'Sua Carta Proposta foi enviada para a aprovação! Em poucos minutos teremos um retorno se o seu fluxo foi aprovado! O primeiro passo já foi dado!'],
+    ['Etapa 2: Pagamento do Ato', 'Após a Carta Proposta aprovada e enviada, você receberá um boleto para pagamento do ato! Importante: Sua unidade só será bloqueada após a conclusão desta etapa!'],
+    ['Etapa 3: Assinatura do Contrato', 'Em um prazo médio de 48hrs úteis o nosso time enviará o seu contrato através do email cadastrado!'],
+    ['Etapa 4: Recebimento dos Boas Vindas', 'Em um prazo de até 48hrs úteis após a assinatura do contrato, você receberá uma mensagem através do Whatsapp de atendimento da Domma! É necessário que você responda essa mensagem, pois, dessa forma, você receberá o acesso ao seu portal do cliente, e, será nele que estará disponível o seu boleto para pagamento!'],
+    ['Etapa 5: Início do Fluxo de Pagamento', 'Conforme planejado e acordado, suas parcelas de entrada estarão disponíveis mensalmente no seu aplicativo do Portal do Cliente Domma!'],
+    ['Etapa 6: A Jornada de Obra', 'Você poderá acompanhar a evolução da sua obra por fotos através do nosso site, ou por vídeo através do nosso canal do YouTube. Eles são postados uma vez ao mês!'],
+    ['Etapa 7: Entrega das Chaves', 'O Grande dia!'],
   ];
 
-  for (let i = 0; i < steps.length; i++) {
-    const step = steps[i];
+  const textMaxW = CW - 24;
 
-    // Blue circle with number
+  for (let i = 0; i < steps.length; i++) {
+    const [title, text] = steps[i];
+    const lines = doc.splitTextToSize(text, textMaxW);
+    const blockH = lines.length * 3.8 + 12;
+
+    // Circle with number
     doc.setFillColor(...BLUE_MED);
     doc.circle(22, y + 4, 4, 'F');
     doc.setFont('helvetica', 'bold');
@@ -429,12 +449,10 @@ function renderStepsPage(doc: jsPDF) {
     doc.setTextColor(...WHITE);
     doc.text(String(i + 1), 22, y + 5.5, { align: 'center' });
 
-    // Connecting line
+    // Vertical connector line (before drawing text, so it's behind)
     if (i < steps.length - 1) {
       doc.setDrawColor(...BLUE_MED);
       doc.setLineWidth(0.5);
-      const textLines = doc.splitTextToSize(step.text, PW - 60);
-      const blockH = textLines.length * 3.5 + 10;
       doc.line(22, y + 8, 22, y + blockH);
     }
 
@@ -442,21 +460,20 @@ function renderStepsPage(doc: jsPDF) {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9);
     doc.setTextColor(...NAVY);
-    doc.text(step.title, 30, y + 3);
+    doc.text(title, 30, y + 4);
 
     // Description
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8.5);
     doc.setTextColor(...TEXT_DARK);
-    const lines = doc.splitTextToSize(step.text, PW - 60);
-    doc.text(lines, 30, y + 9);
+    doc.text(lines, 30, y + 10);
 
-    y += lines.length * 3.5 + 14;
+    y += blockH;
   }
 }
 
 // ════════════════════════════════════════
-// PAGE N+2 — Construction timelines
+// PAGE — Construction timelines
 // ════════════════════════════════════════
 function renderConstructionPage(doc: jsPDF) {
   doc.addPage();
@@ -465,70 +482,90 @@ function renderConstructionPage(doc: jsPDF) {
   y = sectionTitle(doc, 'Informações importantes:', y);
 
   // ─── Card 1: Construção do Seu Sonho ───
-  drawNavyBanner(doc, 14, y, PW - 28, 12, 'A Construção do Seu Sonho: Prazos e Etapas');
-  y += 16;
+  drawNavyBanner(doc, MARGIN, y, CW, 12, 'A Construção do Seu Sonho: Prazos e Etapas');
+  y += 18;
 
-  // Timeline visual
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9);
-  doc.setTextColor(...NAVY);
+  // Timeline: house icon → bar → building icon
+  const iconSize = 16;
+  const houseX = 30;
+  const buildingX = 160;
+  const barX = houseX + iconSize + 4;
+  const barW = buildingX - barX - 4;
+  const iconY = y;
 
-  // House icon (left) - simple square with triangle roof
+  // Simple house icon (square + triangle roof)
   doc.setFillColor(...NAVY);
-  doc.rect(30, y, 12, 10, 'F');
-  doc.triangle(28, y, 36 + 6, y, 36, y - 6, 'F');
+  doc.rect(houseX + 2, iconY + 4, 12, 10, 'F');
+  doc.triangle(houseX, iconY + 4, houseX + 16, iconY + 4, houseX + 8, iconY - 2, 'F');
+  // Windows
+  doc.setFillColor(...WHITE);
+  doc.rect(houseX + 5, iconY + 6, 3, 3, 'F');
+  doc.rect(houseX + 10, iconY + 6, 3, 3, 'F');
+
+  // Label
+  doc.setFont('helvetica', 'normal');
   doc.setFontSize(7);
   doc.setTextColor(...TEXT_SEC);
-  doc.text('Marco Inicial', 30, y + 16);
+  doc.text('Marco Inicial', houseX + 8, iconY + 20, { align: 'center' });
 
-  // Arrow / timeline bar
+  // Timeline bar
   doc.setFillColor(...NAVY);
-  doc.roundedRect(55, y + 2, 100, 8, 2, 2, 'F');
+  doc.roundedRect(barX, iconY + 5, barW, 8, 3, 3, 'F');
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8);
   doc.setTextColor(...WHITE);
-  doc.text('1.095 dias (equivalente a 36 meses)', 105, y + 7.5, { align: 'center' });
+  doc.text('1.095 dias (equivalente a 36 meses)', barX + barW / 2, iconY + 11, { align: 'center' });
 
-  // Building icon (right) - simple
+  // Building icon
   doc.setFillColor(...NAVY);
-  doc.rect(165, y - 2, 14, 12, 'F');
-  doc.rect(168, y, 3, 3, 'F');
+  doc.rect(buildingX + 2, iconY + 2, 12, 12, 'F');
   doc.setFillColor(...WHITE);
-  doc.rect(168, y + 1, 2, 2, 'F');
-  doc.rect(172, y + 1, 2, 2, 'F');
-  doc.rect(168, y + 5, 2, 2, 'F');
-  doc.rect(172, y + 5, 2, 2, 'F');
+  doc.rect(buildingX + 4, iconY + 4, 2.5, 2.5, 'F');
+  doc.rect(buildingX + 8, iconY + 4, 2.5, 2.5, 'F');
+  doc.rect(buildingX + 4, iconY + 8, 2.5, 2.5, 'F');
+  doc.rect(buildingX + 8, iconY + 8, 2.5, 2.5, 'F');
+
+  doc.setFont('helvetica', 'normal');
   doc.setFontSize(7);
   doc.setTextColor(...TEXT_SEC);
-  doc.text('Conclusão da Obra', 165, y + 16);
+  doc.text('Conclusão da Obra', buildingX + 8, iconY + 20, { align: 'center' });
 
-  y += 24;
+  y = iconY + 26;
 
   // Demanda Mínima sub-card
-  drawCard(doc, 20, y, PW - 40, 34);
+  const dm1Text = 'Duração: Prazo médio de 6 meses e máximo de 12 meses, contando a partir do lançamento do empreendimento.';
+  const dm2Text = 'Período de Demanda Mínima: Antes da iniciação da etapa de obras, é necessário o cumprimento da Demanda Mínima, que possui um prazo médio de 6 meses e um máximo de 12 meses, contando a partir do lançamento do empreendimento.';
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  const dm1Lines = doc.splitTextToSize(`• ${dm1Text}`, CW - 32);
+  const dm2Lines = doc.splitTextToSize(`• ${dm2Text}`, CW - 32);
+  const dmCardH = (dm1Lines.length + dm2Lines.length) * 3.5 + 16;
+
+  drawCard(doc, 22, y, CW - 16, dmCardH);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);
   doc.setTextColor(...NAVY);
-  doc.text('Período de Demanda Mínima:', 26, y + 7);
+  doc.text('Período de Demanda Mínima:', 28, y + 7);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(...TEXT_DARK);
-  const dm1 = doc.splitTextToSize('• Duração: Prazo médio de 6 meses e máximo de 12 meses, contando a partir do lançamento do empreendimento.', PW - 56);
-  doc.text(dm1, 28, y + 13);
-  const dm2 = doc.splitTextToSize('• Período de Demanda Mínima: Antes da iniciação da etapa de obras, é necessário o cumprimento da Demanda Mínima, que possui um prazo médio de 6 meses e um máximo de 12 meses, contando a partir do lançamento do empreendimento.', PW - 56);
-  doc.text(dm2, 28, y + 13 + dm1.length * 3.5 + 2);
-  y += 40;
+  let dmY = y + 13;
+  doc.text(dm1Lines, 28, dmY);
+  dmY += dm1Lines.length * 3.5 + 2;
+  doc.text(dm2Lines, 28, dmY);
 
-  // ─── Card 2: Flexibilidade no Cronograma ───
-  drawNavyBanner(doc, 14, y, PW - 28, 12, 'Flexibilidade no Cronograma: O Prazo de Tolerância');
+  y += dmCardH + 8;
+
+  // ─── Card 2: Flexibilidade ───
+  drawNavyBanner(doc, MARGIN, y, CW, 12, 'Flexibilidade no Cronograma: O Prazo de Tolerância');
   y += 16;
 
-  // Center highlight
-  drawCard(doc, 30, y, PW - 60, 28);
-  doc.setFont('helvetica', 'normal');
+  drawCard(doc, 30, y, CW - 32, 28);
+  doc.setFont('helvetica', 'bold');
   doc.setFontSize(8);
-  doc.setTextColor(...TEXT_SEC);
+  doc.setTextColor(...TEXT_DARK);
   doc.text('O contrato prevê a possibilidade de prorrogação da', PW / 2, y + 6, { align: 'center' });
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(18);
@@ -538,77 +575,60 @@ function renderConstructionPage(doc: jsPDF) {
   doc.setFontSize(8);
   doc.setTextColor(...BLUE_MED);
   doc.text('após prazo final de 36 meses', PW / 2, y + 22, { align: 'center' });
-  y += 32;
+  y += 34;
 
-  // Bullets
-  const bullets2 = [
-    ['Fundamento Legal:', 'Esta cláusula está alinhada com o Artigo 43-A da Lei de Incorporação Imobiliária.'],
-    ['O Que Significa:', 'A incorporadora tem essa margem adicional para lidar com imprevistos na construção sem que isso configure um atraso passível de penalidade.'],
-    ['Observação:', 'O prazo de tolerância pode ser estendido em situações de força maior (ex: pandemias, falta de materiais, etc.), conforme Cláusula 11.3.'],
-  ];
-
-  for (const [label, text] of bullets2) {
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8);
-    doc.setTextColor(...NAVY);
-    doc.text(`• ${label}`, 20, y);
-    doc.setFont('helvetica', 'normal');
-    doc.setTextColor(...TEXT_DARK);
-    const bLines = doc.splitTextToSize(text, PW - 70);
-    doc.text(bLines, 20 + doc.getTextWidth(`• ${label} `), y);
-    y += bLines.length * 3.5 + 4;
-  }
-  y += 4;
+  y = renderBullet(doc, 'Fundamento Legal:', 'Esta cláusula está alinhada com o Artigo 43-A da Lei de Incorporação Imobiliária.', 22, y, CW - 16);
+  y = renderBullet(doc, 'O Que Significa:', 'A incorporadora tem essa margem adicional para lidar com imprevistos na construção sem que isso configure um atraso passível de penalidade.', 22, y, CW - 16);
+  y = renderBullet(doc, 'Observação:', 'O prazo de tolerância pode ser estendido em situações de força maior (ex: pandemias, falta de materiais, etc.), conforme Cláusula 11.3.', 22, y, CW - 16);
+  y += 6;
 
   // ─── Card 3: Direitos em Caso de Atraso ───
-  drawNavyBanner(doc, 14, y, PW - 28, 12, 'Seus Direitos em Caso de Atraso na entrega');
+  drawNavyBanner(doc, MARGIN, y, CW, 12, 'Seus Direitos em Caso de Atraso na entrega');
   y += 16;
 
   // Highlight box
-  drawCard(doc, 20, y, PW - 40, 32);
+  const atrasoText = '48 meses máximos (Considerando período de Obras + Período de Demanda Mínima) + 180 dias de tolerância (Caso necessário)';
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  const atrasoLines = doc.splitTextToSize(atrasoText, CW - 50);
+  const atrasoBoxH = atrasoLines.length * 4 + 20;
+
+  drawCard(doc, 22, y, CW - 16, atrasoBoxH);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.5);
   doc.setTextColor(...BLUE_MED);
   doc.text('A indenização é devida se a entrega ultrapassar os', PW / 2, y + 6, { align: 'center' });
+
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);
   doc.setTextColor(...NAVY);
-  const atrasoLines = doc.splitTextToSize('48 meses máximos (Considerando período de Obras + Período de Demanda Mínima) + 180 dias de tolerância (Caso necessário)', PW - 60);
-  doc.text(atrasoLines, PW / 2, y + 12, { align: 'center', maxWidth: PW - 60 });
+  let atY = y + 12;
+  for (const line of atrasoLines) {
+    doc.text(line, PW / 2, atY, { align: 'center' });
+    atY += 4;
+  }
   doc.setFont('helvetica', 'italic');
   doc.setFontSize(7.5);
   doc.setTextColor(...TEXT_SEC);
-  doc.text('e desde que o atraso não tenha sido causado por você.', PW / 2, y + 26, { align: 'center' });
-  y += 36;
+  doc.text('e desde que o atraso não tenha sido causado por você.', PW / 2, atY + 1, { align: 'center' });
 
-  // Penalidade title
+  y += atrasoBoxH + 6;
+
+  // Penalidade
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);
   doc.setTextColor(...NAVY);
-  doc.text('Penalidade para a Incorporadora (Cláusula 8.2.2):', 20, y);
-  y += 5;
+  doc.text('Penalidade para a Incorporadora (Cláusula 8.2.2):', 22, y);
+  y += 6;
 
-  const penBullets = [
-    ['Valor:', 'Indenização de 1% do valor efetivamente pago por você à incorporadora.'],
-    ['Frequência:', "Para cada mês de atraso, calculado 'pro rata die' (proporcional aos dias)."],
-    ['Correção:', 'O valor é corrigido monetariamente.'],
-    ['Período:', "A multa é devida até a data de expedição do 'Habite-se'."],
-  ];
-
-  for (const [label, text] of penBullets) {
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8);
-    doc.setTextColor(...NAVY);
-    doc.text(`• ${label}`, 22, y);
-    doc.setFont('helvetica', 'normal');
-    doc.setTextColor(...TEXT_DARK);
-    doc.text(text, 22 + doc.getTextWidth(`• ${label} `), y);
-    y += 5;
-  }
+  y = renderBullet(doc, 'Valor:', 'Indenização de 1% do valor efetivamente pago por você à incorporadora.', 22, y, CW - 16);
+  y = renderBullet(doc, 'Frequência:', "Para cada mês de atraso, calculado 'pro rata die' (proporcional aos dias).", 22, y, CW - 16);
+  y = renderBullet(doc, 'Correção:', 'O valor é corrigido monetariamente.', 22, y, CW - 16);
+  y = renderBullet(doc, 'Período:', "A multa é devida até a data de expedição do 'Habite-se'.", 22, y, CW - 16);
 }
 
 // ════════════════════════════════════════
-// PAGE N+3 — Desistência + Arrependimento
+// PAGE — Desistência + Arrependimento
 // ════════════════════════════════════════
 function renderDesistenciaPage(doc: jsPDF) {
   doc.addPage();
@@ -617,35 +637,35 @@ function renderDesistenciaPage(doc: jsPDF) {
   y = sectionTitle(doc, 'Informações importantes:', y);
 
   // ─── Card 1: Cenários de Desistência ───
-  drawNavyBanner(doc, 14, y, PW - 28, 12, 'Cenários de Desistência: Entenda as Consequências');
-  y += 16;
+  drawNavyBanner(doc, MARGIN, y, CW, 12, 'Cenários de Desistência: Entenda as Consequências');
+  y += 18;
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);
   doc.setTextColor(...NAVY);
-  doc.text('Situação:', 20, y);
+  doc.text('Situação:', 22, y);
   y += 5;
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(...TEXT_DARK);
-  doc.text('Desfazimento do contrato (distrato) ou rescisão por inadimplência da compradora.', 20, y);
+  doc.text('Desfazimento do contrato (distrato) ou rescisão por inadimplência da compradora.', 22, y);
   y += 8;
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);
   doc.setTextColor(...NAVY);
-  doc.text('Principal Consequência (Cláusula 9.1 / 7.1):', 20, y);
+  doc.text('Principal Consequência (Cláusula 9.1 / 7.1):', 22, y);
   y += 5;
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(...TEXT_DARK);
-  doc.text('Do valor pago por você, serão deduzidos a comissão de corretagem e a pena convencional.', 20, y);
+  doc.text('Do valor pago por você, serão deduzidos a comissão de corretagem e a pena convencional.', 22, y);
   y += 10;
 
-  // Pena Convencional highlight
-  drawCard(doc, 30, y, PW - 60, 14);
+  // Pena Convencional
+  drawCard(doc, 30, y, CW - 32, 14);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(14);
+  doc.setFontSize(13);
   doc.setTextColor(...NAVY);
   doc.text('Pena Convencional de 50% da quantia paga.', PW / 2, y + 9, { align: 'center' });
   y += 20;
@@ -654,83 +674,82 @@ function renderDesistenciaPage(doc: jsPDF) {
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);
   doc.setTextColor(...NAVY);
-  doc.text('Por que 50%?', 20, y);
+  doc.text('Por que 50%?', 22, y);
   y += 5;
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(...TEXT_DARK);
   const pqLines = doc.splitTextToSize(
     'O empreendimento está submetido ao regime de Patrimônio de Afetação. Isso significa que os recursos da obra são separados do patrimônio da incorporadora, protegendo a construção. A lei permite uma multa maior nesses casos (Lei 13.786/18).',
-    PW - 40
+    CW - 20
   );
-  doc.text(pqLines, 20, y);
+  doc.text(pqLines, 22, y);
   y += pqLines.length * 3.5 + 5;
 
+  // Prazo para Restituição
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
-  doc.text('Prazo para Restituição: ', 20, y);
+  doc.setTextColor(...TEXT_DARK);
+  doc.text('Prazo para Restituição:', 22, y);
+  y += 4;
   doc.setFont('helvetica', 'normal');
-  doc.text("O valor a ser restituído (após as deduções) será pago em até 30 dias após a expedição do Habite-se", 20 + doc.getTextWidth('Prazo para Restituição: '), y);
-  y += 12;
+  const restLines = doc.splitTextToSize(
+    'O valor a ser restituído (após as deduções) será pago em até 30 dias após a expedição do Habite-se',
+    CW - 20
+  );
+  doc.text(restLines, 22, y);
+  y += restLines.length * 3.5 + 10;
 
   // ─── Card 2: Direito de Arrependimento ───
-  drawNavyBanner(doc, 14, y, PW - 28, 12, 'Sua Janela de Reflexão: O Direito de Arrependimento');
-  y += 16;
+  drawNavyBanner(doc, MARGIN, y, CW, 12, 'Sua Janela de Reflexão: O Direito de Arrependimento');
+  y += 18;
 
   // O que é?
-  drawCard(doc, 20, y, PW - 40, 22);
+  const oqText = 'Você tem o direito de se arrepender da compra no prazo de 7 dias corridos após a assinatura do contrato, caso ele tenha sido firmado em estandes de vendas ou fora da sede da incorporadora (conforme Art. 49 do Código de Defesa do Consumidor).';
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  const oqLines = doc.splitTextToSize(oqText, CW - 36);
+  const oqCardH = oqLines.length * 3.5 + 12;
+
+  drawCard(doc, 22, y, CW - 16, oqCardH);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);
   doc.setTextColor(...NAVY);
-  doc.text('O que é?', 26, y + 6);
+  doc.text('O que é?', 28, y + 6);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(...TEXT_DARK);
-  const oqLines = doc.splitTextToSize(
-    'Você tem o direito de se arrepender da compra no prazo de 7 dias corridos após a assinatura do contrato, caso ele tenha sido firmado em estandes de vendas ou fora da sede da incorporadora (conforme Art. 49 do Código de Defesa do Consumidor).',
-    PW - 52
-  );
-  doc.text(oqLines, 26, y + 11);
-  y += 26;
+  doc.text(oqLines, 28, y + 12);
+  y += oqCardH + 6;
 
   // Como Funciona?
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);
   doc.setTextColor(...NAVY);
-  doc.text('Como Funciona?', 20, y);
-  y += 5;
+  doc.text('Como Funciona?', 22, y);
+  y += 6;
 
-  const comoBullets = [
-    ['Reembolso:', 'Caso exerça esse direito, todos os valores pagos, inclusive comissão de corretagem, são devolvidos integralmente.'],
-    ['Como Exercer:', 'Você deve comunicar a decisão pelos canais oficiais da incorporadora.'],
-    ['Contato para Notificação:', '(21) 2466-1959'],
-  ];
+  y = renderBullet(doc, 'Reembolso:', 'Caso exerça esse direito, todos os valores pagos, inclusive comissão de corretagem, são devolvidos integralmente.', 22, y, CW - 16);
+  y = renderBullet(doc, 'Como Exercer:', 'Você deve comunicar a decisão pelos canais oficiais da incorporadora.', 22, y, CW - 16);
+  y = renderBullet(doc, 'Contato para Notificação:', '(21) 2466-1959', 22, y, CW - 16);
 
-  for (const [label, text] of comoBullets) {
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8);
-    doc.setTextColor(...NAVY);
-    doc.text(`• ${label}`, 22, y);
-    doc.setFont('helvetica', 'normal');
-    doc.setTextColor(...TEXT_DARK);
-    const bLines = doc.splitTextToSize(text, PW - 70);
-    doc.text(bLines, 22 + doc.getTextWidth(`• ${label} `), y);
-    y += bLines.length * 3.5 + 3;
-  }
-  y += 4;
-
-  // Separator
+  y += 2;
   doc.setDrawColor(...GRAY_BORDER);
   doc.setLineWidth(0.3);
-  doc.line(20, y, PW - 20, y);
-  y += 5;
+  doc.line(22, y, PW - 22, y);
+  y += 6;
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
   doc.setTextColor(...TEXT_DARK);
-  doc.text('Importante: ', 20, y);
+  doc.text('Importante:', 22, y);
+  const impW = doc.getTextWidth('Importante: ');
   doc.setFont('helvetica', 'normal');
-  doc.text('Após os 7 dias, o contrato se torna irretratável, e as regras de desistência do slide anterior passam a valer.', 20 + doc.getTextWidth('Importante: '), y, { maxWidth: PW - 50 });
+  const impLines = doc.splitTextToSize(
+    'Após os 7 dias, o contrato se torna irretratável, e as regras de desistência do slide anterior passam a valer.',
+    CW - 16 - impW
+  );
+  doc.text(impLines, 22 + impW, y);
 }
 
 // ════════════════════════════════════════
@@ -742,9 +761,9 @@ function renderSignaturePage(doc: jsPDF, data: PdfData) {
   let y = 28;
   y = sectionTitle(doc, 'Observações:', y);
 
-  // Navy faixa intro
-  drawNavyBanner(doc, 14, y, PW - 28, 10, 'O PROPONENTE COMPRADOR declara, para todos os fins de direito, que:');
-  y += 14;
+  // Navy intro banner
+  drawNavyBanner(doc, MARGIN, y, CW, 10, 'O PROPONENTE COMPRADOR declara, para todos os fins de direito, que:');
+  y += 15;
 
   const items = [
     'Tem plena ciência de que o presente documento possui natureza meramente preliminar e declaratória, não constituindo promessa de compra e venda, contrato definitivo ou qualquer obrigação de transferência de propriedade, a qual somente ocorrerá mediante a assinatura da Promessa de Compra e Venda ou instrumento definitivo equivalente;',
@@ -758,40 +777,33 @@ function renderSignaturePage(doc: jsPDF, data: PdfData) {
   ];
   const letters = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 
-  doc.setFontSize(8);
+  const indentX = 28;
+  const prefixX = 22;
+  const textW = CW - (indentX - MARGIN) - 4;
 
   for (let i = 0; i < items.length; i++) {
-    const prefix = `${letters[i]}.  `;
     doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
     doc.setTextColor(...TEXT_DARK);
-    doc.text(prefix, 20, y);
+    doc.text(`${letters[i]}.`, prefixX, y);
 
     doc.setFont('helvetica', 'normal');
-    const prefW = doc.getTextWidth(prefix);
-    const bodyLines = doc.splitTextToSize(items[i], PW - 44 - prefW);
-
-    // First line next to prefix
-    if (bodyLines.length > 0) {
-      doc.text(bodyLines[0], 20 + prefW, y);
-    }
-    for (let j = 1; j < bodyLines.length; j++) {
-      y += 3.5;
-      doc.text(bodyLines[j], 20 + prefW, y);
-    }
-    y += 5;
+    const bodyLines = doc.splitTextToSize(items[i], textW);
+    doc.text(bodyLines, indentX, y);
+    y += bodyLines.length * 3.5 + 3;
   }
 
   // ─── Signature area ───
-  y = Math.max(y + 6, 230);
+  y = Math.max(y + 8, 220);
 
   doc.setFont('helvetica', 'italic');
   doc.setFontSize(8);
   doc.setTextColor(...TEXT_SEC);
   doc.text('Declaro que tomei ciência das condições apresentadas neste documento.', PW / 2, y, { align: 'center' });
   doc.text('Este documento não possui validade contratual.', PW / 2, y + 5, { align: 'center' });
-  y += 16;
+  y += 18;
 
-  // Left signature line
+  // Left signature
   doc.setDrawColor(...TEXT_DARK);
   doc.setLineWidth(0.4);
   doc.line(25, y, 95, y);
@@ -804,23 +816,10 @@ function renderSignaturePage(doc: jsPDF, data: PdfData) {
   doc.setFont('helvetica', 'bold');
   doc.text(mainClient?.full_name || '', 60, y + 10, { align: 'center' });
 
-  // Right signature line
+  // Right signature
   doc.line(115, y, 185, y);
   doc.setFont('helvetica', 'normal');
   doc.text('Representante Legal – Domma', 150, y + 5, { align: 'center' });
-}
-
-// ─── Helper to extract unified data ───
-function extractData(data: PdfData) {
-  return {
-    clients: data.clients,
-    property: data.property,
-    summary: data.summary,
-    simulation_params: {
-      entryTermMonths: data.entryTermMonths,
-      constructionMonths: data.constructionMonths,
-    },
-  };
 }
 
 // ════════════════════════════════════════
@@ -832,19 +831,19 @@ export function generatePaymentFlowPdf(data: PdfData): void {
   // Page 1 — Cover
   renderPage1(doc, data);
 
-  // Pages 2..N — Payment Flow
-  renderFlowPages(doc, data);
+  // Pages 2..N — Payment Flow Table (returns Y position after footnote)
+  const afterFlowY = renderFlowPages(doc, data);
 
-  // Page N+1 — Steps
-  renderStepsPage(doc);
+  // Steps section — continues on same page if space, otherwise new page
+  renderStepsSection(doc, afterFlowY);
 
-  // Page N+2 — Construction timelines
+  // Construction timelines — new page
   renderConstructionPage(doc);
 
-  // Page N+3 — Desistência
+  // Desistência — new page
   renderDesistenciaPage(doc);
 
-  // Last page — Observações + Assinatura
+  // Observações + Assinatura — new page
   renderSignaturePage(doc, data);
 
   // Add footers to all pages

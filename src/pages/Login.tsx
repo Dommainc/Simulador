@@ -77,8 +77,8 @@ const Login = () => {
 
           {/* Logo */}
           <div className="mb-10 flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#1e3a5f] shadow-lg shadow-[#1e3a5f]/20">
-              <img src={dommaLogo} alt="Domma" className="h-6 w-auto brightness-0 invert" />
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#1e3a5f] shadow-lg shadow-[#1e3a5f]/20 overflow-hidden">
+              <img src={dommaLogo} alt="Domma" className="h-7 w-7 object-contain" />
             </div>
             <div className="leading-none">
               <p className="text-[15px] font-bold tracking-tight text-slate-900">Domma</p>
@@ -211,14 +211,8 @@ const Login = () => {
         {/* Conteúdo */}
         <div className="relative z-10 flex max-w-md flex-col items-center px-10 text-center">
 
-          {/* Pill de status */}
-          <div className="mb-8 flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.06] px-4 py-1.5 text-[11.5px] font-medium text-emerald-300 backdrop-blur-sm">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.6)]" />
-            Plataforma operacional
-          </div>
-
           {/* Ilustração SVG */}
-          <div className="mb-10 w-[320px]">
+          <div className="mb-10 w-[400px]">
             <svg viewBox="0 0 320 240" fill="none" xmlns="http://www.w3.org/2000/svg">
               <defs>
                 <linearGradient id="lgA" x1="160" y1="0" x2="160" y2="240">
@@ -316,34 +310,17 @@ const Login = () => {
           {/* Texto */}
           <div className="space-y-3">
             <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-amber-400/70">
-              Simulador de Pagamento MCMV
+              Simulador de Pagamento
             </p>
             <h2 className="text-[28px] font-extrabold leading-[1.15] tracking-[-0.02em] text-white">
               Simule. Calcule.<br />
               Feche negócios.
             </h2>
-            <p className="mx-auto max-w-[320px] text-[13px] leading-relaxed text-slate-400">
-              Fluxo completo de simulação imobiliária com geração de propostas e exportação em PDF.
+            <p className="mx-auto max-w-[340px] text-[13px] leading-relaxed text-slate-400">
+              Transforme simulações complexas em propostas comerciais de alto impacto em poucos cliques.
             </p>
           </div>
 
-          {/* Stats */}
-          <div className="mt-10 flex gap-6">
-            {[
-              { num: '8', unit: ' etapas', label: 'Fluxo\nguiado' },
-              { num: 'PDF', unit: '', label: 'Exportação\ninstantânea' },
-              { num: '100', unit: '%', label: 'MCMV\nadequado' },
-            ].map((s, i) => (
-              <div key={i} className="flex flex-col items-center">
-                <p className="text-[22px] font-extrabold text-white">
-                  {s.num}<span className="text-amber-400">{s.unit}</span>
-                </p>
-                <p className="mt-1 whitespace-pre-line text-[10.5px] leading-tight text-slate-500">
-                  {s.label}
-                </p>
-              </div>
-            ))}
-          </div>
 
         </div>
 

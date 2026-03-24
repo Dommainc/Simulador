@@ -60,7 +60,7 @@ export default function AdminUsuarios() {
   const [newEmail, setNewEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [newFullName, setNewFullName] = useState('');
-  const [newRole, setNewRole] = useState('corretor');
+  const [newRole, setNewRole] = useState('gerente');
 
   useEffect(() => {
     fetchUsers();

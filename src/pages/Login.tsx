@@ -310,7 +310,7 @@ const Login = () => {
           {/* Texto */}
           <div className="space-y-3">
             <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-amber-400/70">
-              Simulador de Pagamento MCMV
+              Simulador de Pagamento
             </p>
             <h2 className="text-[28px] font-extrabold leading-[1.15] tracking-[-0.02em] text-white">
               Simule. Calcule.<br />

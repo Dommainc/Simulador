@@ -87,7 +87,7 @@ export default function AdminUsuarios() {
           created_at: p.created_at,
           is_blocked: (p as any).is_blocked ?? false,
         };
-      });
+      }).filter((u) => u.role === 'admin' || u.role === 'gerente');
 
       setUsers(merged);
     } catch (error) {

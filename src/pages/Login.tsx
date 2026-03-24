@@ -211,14 +211,8 @@ const Login = () => {
         {/* Conteúdo */}
         <div className="relative z-10 flex max-w-md flex-col items-center px-10 text-center">
 
-          {/* Pill de status */}
-          <div className="mb-8 flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.06] px-4 py-1.5 text-[11.5px] font-medium text-emerald-300 backdrop-blur-sm">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.6)]" />
-            Plataforma operacional
-          </div>
-
           {/* Ilustração SVG */}
-          <div className="mb-10 w-[320px]">
+          <div className="mb-10 w-[400px]">
             <svg viewBox="0 0 320 240" fill="none" xmlns="http://www.w3.org/2000/svg">
               <defs>
                 <linearGradient id="lgA" x1="160" y1="0" x2="160" y2="240">

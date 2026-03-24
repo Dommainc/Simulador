@@ -27,14 +27,14 @@ export interface CVCRMResult {
   empreendimento_nome: string;
 }
 
-// Mapa oficial do CV CRM da Domma — indexação base-0
-// ID 0 = Solteiro, 1 = Casado, 2 = Viúvo, 3 = Divorciado, 4 = Separado
+// Mapeamento observado no CV CRM da Domma — indexação base-1
+// ID 1 = Casado, 2 = Divorciado, 3 = Separado, 4 = Solteiro, 5 = Viúvo
 const EC: Record<number, string> = {
-  0: 'Solteiro',
   1: 'Casado',
-  2: 'Viúvo',
-  3: 'Divorciado',
-  4: 'Separado',
+  2: 'Divorciado',
+  3: 'Separado',
+  4: 'Solteiro',
+  5: 'Viúvo',
 };
 
 // Opções válidas do simulador — devem ser idênticas ao ESTADO_CIVIL_OPTIONS do ClientsStep

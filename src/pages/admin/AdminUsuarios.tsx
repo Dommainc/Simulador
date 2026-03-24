@@ -60,7 +60,7 @@ export default function AdminUsuarios() {
   const [newEmail, setNewEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [newFullName, setNewFullName] = useState('');
-  const [newRole, setNewRole] = useState('corretor');
+  const [newRole, setNewRole] = useState('gerente');
 
   useEffect(() => {
     fetchUsers();
@@ -87,7 +87,7 @@ export default function AdminUsuarios() {
           created_at: p.created_at,
           is_blocked: (p as any).is_blocked ?? false,
         };
-      });
+      }).filter((u) => u.role === 'admin' || u.role === 'gerente');
 
       setUsers(merged);
     } catch (error) {
@@ -291,7 +291,6 @@ export default function AdminUsuarios() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="corretor">Corretor</SelectItem>
                     <SelectItem value="gerente">Gerente</SelectItem>
                     <SelectItem value="admin">Administrador</SelectItem>
                   </SelectContent>

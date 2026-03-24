@@ -1,6 +1,7 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Users, BarChart3, Building, Landmark, UsersRound } from 'lucide-react';
+import { Users, BarChart3, Building, Landmark, UsersRound, UserCheck } from 'lucide-react';
 import AdminUsuarios from './AdminUsuarios';
+import AdminCorretores from './AdminCorretores';
 import AdminSimulacoes from './AdminSimulacoes';
 import AdminEmpreendimentos from './AdminEmpreendimentos';
 import AdminCCA from './AdminCCA';
@@ -12,15 +13,19 @@ export default function AdminPanel() {
       <div>
         <h1 className="text-2xl font-bold text-foreground">Painel Administrativo</h1>
         <p className="text-muted-foreground">
-          Gestão de usuários, simulações, empreendimentos, CCA e times
+          Gestão de usuários, corretores, simulações, empreendimentos, CCA e times
         </p>
       </div>
 
       <Tabs defaultValue="usuarios" className="space-y-4">
-        <TabsList className="grid w-full grid-cols-5">
+        <TabsList className="grid w-full grid-cols-6">
           <TabsTrigger value="usuarios" className="gap-2">
             <Users className="h-4 w-4" />
             Usuários
+          </TabsTrigger>
+          <TabsTrigger value="corretores" className="gap-2">
+            <UserCheck className="h-4 w-4" />
+            Corretores
           </TabsTrigger>
           <TabsTrigger value="simulacoes" className="gap-2">
             <BarChart3 className="h-4 w-4" />
@@ -42,6 +47,9 @@ export default function AdminPanel() {
 
         <TabsContent value="usuarios">
           <AdminUsuarios />
+        </TabsContent>
+        <TabsContent value="corretores">
+          <AdminCorretores />
         </TabsContent>
         <TabsContent value="simulacoes">
           <AdminSimulacoes />

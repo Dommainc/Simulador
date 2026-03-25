@@ -1071,7 +1071,7 @@ export async function generatePaymentFlowPdf(data: PdfData): Promise<void> {
   const totalPages = doc.getNumberOfPages();
   for (let p = 1; p <= totalPages; p++) {
     doc.setPage(p);
-    addFooter(doc, p, totalPages, logoHorizData, logoIconData);
+    addFooter(doc, p, totalPages);
     drawBottomBar(doc);
   }
 

@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import { useProposal } from '@/contexts/ProposalContext';
+import { useCVCRMLock } from '@/contexts/CVCRMLockContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { LockedInput } from '@/components/ui/locked-input';
+import { LockedSelect } from '@/components/ui/locked-select';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';

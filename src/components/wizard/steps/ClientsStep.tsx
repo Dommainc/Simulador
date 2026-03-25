@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import { useProposal } from '@/contexts/ProposalContext';
+import { useCVCRMLock } from '@/contexts/CVCRMLockContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { LockedInput } from '@/components/ui/locked-input';
+import { LockedSelect } from '@/components/ui/locked-select';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -68,6 +71,7 @@ export function ClientsStep() {
   const { state, dispatch } = useProposal();
   const { clients } = state.proposal;
   const { empreendimentos } = useEmpreendimentoData();
+  const { isLocked, lockFields } = useCVCRMLock();
   const [expandedClient, setExpandedClient] = useState<number | null>(
     clients.length === 0 ? 0 : null
   );
@@ -235,6 +239,24 @@ export function ClientsStep() {
         },
       });
     }
+
+    // Lock fields that were auto-filled
+    const fieldsToLock: string[] = [
+      'clients.0.full_name', 'clients.0.cpf', 'clients.0.phone',
+      'clients.0.email', 'clients.0.birth_date', 'clients.0.estado_civil',
+      'clients.0.monthly_income',
+      'intermediary.imobiliaria_name', 'intermediary.corretor_name', 'intermediary.cca_company_id',
+      'approval.financed_value', 'approval.subsidy', 'approval.fgts', 'approval.first_installment',
+    ];
+    resultado.associados.forEach((_, i) => {
+      ['full_name','cpf','phone','email','birth_date','estado_civil','monthly_income'].forEach(f => {
+        fieldsToLock.push(`clients.${i + 1}.${f}`);
+      });
+    });
+    if (resultado.empreendimento_nome) {
+      fieldsToLock.push('property.empreendimento_id', 'property.appraisal_value');
+    }
+    lockFields(fieldsToLock);
 
     // 7. Toast de confirmação
     const temAssociado = resultado.associados.length > 0;
@@ -419,7 +441,9 @@ export function ClientsStep() {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <Label htmlFor={`name-${index}`}>Nome Completo <span className="text-destructive">*</span></Label>
-                      <Input
+                      <LockedInput
+                        locked={isLocked(`clients.${index}.full_name`)}
+                        fieldLabel="Nome Completo"
                         id={`name-${index}`}
                         value={client.full_name}
                         onChange={(e) => updateClient(index, 'full_name', sanitizeName(e.target.value))}
@@ -428,11 +452,20 @@ export function ClientsStep() {
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor={`cpf-${index}`}>CPF <span className="text-destructive">*</span></Label>
-                      <CPFInput
-                        id={`cpf-${index}`}
-                        value={client.cpf}
-                        onChange={(val) => updateClient(index, 'cpf', val)}
-                      />
+                      {isLocked(`clients.${index}.cpf`) ? (
+                        <LockedInput
+                          locked
+                          fieldLabel="CPF"
+                          value={client.cpf}
+                          readOnly
+                        />
+                      ) : (
+                        <CPFInput
+                          id={`cpf-${index}`}
+                          value={client.cpf}
+                          onChange={(val) => updateClient(index, 'cpf', val)}
+                        />
+                      )}
                     </div>
                   </div>
 
@@ -450,7 +483,9 @@ export function ClientsStep() {
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor={`birth-${index}`}>Data de Nascimento <span className="text-destructive">*</span></Label>
-                      <Input
+                      <LockedInput
+                        locked={isLocked(`clients.${index}.birth_date`)}
+                        fieldLabel="Data de Nascimento"
                         id={`birth-${index}`}
                         type="date"
                         value={client.birth_date || ''}
@@ -464,19 +499,25 @@ export function ClientsStep() {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <Label htmlFor={`estado-civil-${index}`}>Estado Civil <span className="text-destructive">*</span></Label>
-                      <Select
-                        value={client.estado_civil || ''}
-                        onValueChange={(val) => updateClient(index, 'estado_civil', val)}
+                      <LockedSelect
+                        locked={isLocked(`clients.${index}.estado_civil`)}
+                        fieldLabel="Estado Civil"
+                        displayValue={client.estado_civil}
                       >
-                        <SelectTrigger id={`estado-civil-${index}`}>
-                          <SelectValue placeholder="Selecione" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {ESTADO_CIVIL_OPTIONS.map((opt) => (
-                            <SelectItem key={opt} value={opt}>{opt}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                        <Select
+                          value={client.estado_civil || ''}
+                          onValueChange={(val) => updateClient(index, 'estado_civil', val)}
+                        >
+                          <SelectTrigger id={`estado-civil-${index}`}>
+                            <SelectValue placeholder="Selecione" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {ESTADO_CIVIL_OPTIONS.map((opt) => (
+                              <SelectItem key={opt} value={opt}>{opt}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </LockedSelect>
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor={`profissao-${index}`}>Profissão <span className="text-destructive">*</span></Label>
@@ -510,12 +551,21 @@ export function ClientsStep() {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <Label htmlFor={`income-${index}`}>Renda Mensal <span className="text-destructive">*</span></Label>
-                      <CurrencyInput
-                        id={`income-${index}`}
-                        value={client.monthly_income}
-                        maxDigits={8}
-                        onChange={(val) => updateClient(index, 'monthly_income', Math.min(val, MAX_INCOME))}
-                      />
+                      {isLocked(`clients.${index}.monthly_income`) ? (
+                        <LockedInput
+                          locked
+                          fieldLabel="Renda Mensal"
+                          value={formatCurrency(client.monthly_income)}
+                          readOnly
+                        />
+                      ) : (
+                        <CurrencyInput
+                          id={`income-${index}`}
+                          value={client.monthly_income}
+                          maxDigits={8}
+                          onChange={(val) => updateClient(index, 'monthly_income', Math.min(val, MAX_INCOME))}
+                        />
+                      )}
                       <p className="text-xs text-muted-foreground">Máximo: {formatCurrency(MAX_INCOME)}</p>
                     </div>
                   </div>
@@ -523,15 +573,26 @@ export function ClientsStep() {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <Label htmlFor={`phone-${index}`}>Telefone <span className="text-destructive">*</span></Label>
-                      <PhoneInput
-                        id={`phone-${index}`}
-                        value={client.phone || ''}
-                        onChange={(val) => updateClient(index, 'phone', val)}
-                      />
+                      {isLocked(`clients.${index}.phone`) ? (
+                        <LockedInput
+                          locked
+                          fieldLabel="Telefone"
+                          value={client.phone || ''}
+                          readOnly
+                        />
+                      ) : (
+                        <PhoneInput
+                          id={`phone-${index}`}
+                          value={client.phone || ''}
+                          onChange={(val) => updateClient(index, 'phone', val)}
+                        />
+                      )}
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor={`email-${index}`}>E-mail <span className="text-destructive">*</span></Label>
-                      <Input
+                      <LockedInput
+                        locked={isLocked(`clients.${index}.email`)}
+                        fieldLabel="E-mail"
                         id={`email-${index}`}
                         type="email"
                         value={client.email || ''}

@@ -1,7 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useProposal } from '@/contexts/ProposalContext';
+import { useCVCRMLock } from '@/contexts/CVCRMLockContext';
 import { supabase } from '@/integrations/supabase/client';
+import { LockedInput } from '@/components/ui/locked-input';
 import { Input } from '@/components/ui/input';
+import { LockedSelect } from '@/components/ui/locked-select';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -15,6 +18,7 @@ interface CCACompany {
 export function IntermediariesStep() {
   const { state, dispatch } = useProposal();
   const { intermediary } = state.proposal;
+  const { isLocked } = useCVCRMLock();
   const [ccaCompanies, setCcaCompanies] = useState<CCACompany[]>([]);
 
   useEffect(() => {
@@ -51,7 +55,9 @@ export function IntermediariesStep() {
           <CardContent className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="imobiliaria">Nome da Imobiliária <span className="text-destructive">*</span></Label>
-              <Input
+              <LockedInput
+                locked={isLocked('intermediary.imobiliaria_name')}
+                fieldLabel="Nome da Imobiliária"
                 id="imobiliaria"
                 value={intermediary.imobiliaria_name || ''}
                 onChange={(e) => updateField('imobiliaria_name', e.target.value)}
@@ -72,7 +78,9 @@ export function IntermediariesStep() {
           <CardContent className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="corretor">Nome do Corretor <span className="text-destructive">*</span></Label>
-              <Input
+              <LockedInput
+                locked={isLocked('intermediary.corretor_name')}
+                fieldLabel="Nome do Corretor"
                 id="corretor"
                 value={intermediary.corretor_name || ''}
                 onChange={(e) => updateField('corretor_name', e.target.value)}
@@ -135,31 +143,37 @@ export function IntermediariesStep() {
           <CardContent className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="cca">Empresa Correspondente (CCA) <span className="text-destructive">*</span></Label>
-              <Select
-                value={intermediary.cca_company_id || ''}
-                onValueChange={(val) => {
-                  const company = ccaCompanies.find(c => c.id === val);
-                  dispatch({
-                    type: 'UPDATE_INTERMEDIARY',
-                    payload: { 
-                      ...intermediary, 
-                      cca_company_id: val,
-                      cca_company_name: company?.name || '',
-                    },
-                  });
-                }}
+              <LockedSelect
+                locked={isLocked('intermediary.cca_company_id')}
+                fieldLabel="Empresa Correspondente (CCA)"
+                displayValue={intermediary.cca_company_name}
               >
-                <SelectTrigger id="cca">
-                  <SelectValue placeholder="Selecione a empresa CCA" />
-                </SelectTrigger>
-                <SelectContent>
-                  {ccaCompanies.map((company) => (
-                    <SelectItem key={company.id} value={company.id}>
-                      {company.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                <Select
+                  value={intermediary.cca_company_id || ''}
+                  onValueChange={(val) => {
+                    const company = ccaCompanies.find(c => c.id === val);
+                    dispatch({
+                      type: 'UPDATE_INTERMEDIARY',
+                      payload: { 
+                        ...intermediary, 
+                        cca_company_id: val,
+                        cca_company_name: company?.name || '',
+                      },
+                    });
+                  }}
+                >
+                  <SelectTrigger id="cca">
+                    <SelectValue placeholder="Selecione a empresa CCA" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {ccaCompanies.map((company) => (
+                      <SelectItem key={company.id} value={company.id}>
+                        {company.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </LockedSelect>
               {ccaCompanies.length === 0 && (
                 <p className="text-xs text-muted-foreground">
                   Nenhuma empresa CCA cadastrada. Solicite ao administrador.

@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useProposal, ProposalProvider } from '@/contexts/ProposalContext';
+import { CVCRMLockProvider } from '@/contexts/CVCRMLockContext';
 import { WizardStepper } from './WizardStepper';
 import { WizardNavigation } from './WizardNavigation';
 import { ClientsStep } from './steps/ClientsStep';
@@ -256,7 +257,9 @@ interface ProposalWizardProps {
 export function ProposalWizard({ loadSimulation, simulationId }: ProposalWizardProps) {
   return (
     <ProposalProvider>
-      <WizardContent loadSimulation={loadSimulation} simulationId={simulationId} />
+      <CVCRMLockProvider>
+        <WizardContent loadSimulation={loadSimulation} simulationId={simulationId} />
+      </CVCRMLockProvider>
     </ProposalProvider>
   );
 }

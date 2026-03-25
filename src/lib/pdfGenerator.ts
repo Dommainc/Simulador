@@ -814,28 +814,28 @@ function renderDesistenciaPage(doc: jsPDF, logoHorizData: string | null, logoIco
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(...TEXT_DARK);
-  // First part normal
-  const pq1 = 'O empreendimento está submetido ao regime de ';
-  const pq2 = 'Patrimônio de Afetação.';
-  const pq3 = ' Isso significa que os recursos da obra são separados do patrimônio da incorporadora, protegendo a construção. A lei permite uma multa maior nesses casos (Lei 13.786/18).';
-  const fullPqText = pq1 + pq2 + pq3;
+  const fullPqText = 'O empreendimento está submetido ao regime de Patrimônio de Afetação. Isso significa que os recursos da obra são separados do patrimônio da incorporadora, protegendo a construção. A lei permite uma multa maior nesses casos (Lei 13.786/18).';
   const pqLines = doc.splitTextToSize(fullPqText, CW - 20);
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
-  doc.setTextColor(...TEXT_DARK);
   doc.text(pqLines, 22, y);
 
-  // Draw underline under "Patrimônio de Afetação." on the first line where it appears
-  const pq1W = doc.getTextWidth(pq1);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.5);
-  const pq2W = doc.getTextWidth(pq2);
-  // Bold overlay for "Patrimônio de Afetação."
-  doc.text(pq2, 22 + pq1W, y);
-  // Underline
-  doc.setDrawColor(...NAVY);
-  doc.setLineWidth(0.3);
-  doc.line(22 + pq1W, y + 1, 22 + pq1W + pq2W, y + 1);
+  // Bold + underline overlay for "Patrimônio de Afetação." on the correct wrapped line
+  const boldTarget = 'Patrimônio de Afetação.';
+  for (let li = 0; li < pqLines.length; li++) {
+    const idx = pqLines[li].indexOf(boldTarget);
+    if (idx >= 0) {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      const beforeW = doc.getTextWidth(pqLines[li].substring(0, idx));
+      doc.setFont('helvetica', 'bold');
+      const boldW = doc.getTextWidth(boldTarget);
+      const lineY = y + li * 3.5;
+      doc.text(boldTarget, 22 + beforeW, lineY);
+      doc.setDrawColor(...NAVY);
+      doc.setLineWidth(0.3);
+      doc.line(22 + beforeW, lineY + 1, 22 + beforeW + boldW, lineY + 1);
+      break;
+    }
+  }
 
   y += pqLines.length * 3.5 + 5;
 

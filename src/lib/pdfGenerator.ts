@@ -126,39 +126,17 @@ function drawMountainIcon(doc: jsPDF, x: number, y: number, w: number, h: number
 }
 
 // ─── Footer ───
-function addFooter(doc: jsPDF, pageNum: number, totalPages: number, logoHorizData: string | null, logoIconData: string | null) {
-  const footerY = PH - 20;
+function addFooter(doc: jsPDF, pageNum: number, totalPages: number) {
+  const footerY = PH - 16;
   doc.setDrawColor(...GRAY_BORDER);
   doc.setLineWidth(0.3);
   doc.line(MARGIN, footerY, PW - MARGIN, footerY);
 
-  // Small logo in footer
-  if (logoHorizData) {
-    try {
-      doc.addImage(logoHorizData, 'PNG', MARGIN, footerY + 2, 22, 5.5);
-    } catch {
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(6);
-      doc.setTextColor(...TEXT_SEC);
-      doc.text('DOMMA', MARGIN, footerY + 6);
-    }
-  } else {
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(6);
-    doc.setTextColor(...TEXT_SEC);
-    doc.text('DOMMA', MARGIN, footerY + 6);
-  }
-  if (logoIconData) {
-    try {
-      doc.addImage(logoIconData, 'PNG', MARGIN + 24, footerY + 2, 5.5, 5, undefined, undefined, 0);
-    } catch {}
-  }
-
   doc.setFont('helvetica', 'italic');
   doc.setFontSize(6);
   doc.setTextColor(...TEXT_SEC);
-  doc.text('Este documento não possui validade contratual. Os valores são estimativos e podem variar.', PW / 2, footerY + 6, { align: 'center' });
-  doc.text(`Página ${pageNum} de ${totalPages}`, PW - MARGIN, footerY + 6, { align: 'right' });
+  doc.text('Este documento não possui validade contratual. Os valores são estimativos e podem variar.', MARGIN, footerY + 5);
+  doc.text(`Página ${pageNum} de ${totalPages}`, PW - MARGIN, footerY + 5, { align: 'right' });
 }
 
 // ─── Card with border ───

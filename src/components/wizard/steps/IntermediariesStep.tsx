@@ -77,7 +77,9 @@ export function IntermediariesStep() {
           <CardContent className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="corretor">Nome do Corretor <span className="text-destructive">*</span></Label>
-              <Input
+              <LockedInput
+                locked={isLocked('intermediary.corretor_name')}
+                fieldLabel="Nome do Corretor"
                 id="corretor"
                 value={intermediary.corretor_name || ''}
                 onChange={(e) => updateField('corretor_name', e.target.value)}

@@ -573,11 +573,20 @@ export function ClientsStep() {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <Label htmlFor={`phone-${index}`}>Telefone <span className="text-destructive">*</span></Label>
-                      <PhoneInput
-                        id={`phone-${index}`}
-                        value={client.phone || ''}
-                        onChange={(val) => updateClient(index, 'phone', val)}
-                      />
+                      {isLocked(`clients.${index}.phone`) ? (
+                        <LockedInput
+                          locked
+                          fieldLabel="Telefone"
+                          value={client.phone || ''}
+                          readOnly
+                        />
+                      ) : (
+                        <PhoneInput
+                          id={`phone-${index}`}
+                          value={client.phone || ''}
+                          onChange={(val) => updateClient(index, 'phone', val)}
+                        />
+                      )}
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor={`email-${index}`}>E-mail <span className="text-destructive">*</span></Label>

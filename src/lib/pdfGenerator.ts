@@ -798,11 +798,31 @@ function renderDesistenciaPage(doc: jsPDF, logoHorizData: string | null, logoIco
   doc.text('Prazo para Restituição:', 22, y);
   const restLabelW = doc.getTextWidth('Prazo para Restituição: ');
   doc.setFont('helvetica', 'normal');
-  const restLines = doc.splitTextToSize(
-    'O valor a ser restituído (após as deduções) será pago em até 30 dias após a expedição do Habite-se',
-    CW - 20 - restLabelW
-  );
+  const restFullText = 'O valor a ser restituído (após as deduções) será pago em até 30 ';
+  const restBold = 'dias após a expedição do Habite-se';
+  const restCombined = restFullText + restBold;
+  const restLines = doc.splitTextToSize(restCombined, CW - 20 - restLabelW);
   doc.text(restLines, 22 + restLabelW, y);
+
+  // Bold + underline "dias após a expedição do Habite-se" on the last line
+  if (restLines.length > 0) {
+    const lastLine = restLines[restLines.length - 1];
+    const boldStart = lastLine.indexOf('dias após');
+    if (boldStart >= 0) {
+      const beforeBold = lastLine.substring(0, boldStart);
+      const boldText = lastLine.substring(boldStart);
+      const beforeW = doc.getTextWidth(beforeBold);
+      const lastLineY = y + (restLines.length - 1) * 3.5;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.5);
+      doc.setTextColor(...TEXT_DARK);
+      const boldW = doc.getTextWidth(boldText);
+      doc.text(boldText, 22 + restLabelW + beforeW, lastLineY);
+      doc.setDrawColor(...NAVY);
+      doc.setLineWidth(0.3);
+      doc.line(22 + restLabelW + beforeW, lastLineY + 1, 22 + restLabelW + beforeW + boldW, lastLineY + 1);
+    }
+  }
   y += Math.max(restLines.length, 1) * 3.5 + 10;
 
   // ─── Card 2: Direito de Arrependimento ───

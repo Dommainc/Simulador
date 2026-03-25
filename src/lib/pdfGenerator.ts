@@ -93,28 +93,28 @@ function addStdHeader(doc: jsPDF, logoHorizData: string | null, logoIconData: st
 
   if (logoHorizData) {
     try {
-      doc.addImage(logoHorizData, 'PNG', MARGIN, 4, 40, 10);
+      doc.addImage(logoHorizData, 'PNG', MARGIN, 4, 32, 8);
     } catch {
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(11);
+      doc.setFontSize(9);
       doc.setTextColor(...WHITE);
       doc.text('DOMMA', MARGIN, 12);
     }
   } else {
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(11);
+    doc.setFontSize(9);
     doc.setTextColor(...WHITE);
     doc.text('DOMMA', MARGIN, 12);
   }
 
   if (logoIconData) {
     try {
-      doc.addImage(logoIconData, 'PNG', PW - MARGIN - 14, 3, 14, 12);
+      doc.addImage(logoIconData, 'PNG', PW - MARGIN - 12, 3.5, 12, 10.5);
     } catch {
-      drawMountainIcon(doc, PW - MARGIN - 12, 4, 12, 10);
+      drawMountainIcon(doc, PW - MARGIN - 10, 4, 10, 8);
     }
   } else {
-    drawMountainIcon(doc, PW - MARGIN - 12, 4, 12, 10);
+    drawMountainIcon(doc, PW - MARGIN - 10, 4, 10, 8);
   }
 }
 

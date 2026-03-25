@@ -441,7 +441,9 @@ export function ClientsStep() {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <Label htmlFor={`name-${index}`}>Nome Completo <span className="text-destructive">*</span></Label>
-                      <Input
+                      <LockedInput
+                        locked={isLocked(`clients.${index}.full_name`)}
+                        fieldLabel="Nome Completo"
                         id={`name-${index}`}
                         value={client.full_name}
                         onChange={(e) => updateClient(index, 'full_name', sanitizeName(e.target.value))}
@@ -450,11 +452,20 @@ export function ClientsStep() {
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor={`cpf-${index}`}>CPF <span className="text-destructive">*</span></Label>
-                      <CPFInput
-                        id={`cpf-${index}`}
-                        value={client.cpf}
-                        onChange={(val) => updateClient(index, 'cpf', val)}
-                      />
+                      {isLocked(`clients.${index}.cpf`) ? (
+                        <LockedInput
+                          locked
+                          fieldLabel="CPF"
+                          value={client.cpf}
+                          readOnly
+                        />
+                      ) : (
+                        <CPFInput
+                          id={`cpf-${index}`}
+                          value={client.cpf}
+                          onChange={(val) => updateClient(index, 'cpf', val)}
+                        />
+                      )}
                     </div>
                   </div>
 

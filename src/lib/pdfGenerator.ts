@@ -845,6 +845,24 @@ function renderDesistenciaPage(doc: jsPDF, logoHorizData: string | null, logoIco
   doc.setFontSize(8);
   doc.setTextColor(...TEXT_DARK);
   doc.text(oqLines, 28, y + 12);
+
+  // Bold overlay "7 dias corridos após" on the line where it appears
+  for (let li = 0; li < oqLines.length; li++) {
+    const line = oqLines[li];
+    const boldIdx = line.indexOf('7 dias corridos após');
+    if (boldIdx >= 0) {
+      const before = line.substring(0, boldIdx);
+      const boldPart = '7 dias corridos após';
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      const beforeW = doc.getTextWidth(before);
+      doc.setFont('helvetica', 'bold');
+      const boldPartW = doc.getTextWidth(boldPart);
+      const lineY = y + 12 + li * 3.5;
+      doc.text(boldPart, 28 + beforeW, lineY);
+      break;
+    }
+  }
   y += oqCardH + 6;
 
   // Como Funciona?

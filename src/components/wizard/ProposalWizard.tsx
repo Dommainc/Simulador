@@ -257,7 +257,9 @@ interface ProposalWizardProps {
 export function ProposalWizard({ loadSimulation, simulationId }: ProposalWizardProps) {
   return (
     <ProposalProvider>
-      <WizardContent loadSimulation={loadSimulation} simulationId={simulationId} />
+      <CVCRMLockProvider>
+        <WizardContent loadSimulation={loadSimulation} simulationId={simulationId} />
+      </CVCRMLockProvider>
     </ProposalProvider>
   );
 }

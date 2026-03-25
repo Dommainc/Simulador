@@ -54,7 +54,9 @@ export function IntermediariesStep() {
           <CardContent className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="imobiliaria">Nome da Imobiliária <span className="text-destructive">*</span></Label>
-              <Input
+              <LockedInput
+                locked={isLocked('intermediary.imobiliaria_name')}
+                fieldLabel="Nome da Imobiliária"
                 id="imobiliaria"
                 value={intermediary.imobiliaria_name || ''}
                 onChange={(e) => updateField('imobiliaria_name', e.target.value)}

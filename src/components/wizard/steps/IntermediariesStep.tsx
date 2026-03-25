@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useProposal } from '@/contexts/ProposalContext';
+import { useCVCRMLock } from '@/contexts/CVCRMLockContext';
 import { supabase } from '@/integrations/supabase/client';
-import { Input } from '@/components/ui/input';
+import { LockedInput } from '@/components/ui/locked-input';
+import { LockedSelect } from '@/components/ui/locked-select';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';

@@ -240,6 +240,24 @@ export function ClientsStep() {
       });
     }
 
+    // Lock fields that were auto-filled
+    const fieldsToLock: string[] = [
+      'clients.0.full_name', 'clients.0.cpf', 'clients.0.phone',
+      'clients.0.email', 'clients.0.birth_date', 'clients.0.estado_civil',
+      'clients.0.monthly_income',
+      'intermediary.imobiliaria_name', 'intermediary.corretor_name', 'intermediary.cca_company_id',
+      'approval.financed_value', 'approval.subsidy', 'approval.fgts', 'approval.first_installment',
+    ];
+    resultado.associados.forEach((_, i) => {
+      ['full_name','cpf','phone','email','birth_date','estado_civil','monthly_income'].forEach(f => {
+        fieldsToLock.push(`clients.${i + 1}.${f}`);
+      });
+    });
+    if (resultado.empreendimento_nome) {
+      fieldsToLock.push('property.empreendimento_id', 'property.appraisal_value');
+    }
+    lockFields(fieldsToLock);
+
     // 7. Toast de confirmação
     const temAssociado = resultado.associados.length > 0;
     toast({

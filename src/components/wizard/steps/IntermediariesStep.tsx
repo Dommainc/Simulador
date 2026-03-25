@@ -17,6 +17,7 @@ interface CCACompany {
 export function IntermediariesStep() {
   const { state, dispatch } = useProposal();
   const { intermediary } = state.proposal;
+  const { isLocked } = useCVCRMLock();
   const [ccaCompanies, setCcaCompanies] = useState<CCACompany[]>([]);
 
   useEffect(() => {

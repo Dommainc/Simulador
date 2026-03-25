@@ -126,39 +126,17 @@ function drawMountainIcon(doc: jsPDF, x: number, y: number, w: number, h: number
 }
 
 // ─── Footer ───
-function addFooter(doc: jsPDF, pageNum: number, totalPages: number, logoHorizData: string | null, logoIconData: string | null) {
-  const footerY = PH - 20;
+function addFooter(doc: jsPDF, pageNum: number, totalPages: number) {
+  const footerY = PH - 16;
   doc.setDrawColor(...GRAY_BORDER);
   doc.setLineWidth(0.3);
   doc.line(MARGIN, footerY, PW - MARGIN, footerY);
 
-  // Small logo in footer
-  if (logoHorizData) {
-    try {
-      doc.addImage(logoHorizData, 'PNG', MARGIN, footerY + 2, 22, 5.5);
-    } catch {
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(6);
-      doc.setTextColor(...TEXT_SEC);
-      doc.text('DOMMA', MARGIN, footerY + 6);
-    }
-  } else {
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(6);
-    doc.setTextColor(...TEXT_SEC);
-    doc.text('DOMMA', MARGIN, footerY + 6);
-  }
-  if (logoIconData) {
-    try {
-      doc.addImage(logoIconData, 'PNG', MARGIN + 24, footerY + 2, 5.5, 5, undefined, undefined, 0);
-    } catch {}
-  }
-
   doc.setFont('helvetica', 'italic');
   doc.setFontSize(6);
   doc.setTextColor(...TEXT_SEC);
-  doc.text('Este documento não possui validade contratual. Os valores são estimativos e podem variar.', PW / 2, footerY + 6, { align: 'center' });
-  doc.text(`Página ${pageNum} de ${totalPages}`, PW - MARGIN, footerY + 6, { align: 'right' });
+  doc.text('Este documento não possui validade contratual. Os valores são estimativos e podem variar.', MARGIN, footerY + 5);
+  doc.text(`Página ${pageNum} de ${totalPages}`, PW - MARGIN, footerY + 5, { align: 'right' });
 }
 
 // ─── Card with border ───
@@ -270,44 +248,29 @@ function renderPage1(doc: jsPDF, data: PdfData, logoHorizData: string | null, lo
   // Gradient header
   drawGradientRect(doc, 0, 0, PW, 70, NAVY, NAVY_LIGHT);
 
-  // Logo — smaller "DOMMA" text
-  if (logoHorizData) {
-    try {
-      doc.addImage(logoHorizData, 'PNG', MARGIN, 8, 40, 10);
-    } catch {
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(11);
-      doc.setTextColor(...WHITE);
-      doc.text('DOMMA', MARGIN, 14);
-    }
-  } else {
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(11);
-    doc.setTextColor(...WHITE);
-    doc.text('DOMMA', MARGIN, 14);
-  }
-
-  // Icon
+  // Logo — small in top-left corner
   if (logoIconData) {
     try {
-      doc.addImage(logoIconData, 'PNG', PW - MARGIN - 16, 5, 16, 14);
-    } catch {
-      drawMountainIcon(doc, PW - MARGIN - 14, 5, 14, 12);
-    }
-  } else {
-    drawMountainIcon(doc, PW - MARGIN - 14, 5, 14, 12);
+      doc.addImage(logoIconData, 'PNG', MARGIN, 6, 8, 7);
+    } catch {}
   }
+
+  // DOMMA name — small, smaller than title
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.setTextColor(...WHITE);
+  doc.text('DOMMA', MARGIN + 10, 11);
 
   // Title — "Proposta de compra" BIGGER than DOMMA
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(32);
+  doc.setFontSize(28);
   doc.setTextColor(...WHITE);
-  doc.text('Proposta', MARGIN, 36);
-  doc.text('de compra', MARGIN, 50);
+  doc.text('Proposta', MARGIN, 32);
+  doc.text('de compra', MARGIN, 44);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
-  doc.text('Simulação de Fluxo de Pagamento', MARGIN, 60);
+  doc.text('Simulação de Fluxo de Pagamento', MARGIN, 56);
 
   doc.setFontSize(9);
   doc.text(`Data: ${formatDate(data.simulationDate)}`, 148, 24);
@@ -538,7 +501,7 @@ function renderFlowPages(doc: jsPDF, data: PdfData, logoHorizData: string | null
     alternateRowStyles: {
       fillColor: [...GRAY_BG],
     },
-    margin: { left: MARGIN, right: MARGIN, bottom: 28 },
+    margin: { left: MARGIN, right: MARGIN, bottom: 22, top: 24 },
     rowPageBreak: 'avoid',
     didParseCell(hookData) {
       if (hookData.row.section === 'body' && hookData.row.raw) {
@@ -851,28 +814,28 @@ function renderDesistenciaPage(doc: jsPDF, logoHorizData: string | null, logoIco
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(...TEXT_DARK);
-  // First part normal
-  const pq1 = 'O empreendimento está submetido ao regime de ';
-  const pq2 = 'Patrimônio de Afetação.';
-  const pq3 = ' Isso significa que os recursos da obra são separados do patrimônio da incorporadora, protegendo a construção. A lei permite uma multa maior nesses casos (Lei 13.786/18).';
-  const fullPqText = pq1 + pq2 + pq3;
+  const fullPqText = 'O empreendimento está submetido ao regime de Patrimônio de Afetação. Isso significa que os recursos da obra são separados do patrimônio da incorporadora, protegendo a construção. A lei permite uma multa maior nesses casos (Lei 13.786/18).';
   const pqLines = doc.splitTextToSize(fullPqText, CW - 20);
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
-  doc.setTextColor(...TEXT_DARK);
   doc.text(pqLines, 22, y);
 
-  // Draw underline under "Patrimônio de Afetação." on the first line where it appears
-  const pq1W = doc.getTextWidth(pq1);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.5);
-  const pq2W = doc.getTextWidth(pq2);
-  // Bold overlay for "Patrimônio de Afetação."
-  doc.text(pq2, 22 + pq1W, y);
-  // Underline
-  doc.setDrawColor(...NAVY);
-  doc.setLineWidth(0.3);
-  doc.line(22 + pq1W, y + 1, 22 + pq1W + pq2W, y + 1);
+  // Bold + underline overlay for "Patrimônio de Afetação." on the correct wrapped line
+  const boldTarget = 'Patrimônio de Afetação.';
+  for (let li = 0; li < pqLines.length; li++) {
+    const idx = pqLines[li].indexOf(boldTarget);
+    if (idx >= 0) {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      const beforeW = doc.getTextWidth(pqLines[li].substring(0, idx));
+      doc.setFont('helvetica', 'bold');
+      const boldW = doc.getTextWidth(boldTarget);
+      const lineY = y + li * 3.5;
+      doc.text(boldTarget, 22 + beforeW, lineY);
+      doc.setDrawColor(...NAVY);
+      doc.setLineWidth(0.3);
+      doc.line(22 + beforeW, lineY + 1, 22 + beforeW + boldW, lineY + 1);
+      break;
+    }
+  }
 
   y += pqLines.length * 3.5 + 5;
 
@@ -881,31 +844,30 @@ function renderDesistenciaPage(doc: jsPDF, logoHorizData: string | null, logoIco
   doc.setFontSize(8.5);
   doc.setTextColor(...TEXT_DARK);
   doc.text('Prazo para Restituição:', 22, y);
-  const restLabelW = doc.getTextWidth('Prazo para Restituição: ');
+  y += 5;
   doc.setFont('helvetica', 'normal');
-  const restFullText = 'O valor a ser restituído (após as deduções) será pago em até 30 ';
-  const restBold = 'dias após a expedição do Habite-se';
-  const restCombined = restFullText + restBold;
-  const restLines = doc.splitTextToSize(restCombined, CW - 20 - restLabelW);
-  doc.text(restLines, 22 + restLabelW, y);
+  doc.setFontSize(8.5);
+  const restFullText = 'O valor a ser restituído (após as deduções) será pago em até 30 dias após a expedição do Habite-se';
+  const restLines = doc.splitTextToSize(restFullText, CW - 20);
+  doc.text(restLines, 22, y);
 
-  // Bold + underline "dias após a expedição do Habite-se" on the last line
-  if (restLines.length > 0) {
-    const lastLine = restLines[restLines.length - 1];
-    const boldStart = lastLine.indexOf('dias após');
-    if (boldStart >= 0) {
-      const beforeBold = lastLine.substring(0, boldStart);
-      const boldText = lastLine.substring(boldStart);
-      const beforeW = doc.getTextWidth(beforeBold);
-      const lastLineY = y + (restLines.length - 1) * 3.5;
-      doc.setFont('helvetica', 'bold');
+  // Bold + underline "dias após a expedição do Habite-se"
+  const restBoldTarget = 'dias após a expedição do Habite-se';
+  for (let li = 0; li < restLines.length; li++) {
+    const idx = restLines[li].indexOf('dias após');
+    if (idx >= 0) {
+      doc.setFont('helvetica', 'normal');
       doc.setFontSize(8.5);
-      doc.setTextColor(...TEXT_DARK);
+      const beforeW = doc.getTextWidth(restLines[li].substring(0, idx));
+      const boldText = restLines[li].substring(idx);
+      doc.setFont('helvetica', 'bold');
       const boldW = doc.getTextWidth(boldText);
-      doc.text(boldText, 22 + restLabelW + beforeW, lastLineY);
+      const lineY = y + li * 3.5;
+      doc.text(boldText, 22 + beforeW, lineY);
       doc.setDrawColor(...NAVY);
       doc.setLineWidth(0.3);
-      doc.line(22 + restLabelW + beforeW, lastLineY + 1, 22 + restLabelW + beforeW + boldW, lastLineY + 1);
+      doc.line(22 + beforeW, lineY + 1, 22 + beforeW + boldW, lineY + 1);
+      break;
     }
   }
   y += Math.max(restLines.length, 1) * 3.5 + 10;
@@ -1093,7 +1055,7 @@ export async function generatePaymentFlowPdf(data: PdfData): Promise<void> {
   const totalPages = doc.getNumberOfPages();
   for (let p = 1; p <= totalPages; p++) {
     doc.setPage(p);
-    addFooter(doc, p, totalPages, logoHorizData, logoIconData);
+    addFooter(doc, p, totalPages);
     drawBottomBar(doc);
   }
 

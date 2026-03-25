@@ -106,7 +106,7 @@ export function SummaryStep({ actionsRef, initialSimulationId }: SummaryStepProp
     }
   };
 
-  const handleDownloadPdf = () => {
+  const handleDownloadPdf = async () => {
     if (!canExportPdf) return;
 
     // Validate approval_observation
@@ -119,34 +119,42 @@ export function SummaryStep({ actionsRef, initialSimulationId }: SummaryStepProp
       return;
     }
 
-
-    generatePaymentFlowPdf({
-      clients,
-      property,
-      intermediary,
-      summary,
-      flow,
-      simulationDate: simulation_params.simulation_start_date,
-      constructionMonths: empreendimento?.constructionMonths || simulation_params.construction_months,
-      entryTermMonths: simulation_params.entry_term_months,
-      monthlyIncomeCeiling,
-      commitmentPercentage,
-      totalFamilyIncome: totalIncome,
-      hasResidualBalance: manualFlowState?.isManualMode ? false : hasResidualBalance,
-      residualBalance: manualFlowState?.isManualMode ? 0 : residualBalance,
-      hasGuarantor: simulation_params.has_guarantor,
-      guarantorName: simulation_params.guarantor_name,
-      guarantorEmail: simulation_params.guarantor_email,
-      modalidade: simulation_params.modalidade,
-      simulationId: savedSimulationId || undefined,
-      bank: approval_letter.bank,
-      amortizationSystem: approval_letter.amortization_system,
-      approvalObservation: approval_letter.approval_observation,
-    });
-    toast({
-      title: 'PDF gerado com sucesso!',
-      description: 'O arquivo foi baixado automaticamente.',
-    });
+    try {
+      await generatePaymentFlowPdf({
+        clients,
+        property,
+        intermediary,
+        summary,
+        flow,
+        simulationDate: simulation_params.simulation_start_date,
+        constructionMonths: empreendimento?.constructionMonths || simulation_params.construction_months,
+        entryTermMonths: simulation_params.entry_term_months,
+        monthlyIncomeCeiling,
+        commitmentPercentage,
+        totalFamilyIncome: totalIncome,
+        hasResidualBalance: manualFlowState?.isManualMode ? false : hasResidualBalance,
+        residualBalance: manualFlowState?.isManualMode ? 0 : residualBalance,
+        hasGuarantor: simulation_params.has_guarantor,
+        guarantorName: simulation_params.guarantor_name,
+        guarantorEmail: simulation_params.guarantor_email,
+        modalidade: simulation_params.modalidade,
+        simulationId: savedSimulationId || undefined,
+        bank: approval_letter.bank,
+        amortizationSystem: approval_letter.amortization_system,
+        approvalObservation: approval_letter.approval_observation,
+      });
+      toast({
+        title: 'PDF gerado com sucesso!',
+        description: 'O arquivo foi baixado automaticamente.',
+      });
+    } catch (error) {
+      if (import.meta.env.DEV) console.error('Error generating PDF:', error);
+      toast({
+        title: 'Erro ao gerar PDF',
+        description: 'Não foi possível gerar o PDF. Tente novamente.',
+        variant: 'destructive',
+      });
+    }
   };
 
   const handleSaveSimulation = async () => {

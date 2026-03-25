@@ -3,9 +3,12 @@ import autoTable from 'jspdf-autotable';
 import type { ProSolutoFlowRow, ProSolutoSummary } from './proSolutoCalculations';
 import type { Client, Property, Intermediary } from '@/types/proposal';
 import { formatCurrency, formatDate, formatDateFull } from './calculations';
+import logoHorizontalUrl from '@/assets/logo_branca_horizontal.png';
+import logoIconUrl from '@/assets/logo_branca.png';
 
 // === BRAND COLORS (RGB) ===
 const NAVY: [number, number, number] = [26, 47, 94];
+const NAVY_LIGHT: [number, number, number] = [45, 80, 140];
 const BLUE_MED: [number, number, number] = [45, 90, 158];
 const WHITE: [number, number, number] = [255, 255, 255];
 const GRAY_BG: [number, number, number] = [245, 247, 250];
@@ -14,6 +17,7 @@ const ORANGE: [number, number, number] = [249, 115, 22];
 const TEXT_DARK: [number, number, number] = [31, 41, 55];
 const TEXT_SEC: [number, number, number] = [107, 114, 128];
 const ALERT_BG: [number, number, number] = [255, 247, 237];
+const BEIGE: [number, number, number] = [215, 205, 190];
 
 export interface PdfData {
   clients: Client[];
@@ -40,41 +44,100 @@ export interface PdfData {
 }
 
 const PW = 210;
+const PH = 297;
 const MARGIN = 14;
-const CW = PW - MARGIN * 2; // content width
-const FOOTER_Y = 280; // safe bottom before footer
+const CW = PW - MARGIN * 2;
 
-// ─── Mountain icon ───
+// ─── Image loading ───
+async function loadImageAsBase64(url: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(img, 0, 0);
+      resolve(canvas.toDataURL('image/png'));
+    };
+    img.onerror = () => reject(new Error('Failed to load image'));
+    img.src = url;
+  });
+}
+
+// ─── Gradient rectangle (horizontal) ───
+function drawGradientRect(
+  doc: jsPDF, x: number, y: number, w: number, h: number,
+  c1: [number, number, number], c2: [number, number, number], steps = 60
+) {
+  const stepW = w / steps;
+  for (let i = 0; i < steps; i++) {
+    const t = i / (steps - 1);
+    const r = c1[0] + (c2[0] - c1[0]) * t;
+    const g = c1[1] + (c2[1] - c1[1]) * t;
+    const b = c1[2] + (c2[2] - c1[2]) * t;
+    doc.setFillColor(r, g, b);
+    doc.rect(x + i * stepW, y, stepW + 0.3, h, 'F');
+  }
+}
+
+// ─── Bottom decoration bar ───
+function drawBottomBar(doc: jsPDF) {
+  drawGradientRect(doc, 0, PH - 8, PW, 8, BEIGE, NAVY);
+}
+
+// ─── Standard header (pages 2+) ───
+function addStdHeader(doc: jsPDF, logoHorizData: string | null, logoIconData: string | null) {
+  drawGradientRect(doc, 0, 0, PW, 18, NAVY, NAVY_LIGHT);
+
+  if (logoHorizData) {
+    try {
+      doc.addImage(logoHorizData, 'PNG', MARGIN, 4, 40, 10);
+    } catch {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(11);
+      doc.setTextColor(...WHITE);
+      doc.text('DOMMA', MARGIN, 12);
+    }
+  } else {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.setTextColor(...WHITE);
+    doc.text('DOMMA', MARGIN, 12);
+  }
+
+  if (logoIconData) {
+    try {
+      doc.addImage(logoIconData, 'PNG', PW - MARGIN - 14, 3, 14, 12);
+    } catch {
+      drawMountainIcon(doc, PW - MARGIN - 12, 4, 12, 10);
+    }
+  } else {
+    drawMountainIcon(doc, PW - MARGIN - 12, 4, 12, 10);
+  }
+}
+
+// ─── Fallback mountain icon ───
 function drawMountainIcon(doc: jsPDF, x: number, y: number, w: number, h: number) {
   doc.setFillColor(...WHITE);
   doc.triangle(x + w * 0.35, y, x + w, y + h, x + w * 0.05, y + h, 'F');
   doc.triangle(x + w * 0.65, y + h * 0.25, x + w * 0.95, y + h, x + w * 0.35, y + h, 'F');
 }
 
-// ─── Standard header (pages 2+) ───
-function addStdHeader(doc: jsPDF) {
-  doc.setFillColor(...NAVY);
-  doc.rect(0, 0, PW, 18, 'F');
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(11);
-  doc.setTextColor(...WHITE);
-  doc.text('DOMMA', MARGIN, 12);
-  drawMountainIcon(doc, 190, 4, 12, 10);
-}
-
 // ─── Footer ───
 function addFooter(doc: jsPDF, pageNum: number, totalPages: number) {
   doc.setDrawColor(...GRAY_BORDER);
   doc.setLineWidth(0.3);
-  doc.line(MARGIN, 285, PW - MARGIN, 285);
+  doc.line(MARGIN, PH - 16, PW - MARGIN, PH - 16);
   doc.setFont('helvetica', 'italic');
   doc.setFontSize(7);
   doc.setTextColor(...TEXT_SEC);
-  doc.text('Este documento não possui validade contratual. Os valores são estimativos e podem variar.', MARGIN, 290);
-  doc.text(`Página ${pageNum} de ${totalPages}`, PW - MARGIN, 290, { align: 'right' });
+  doc.text('Este documento não possui validade contratual. Os valores são estimativos e podem variar.', MARGIN, PH - 12);
+  doc.text(`Página ${pageNum} de ${totalPages}`, PW - MARGIN, PH - 12, { align: 'right' });
 }
 
-// ─── Card ───
+// ─── Card with border ───
 function drawCard(doc: jsPDF, x: number, y: number, w: number, h: number) {
   doc.setFillColor(...GRAY_BG);
   doc.roundedRect(x, y, w, h, 3, 3, 'F');
@@ -136,10 +199,8 @@ function renderBullet(doc: jsPDF, label: string, text: string, x: number, y: num
   doc.setTextColor(...NAVY);
   const labelW = doc.getTextWidth(bulletStr);
 
-  // Render label
   doc.text(bulletStr, x, y);
 
-  // Render text wrapping under label
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(...TEXT_DARK);
   const availFirst = maxW - labelW;
@@ -162,7 +223,6 @@ function renderBullet(doc: jsPDF, label: string, text: string, x: number, y: num
   }
   if (currentLine) lines.push(currentLine);
 
-  // Draw lines
   for (let i = 0; i < lines.length; i++) {
     const lx = i === 0 ? x + labelW : x + 8;
     doc.text(lines[i], lx, y + i * 3.8);
@@ -180,30 +240,54 @@ function formatCPF(cpf: string): string {
 // ════════════════════════════════════════
 // PAGE 1 — Cover
 // ════════════════════════════════════════
-function renderPage1(doc: jsPDF, data: PdfData) {
+function renderPage1(doc: jsPDF, data: PdfData, logoHorizData: string | null, logoIconData: string | null) {
   const { clients, property, summary } = data;
 
-  // Special header
-  doc.setFillColor(...NAVY);
-  doc.rect(0, 0, PW, 70, 'F');
+  // Gradient header
+  drawGradientRect(doc, 0, 0, PW, 70, NAVY, NAVY_LIGHT);
 
+  // Logo
+  if (logoHorizData) {
+    try {
+      doc.addImage(logoHorizData, 'PNG', MARGIN, 8, 50, 12);
+    } catch {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(13);
+      doc.setTextColor(...WHITE);
+      doc.text('DOMMA', MARGIN, 14);
+    }
+  } else {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(13);
+    doc.setTextColor(...WHITE);
+    doc.text('DOMMA', MARGIN, 14);
+  }
+
+  // Icon
+  if (logoIconData) {
+    try {
+      doc.addImage(logoIconData, 'PNG', PW - MARGIN - 16, 5, 16, 14);
+    } catch {
+      drawMountainIcon(doc, PW - MARGIN - 14, 5, 14, 12);
+    }
+  } else {
+    drawMountainIcon(doc, PW - MARGIN - 14, 5, 14, 12);
+  }
+
+  // Title
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(13);
-  doc.setTextColor(...WHITE);
-  doc.text('DOMMA', MARGIN, 14);
-  drawMountainIcon(doc, 188, 5, 14, 12);
-
   doc.setFontSize(28);
-  doc.text('Proposta', MARGIN, 32);
-  doc.text('de compra', MARGIN, 45);
+  doc.setTextColor(...WHITE);
+  doc.text('Proposta', MARGIN, 34);
+  doc.text('de compra', MARGIN, 48);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
-  doc.text('Simulação de Fluxo de Pagamento', MARGIN, 54);
+  doc.text('Simulação de Fluxo de Pagamento', MARGIN, 58);
 
   doc.setFontSize(9);
-  doc.text(`Data: ${formatDate(data.simulationDate)}`, 148, 22);
-  doc.text('Validade: 30 dias', 148, 29);
+  doc.text(`Data: ${formatDate(data.simulationDate)}`, 148, 24);
+  doc.text('Validade: 30 dias', 148, 31);
 
   let y = 78;
 
@@ -261,7 +345,7 @@ function renderPage1(doc: jsPDF, data: PdfData) {
   ];
 
   const rowH = 5.5;
-  const finCardH = rows.length * rowH + 28;
+  const finCardH = rows.length * rowH + 36;
   drawCard(doc, 10, y - 2, 190, finCardH);
   cardTitle(doc, 'Resumo Financeiro', 16, y + 5);
 
@@ -292,23 +376,23 @@ function renderPage1(doc: jsPDF, data: PdfData) {
   doc.setFontSize(11);
   doc.text(formatCurrency(summary.proSolutoReal), 188, ry + 8, { align: 'right' });
 
-  // Prazo info below card
+  // Prazo info below card (inside card area)
   ry += 16;
   doc.setFont('helvetica', 'italic');
   doc.setFontSize(8);
   doc.setTextColor(...TEXT_SEC);
   doc.text(
     `Prazo Pró-Soluto: ${data.entryTermMonths} meses | Prazo da Obra: ${data.constructionMonths} meses`,
-    MARGIN, ry
+    16, ry
   );
 }
 
 // ════════════════════════════════════════
 // PAGES 2-N — Payment Flow Table
 // ════════════════════════════════════════
-function renderFlowPages(doc: jsPDF, data: PdfData): number {
+function renderFlowPages(doc: jsPDF, data: PdfData, logoHorizData: string | null, logoIconData: string | null): number {
   doc.addPage();
-  addStdHeader(doc);
+  addStdHeader(doc, logoHorizData, logoIconData);
 
   let y = 28;
   y = sectionTitle(doc, 'Fluxo de Pagamento Mês a Mês', y);
@@ -389,7 +473,7 @@ function renderFlowPages(doc: jsPDF, data: PdfData): number {
       }
     },
     didDrawPage() {
-      addStdHeader(doc);
+      addStdHeader(doc, logoHorizData, logoIconData);
     },
   });
 
@@ -407,16 +491,15 @@ function renderFlowPages(doc: jsPDF, data: PdfData): number {
 }
 
 // ════════════════════════════════════════
-// "O que acontece a partir de agora?" — continues on current page or new page
+// "O que acontece a partir de agora?"
 // ════════════════════════════════════════
-function renderStepsSection(doc: jsPDF, startY: number): void {
-  const STEPS_HEIGHT = 170; // approximate height needed
+function renderStepsSection(doc: jsPDF, startY: number, logoHorizData: string | null, logoIconData: string | null): void {
+  const STEPS_HEIGHT = 170;
   let y = startY;
 
-  // Check if we need a new page
-  if (y + STEPS_HEIGHT > FOOTER_Y) {
+  if (y + STEPS_HEIGHT > PH - 20) {
     doc.addPage();
-    addStdHeader(doc);
+    addStdHeader(doc, logoHorizData, logoIconData);
     y = 28;
   }
 
@@ -441,6 +524,13 @@ function renderStepsSection(doc: jsPDF, startY: number): void {
     const lines = doc.splitTextToSize(text, textMaxW);
     const blockH = lines.length * 3.8 + 12;
 
+    // Check page break
+    if (y + blockH > PH - 20) {
+      doc.addPage();
+      addStdHeader(doc, logoHorizData, logoIconData);
+      y = 28;
+    }
+
     // Circle with number
     doc.setFillColor(...BLUE_MED);
     doc.circle(22, y + 4, 4, 'F');
@@ -449,7 +539,7 @@ function renderStepsSection(doc: jsPDF, startY: number): void {
     doc.setTextColor(...WHITE);
     doc.text(String(i + 1), 22, y + 5.5, { align: 'center' });
 
-    // Vertical connector line (before drawing text, so it's behind)
+    // Vertical connector line
     if (i < steps.length - 1) {
       doc.setDrawColor(...BLUE_MED);
       doc.setLineWidth(0.5);
@@ -475,9 +565,9 @@ function renderStepsSection(doc: jsPDF, startY: number): void {
 // ════════════════════════════════════════
 // PAGE — Construction timelines
 // ════════════════════════════════════════
-function renderConstructionPage(doc: jsPDF) {
+function renderConstructionPage(doc: jsPDF, logoHorizData: string | null, logoIconData: string | null) {
   doc.addPage();
-  addStdHeader(doc);
+  addStdHeader(doc, logoHorizData, logoIconData);
   let y = 28;
   y = sectionTitle(doc, 'Informações importantes:', y);
 
@@ -493,16 +583,14 @@ function renderConstructionPage(doc: jsPDF) {
   const barW = buildingX - barX - 4;
   const iconY = y;
 
-  // Simple house icon (square + triangle roof)
+  // Simple house icon
   doc.setFillColor(...NAVY);
   doc.rect(houseX + 2, iconY + 4, 12, 10, 'F');
   doc.triangle(houseX, iconY + 4, houseX + 16, iconY + 4, houseX + 8, iconY - 2, 'F');
-  // Windows
   doc.setFillColor(...WHITE);
   doc.rect(houseX + 5, iconY + 6, 3, 3, 'F');
   doc.rect(houseX + 10, iconY + 6, 3, 3, 'F');
 
-  // Label
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7);
   doc.setTextColor(...TEXT_SEC);
@@ -586,7 +674,6 @@ function renderConstructionPage(doc: jsPDF) {
   drawNavyBanner(doc, MARGIN, y, CW, 12, 'Seus Direitos em Caso de Atraso na entrega');
   y += 16;
 
-  // Highlight box
   const atrasoText = '48 meses máximos (Considerando período de Obras + Período de Demanda Mínima) + 180 dias de tolerância (Caso necessário)';
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);
@@ -630,9 +717,9 @@ function renderConstructionPage(doc: jsPDF) {
 // ════════════════════════════════════════
 // PAGE — Desistência + Arrependimento
 // ════════════════════════════════════════
-function renderDesistenciaPage(doc: jsPDF) {
+function renderDesistenciaPage(doc: jsPDF, logoHorizData: string | null, logoIconData: string | null) {
   doc.addPage();
-  addStdHeader(doc);
+  addStdHeader(doc, logoHorizData, logoIconData);
   let y = 28;
   y = sectionTitle(doc, 'Informações importantes:', y);
 
@@ -691,14 +778,14 @@ function renderDesistenciaPage(doc: jsPDF) {
   doc.setFontSize(8.5);
   doc.setTextColor(...TEXT_DARK);
   doc.text('Prazo para Restituição:', 22, y);
-  y += 4;
+  const restLabelW = doc.getTextWidth('Prazo para Restituição: ');
   doc.setFont('helvetica', 'normal');
   const restLines = doc.splitTextToSize(
     'O valor a ser restituído (após as deduções) será pago em até 30 dias após a expedição do Habite-se',
-    CW - 20
+    CW - 20 - restLabelW
   );
-  doc.text(restLines, 22, y);
-  y += restLines.length * 3.5 + 10;
+  doc.text(restLines, 22 + restLabelW, y);
+  y += Math.max(restLines.length, 1) * 3.5 + 10;
 
   // ─── Card 2: Direito de Arrependimento ───
   drawNavyBanner(doc, MARGIN, y, CW, 12, 'Sua Janela de Reflexão: O Direito de Arrependimento');
@@ -755,9 +842,9 @@ function renderDesistenciaPage(doc: jsPDF) {
 // ════════════════════════════════════════
 // LAST PAGE — Observações + Assinatura
 // ════════════════════════════════════════
-function renderSignaturePage(doc: jsPDF, data: PdfData) {
+function renderSignaturePage(doc: jsPDF, data: PdfData, logoHorizData: string | null, logoIconData: string | null) {
   doc.addPage();
-  addStdHeader(doc);
+  addStdHeader(doc, logoHorizData, logoIconData);
   let y = 28;
   y = sectionTitle(doc, 'Observações:', y);
 
@@ -825,32 +912,48 @@ function renderSignaturePage(doc: jsPDF, data: PdfData) {
 // ════════════════════════════════════════
 // MAIN EXPORT
 // ════════════════════════════════════════
-export function generatePaymentFlowPdf(data: PdfData): void {
+export async function generatePaymentFlowPdf(data: PdfData): Promise<void> {
+  // Preload logo images
+  let logoHorizData: string | null = null;
+  let logoIconData: string | null = null;
+
+  try {
+    logoHorizData = await loadImageAsBase64(logoHorizontalUrl);
+  } catch {
+    // Fallback to text
+  }
+  try {
+    logoIconData = await loadImageAsBase64(logoIconUrl);
+  } catch {
+    // Fallback to drawn icon
+  }
+
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
 
   // Page 1 — Cover
-  renderPage1(doc, data);
+  renderPage1(doc, data, logoHorizData, logoIconData);
 
-  // Pages 2..N — Payment Flow Table (returns Y position after footnote)
-  const afterFlowY = renderFlowPages(doc, data);
+  // Pages 2..N — Payment Flow Table
+  const afterFlowY = renderFlowPages(doc, data, logoHorizData, logoIconData);
 
-  // Steps section — continues on same page if space, otherwise new page
-  renderStepsSection(doc, afterFlowY);
+  // Steps section
+  renderStepsSection(doc, afterFlowY, logoHorizData, logoIconData);
 
-  // Construction timelines — new page
-  renderConstructionPage(doc);
+  // Construction timelines
+  renderConstructionPage(doc, logoHorizData, logoIconData);
 
-  // Desistência — new page
-  renderDesistenciaPage(doc);
+  // Desistência
+  renderDesistenciaPage(doc, logoHorizData, logoIconData);
 
-  // Observações + Assinatura — new page
-  renderSignaturePage(doc, data);
+  // Observações + Assinatura
+  renderSignaturePage(doc, data, logoHorizData, logoIconData);
 
-  // Add footers to all pages
+  // Add footers and bottom bar to all pages
   const totalPages = doc.getNumberOfPages();
   for (let p = 1; p <= totalPages; p++) {
     doc.setPage(p);
     addFooter(doc, p, totalPages);
+    drawBottomBar(doc);
   }
 
   // Save

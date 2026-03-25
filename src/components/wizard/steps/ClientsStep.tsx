@@ -483,7 +483,9 @@ export function ClientsStep() {
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor={`birth-${index}`}>Data de Nascimento <span className="text-destructive">*</span></Label>
-                      <Input
+                      <LockedInput
+                        locked={isLocked(`clients.${index}.birth_date`)}
+                        fieldLabel="Data de Nascimento"
                         id={`birth-${index}`}
                         type="date"
                         value={client.birth_date || ''}

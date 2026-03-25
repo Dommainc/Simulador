@@ -170,12 +170,7 @@ export function SummaryStep({ actionsRef, initialSimulationId }: SummaryStepProp
         valor_venda: property.sale_value,
         pro_soluto_final: summary.proSolutoReal,
         dados_completos: {
-          clients: clients.map(c => ({
-            full_name: c.full_name,
-            vinculo: c.vinculo ?? '',
-            isMainProponent: c.isMainProponent,
-            estado_civil: c.estado_civil ?? '',
-          })),
+          clients,
           property,
           intermediary,
           approval_letter,

@@ -551,12 +551,21 @@ export function ClientsStep() {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <Label htmlFor={`income-${index}`}>Renda Mensal <span className="text-destructive">*</span></Label>
-                      <CurrencyInput
-                        id={`income-${index}`}
-                        value={client.monthly_income}
-                        maxDigits={8}
-                        onChange={(val) => updateClient(index, 'monthly_income', Math.min(val, MAX_INCOME))}
-                      />
+                      {isLocked(`clients.${index}.monthly_income`) ? (
+                        <LockedInput
+                          locked
+                          fieldLabel="Renda Mensal"
+                          value={formatCurrency(client.monthly_income)}
+                          readOnly
+                        />
+                      ) : (
+                        <CurrencyInput
+                          id={`income-${index}`}
+                          value={client.monthly_income}
+                          maxDigits={8}
+                          onChange={(val) => updateClient(index, 'monthly_income', Math.min(val, MAX_INCOME))}
+                        />
+                      )}
                       <p className="text-xs text-muted-foreground">Máximo: {formatCurrency(MAX_INCOME)}</p>
                     </div>
                   </div>

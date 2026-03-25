@@ -538,7 +538,7 @@ function renderFlowPages(doc: jsPDF, data: PdfData, logoHorizData: string | null
     alternateRowStyles: {
       fillColor: [...GRAY_BG],
     },
-    margin: { left: MARGIN, right: MARGIN },
+    margin: { left: MARGIN, right: MARGIN, bottom: 28 },
     rowPageBreak: 'avoid',
     didParseCell(hookData) {
       if (hookData.row.section === 'body' && hookData.row.raw) {

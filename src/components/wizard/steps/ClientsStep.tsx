@@ -590,7 +590,9 @@ export function ClientsStep() {
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor={`email-${index}`}>E-mail <span className="text-destructive">*</span></Label>
-                      <Input
+                      <LockedInput
+                        locked={isLocked(`clients.${index}.email`)}
+                        fieldLabel="E-mail"
                         id={`email-${index}`}
                         type="email"
                         value={client.email || ''}

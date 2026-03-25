@@ -844,31 +844,30 @@ function renderDesistenciaPage(doc: jsPDF, logoHorizData: string | null, logoIco
   doc.setFontSize(8.5);
   doc.setTextColor(...TEXT_DARK);
   doc.text('Prazo para Restituição:', 22, y);
-  const restLabelW = doc.getTextWidth('Prazo para Restituição: ');
+  y += 5;
   doc.setFont('helvetica', 'normal');
-  const restFullText = 'O valor a ser restituído (após as deduções) será pago em até 30 ';
-  const restBold = 'dias após a expedição do Habite-se';
-  const restCombined = restFullText + restBold;
-  const restLines = doc.splitTextToSize(restCombined, CW - 20 - restLabelW);
-  doc.text(restLines, 22 + restLabelW, y);
+  doc.setFontSize(8.5);
+  const restFullText = 'O valor a ser restituído (após as deduções) será pago em até 30 dias após a expedição do Habite-se';
+  const restLines = doc.splitTextToSize(restFullText, CW - 20);
+  doc.text(restLines, 22, y);
 
-  // Bold + underline "dias após a expedição do Habite-se" on the last line
-  if (restLines.length > 0) {
-    const lastLine = restLines[restLines.length - 1];
-    const boldStart = lastLine.indexOf('dias após');
-    if (boldStart >= 0) {
-      const beforeBold = lastLine.substring(0, boldStart);
-      const boldText = lastLine.substring(boldStart);
-      const beforeW = doc.getTextWidth(beforeBold);
-      const lastLineY = y + (restLines.length - 1) * 3.5;
-      doc.setFont('helvetica', 'bold');
+  // Bold + underline "dias após a expedição do Habite-se"
+  const restBoldTarget = 'dias após a expedição do Habite-se';
+  for (let li = 0; li < restLines.length; li++) {
+    const idx = restLines[li].indexOf('dias após');
+    if (idx >= 0) {
+      doc.setFont('helvetica', 'normal');
       doc.setFontSize(8.5);
-      doc.setTextColor(...TEXT_DARK);
+      const beforeW = doc.getTextWidth(restLines[li].substring(0, idx));
+      const boldText = restLines[li].substring(idx);
+      doc.setFont('helvetica', 'bold');
       const boldW = doc.getTextWidth(boldText);
-      doc.text(boldText, 22 + restLabelW + beforeW, lastLineY);
+      const lineY = y + li * 3.5;
+      doc.text(boldText, 22 + beforeW, lineY);
       doc.setDrawColor(...NAVY);
       doc.setLineWidth(0.3);
-      doc.line(22 + restLabelW + beforeW, lastLineY + 1, 22 + restLabelW + beforeW + boldW, lastLineY + 1);
+      doc.line(22 + beforeW, lineY + 1, 22 + beforeW + boldW, lineY + 1);
+      break;
     }
   }
   y += Math.max(restLines.length, 1) * 3.5 + 10;

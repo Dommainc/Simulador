@@ -248,44 +248,29 @@ function renderPage1(doc: jsPDF, data: PdfData, logoHorizData: string | null, lo
   // Gradient header
   drawGradientRect(doc, 0, 0, PW, 70, NAVY, NAVY_LIGHT);
 
-  // Logo — smaller "DOMMA" text
-  if (logoHorizData) {
-    try {
-      doc.addImage(logoHorizData, 'PNG', MARGIN, 8, 40, 10);
-    } catch {
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(11);
-      doc.setTextColor(...WHITE);
-      doc.text('DOMMA', MARGIN, 14);
-    }
-  } else {
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(11);
-    doc.setTextColor(...WHITE);
-    doc.text('DOMMA', MARGIN, 14);
-  }
-
-  // Icon
+  // Logo — small in top-left corner
   if (logoIconData) {
     try {
-      doc.addImage(logoIconData, 'PNG', PW - MARGIN - 16, 5, 16, 14);
-    } catch {
-      drawMountainIcon(doc, PW - MARGIN - 14, 5, 14, 12);
-    }
-  } else {
-    drawMountainIcon(doc, PW - MARGIN - 14, 5, 14, 12);
+      doc.addImage(logoIconData, 'PNG', MARGIN, 6, 8, 7);
+    } catch {}
   }
+
+  // DOMMA name — small, smaller than title
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.setTextColor(...WHITE);
+  doc.text('DOMMA', MARGIN + 10, 11);
 
   // Title — "Proposta de compra" BIGGER than DOMMA
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(32);
+  doc.setFontSize(28);
   doc.setTextColor(...WHITE);
-  doc.text('Proposta', MARGIN, 36);
-  doc.text('de compra', MARGIN, 50);
+  doc.text('Proposta', MARGIN, 32);
+  doc.text('de compra', MARGIN, 44);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
-  doc.text('Simulação de Fluxo de Pagamento', MARGIN, 60);
+  doc.text('Simulação de Fluxo de Pagamento', MARGIN, 56);
 
   doc.setFontSize(9);
   doc.text(`Data: ${formatDate(data.simulationDate)}`, 148, 24);

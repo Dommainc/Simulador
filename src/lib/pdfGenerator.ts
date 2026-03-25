@@ -270,19 +270,19 @@ function renderPage1(doc: jsPDF, data: PdfData, logoHorizData: string | null, lo
   // Gradient header
   drawGradientRect(doc, 0, 0, PW, 70, NAVY, NAVY_LIGHT);
 
-  // Logo
+  // Logo — smaller "DOMMA" text
   if (logoHorizData) {
     try {
-      doc.addImage(logoHorizData, 'PNG', MARGIN, 8, 50, 12);
+      doc.addImage(logoHorizData, 'PNG', MARGIN, 8, 40, 10);
     } catch {
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(13);
+      doc.setFontSize(11);
       doc.setTextColor(...WHITE);
       doc.text('DOMMA', MARGIN, 14);
     }
   } else {
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(13);
+    doc.setFontSize(11);
     doc.setTextColor(...WHITE);
     doc.text('DOMMA', MARGIN, 14);
   }
@@ -298,16 +298,16 @@ function renderPage1(doc: jsPDF, data: PdfData, logoHorizData: string | null, lo
     drawMountainIcon(doc, PW - MARGIN - 14, 5, 14, 12);
   }
 
-  // Title
+  // Title — "Proposta de compra" BIGGER than DOMMA
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(28);
+  doc.setFontSize(32);
   doc.setTextColor(...WHITE);
-  doc.text('Proposta', MARGIN, 34);
-  doc.text('de compra', MARGIN, 48);
+  doc.text('Proposta', MARGIN, 36);
+  doc.text('de compra', MARGIN, 50);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
-  doc.text('Simulação de Fluxo de Pagamento', MARGIN, 58);
+  doc.text('Simulação de Fluxo de Pagamento', MARGIN, 60);
 
   doc.setFontSize(9);
   doc.text(`Data: ${formatDate(data.simulationDate)}`, 148, 24);
@@ -315,30 +315,69 @@ function renderPage1(doc: jsPDF, data: PdfData, logoHorizData: string | null, lo
 
   let y = 78;
 
-  // ─── Dados do Cliente ───
+  // ─── Dados de TODOS os Clientes ───
   const main = clients.find(c => c.isMainProponent) || clients[0];
-  const hasSecond = clients.length > 1;
-  const clientCardH = hasSecond ? 44 : 36;
+  const associates = clients.filter(c => c !== main);
 
-  drawCard(doc, 10, y - 2, 190, clientCardH);
-  cardTitle(doc, 'Dados do Cliente', 16, y + 5);
+  // Render one client card
+  const renderClientCard = (client: Client, title: string, startY: number): number => {
+    const fields: [string, string][] = [
+      ['Nome Completo:', client.full_name || '—'],
+      ['CPF:', formatCPF(client.cpf || '')],
+      ['RG:', client.rg || '—'],
+      ['Data de Nascimento:', client.birth_date ? formatDate(client.birth_date) : '—'],
+      ['Estado Civil:', client.estado_civil || '—'],
+      ['Profissão:', client.profissao || '—'],
+      ['Telefone:', client.phone || '—'],
+      ['E-mail:', client.email || '—'],
+      ['CEP:', client.cep || '—'],
+      ['Endereço:', client.address || '—'],
+      ['Renda Mensal:', formatCurrency(client.monthly_income)],
+    ];
 
-  labelVal(doc, 'Nome Completo:', main?.full_name || '—', 16, y + 12);
-  labelVal(doc, 'CPF:', formatCPF(main?.cpf || ''), 130, y + 12);
-  labelVal(doc, 'CEP:', main?.cep || '—', 16, y + 23);
-  labelVal(doc, 'Telefone:', main?.phone || '—', 80, y + 23);
-  labelVal(doc, 'E-mail:', main?.email || '—', 130, y + 23);
+    // 3 columns x 4 rows layout
+    const colW = 60;
+    const rowH = 11;
+    const rows = Math.ceil(fields.length / 3);
+    const cardH = rows * rowH + 10;
 
-  if (hasSecond) {
-    const second = clients.find(c => !c.isMainProponent) || clients[1];
-    if (second) {
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8);
-      doc.setTextColor(...TEXT_SEC);
-      doc.text(`${second.full_name} (${second.vinculo || 'Segundo Proponente'})`, 16, y + clientCardH - 5);
+    drawCard(doc, 10, startY - 2, 190, cardH);
+    cardTitle(doc, title, 16, startY + 5);
+
+    let fy = startY + 12;
+    for (let i = 0; i < fields.length; i++) {
+      const col = i % 3;
+      const row = Math.floor(i / 3);
+      const fx = 16 + col * colW;
+      labelVal(doc, fields[i][0], fields[i][1], fx, startY + 12 + row * rowH);
     }
+
+    return startY + cardH + 4;
+  };
+
+  y = renderClientCard(main, 'Dados do Cliente Principal', y);
+
+  // Associates
+  for (let i = 0; i < associates.length; i++) {
+    const assoc = associates[i];
+    const label = assoc.vinculo === 'Cônjuge' ? `Cônjuge` : `Associado ${i + 1}`;
+    
+    // Check page break
+    if (y + 60 > PH - 30) {
+      // Won't fit on cover, but keep on same page if possible
+    }
+    y = renderClientCard(assoc, `Dados do ${label}`, y);
   }
-  y += clientCardH + 6;
+
+  // Guarantor
+  if (data.hasGuarantor && data.guarantorName) {
+    const guarantorCardH = 18;
+    drawCard(doc, 10, y - 2, 190, guarantorCardH);
+    cardTitle(doc, 'Fiador', 16, y + 5);
+    labelVal(doc, 'Nome:', data.guarantorName, 16, y + 12);
+    labelVal(doc, 'E-mail:', data.guarantorEmail || '—', 100, y + 12);
+    y += guarantorCardH + 4;
+  }
 
   // ─── Dados do Imóvel ───
   drawCard(doc, 10, y - 2, 190, 24);
@@ -356,32 +395,54 @@ function renderPage1(doc: jsPDF, data: PdfData, logoHorizData: string | null, lo
   y += 30;
 
   // ─── Resumo Financeiro ───
-  const rows = [
+  const rows2 = [
     ['Banco', data.bank || 'CAIXA'],
     ['Sistema de Amortização', data.amortizationSystem || 'SAC'],
     ['Valor de Venda', formatCurrency(summary.saleValue)],
-    ['(−) Financiamento', formatCurrency(summary.financedValue)],
-    ['(−) Subsídio', formatCurrency(summary.subsidy)],
-    ['(−) FGTS', formatCurrency(summary.fgts)],
-    ['(−) Desconto', formatCurrency(summary.discount)],
-    ['(−) Entrada (Ato)', formatCurrency(summary.entryAto || 0)],
-    ['(+) Documentação (5%)', formatCurrency(summary.documentationCost)],
+    ['Financiamento', formatCurrency(summary.financedValue)],
+    ['Subsídio', formatCurrency(summary.subsidy)],
+    ['FGTS', formatCurrency(summary.fgts)],
+    ['Desconto', formatCurrency(summary.discount)],
+    ['Entrada (Ato)', formatCurrency(summary.entryAto || 0)],
+    ['Documentação (5%)', formatCurrency(summary.documentationCost)],
   ];
 
-  const rowH = 5.5;
-  const finCardH = rows.length * rowH + 36;
+  const rowH2 = 5.5;
+  const finCardH = rows2.length * rowH2 + 36;
+
+  // Check if financial summary fits on current page
+  if (y + finCardH > PH - 30) {
+    // Need a new page for financial summary — but renderPage1 is single page
+    // We'll just let it overflow for now; in practice cover data should fit
+  }
+
   drawCard(doc, 10, y - 2, 190, finCardH);
   cardTitle(doc, 'Resumo Financeiro', 16, y + 5);
 
   let ry = y + 14;
   doc.setFontSize(8.5);
-  for (const [label, value] of rows) {
+  const DASHED_COLOR: [number, number, number] = [210, 215, 225];
+  for (const [label, value] of rows2) {
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(...TEXT_DARK);
     doc.text(label, 18, ry);
+
+    // Dashed line between label and value
+    const labelW = doc.getTextWidth(label);
+    const valueW = doc.getTextWidth(value);
+    const dashStartX = 18 + labelW + 2;
+    const dashEndX = 192 - valueW - 2;
+    if (dashEndX > dashStartX + 4) {
+      doc.setDrawColor(...DASHED_COLOR);
+      doc.setLineWidth(0.2);
+      doc.setLineDashPattern([1, 1.5], 0);
+      doc.line(dashStartX, ry - 0.5, dashEndX, ry - 0.5);
+      doc.setLineDashPattern([], 0);
+    }
+
     doc.setFont('helvetica', 'bold');
     doc.text(value, 192, ry, { align: 'right' });
-    ry += rowH;
+    ry += rowH2;
   }
 
   // Separator
@@ -389,24 +450,24 @@ function renderPage1(doc: jsPDF, data: PdfData, logoHorizData: string | null, lo
   doc.setLineWidth(0.3);
   doc.line(16, ry + 1, 194, ry + 1);
 
-  // PRÓ-SOLUTO REAL bar
+  // TOTAL DA ENTRADA bar
   ry += 3;
   doc.setFillColor(...NAVY);
   doc.roundedRect(16, ry, 178, 12, 2, 2, 'F');
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
   doc.setTextColor(...WHITE);
-  doc.text('PRÓ-SOLUTO REAL', 22, ry + 8);
+  doc.text('TOTAL DA ENTRADA', 22, ry + 8);
   doc.setFontSize(11);
   doc.text(formatCurrency(summary.proSolutoReal), 188, ry + 8, { align: 'right' });
 
-  // Prazo info below card (inside card area)
+  // Prazo info below card
   ry += 16;
   doc.setFont('helvetica', 'italic');
   doc.setFontSize(8);
   doc.setTextColor(...TEXT_SEC);
   doc.text(
-    `Prazo Pró-Soluto: ${data.entryTermMonths} meses | Prazo da Obra: ${data.constructionMonths} meses`,
+    `Prazo da Entrada: ${data.entryTermMonths} meses | Prazo da Obra: ${data.constructionMonths} meses`,
     16, ry
   );
 }

@@ -499,19 +499,25 @@ export function ClientsStep() {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <Label htmlFor={`estado-civil-${index}`}>Estado Civil <span className="text-destructive">*</span></Label>
-                      <Select
-                        value={client.estado_civil || ''}
-                        onValueChange={(val) => updateClient(index, 'estado_civil', val)}
+                      <LockedSelect
+                        locked={isLocked(`clients.${index}.estado_civil`)}
+                        fieldLabel="Estado Civil"
+                        displayValue={client.estado_civil}
                       >
-                        <SelectTrigger id={`estado-civil-${index}`}>
-                          <SelectValue placeholder="Selecione" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {ESTADO_CIVIL_OPTIONS.map((opt) => (
-                            <SelectItem key={opt} value={opt}>{opt}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                        <Select
+                          value={client.estado_civil || ''}
+                          onValueChange={(val) => updateClient(index, 'estado_civil', val)}
+                        >
+                          <SelectTrigger id={`estado-civil-${index}`}>
+                            <SelectValue placeholder="Selecione" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {ESTADO_CIVIL_OPTIONS.map((opt) => (
+                              <SelectItem key={opt} value={opt}>{opt}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </LockedSelect>
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor={`profissao-${index}`}>Profissão <span className="text-destructive">*</span></Label>

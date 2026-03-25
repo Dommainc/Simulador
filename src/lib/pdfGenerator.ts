@@ -766,11 +766,29 @@ function renderDesistenciaPage(doc: jsPDF, logoHorizData: string | null, logoIco
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(...TEXT_DARK);
-  const pqLines = doc.splitTextToSize(
-    'O empreendimento está submetido ao regime de Patrimônio de Afetação. Isso significa que os recursos da obra são separados do patrimônio da incorporadora, protegendo a construção. A lei permite uma multa maior nesses casos (Lei 13.786/18).',
-    CW - 20
-  );
+  // First part normal
+  const pq1 = 'O empreendimento está submetido ao regime de ';
+  const pq2 = 'Patrimônio de Afetação.';
+  const pq3 = ' Isso significa que os recursos da obra são separados do patrimônio da incorporadora, protegendo a construção. A lei permite uma multa maior nesses casos (Lei 13.786/18).';
+  const fullPqText = pq1 + pq2 + pq3;
+  const pqLines = doc.splitTextToSize(fullPqText, CW - 20);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(...TEXT_DARK);
   doc.text(pqLines, 22, y);
+
+  // Draw underline under "Patrimônio de Afetação." on the first line where it appears
+  const pq1W = doc.getTextWidth(pq1);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  const pq2W = doc.getTextWidth(pq2);
+  // Bold overlay for "Patrimônio de Afetação."
+  doc.text(pq2, 22 + pq1W, y);
+  // Underline
+  doc.setDrawColor(...NAVY);
+  doc.setLineWidth(0.3);
+  doc.line(22 + pq1W, y + 1, 22 + pq1W + pq2W, y + 1);
+
   y += pqLines.length * 3.5 + 5;
 
   // Prazo para Restituição
@@ -780,11 +798,31 @@ function renderDesistenciaPage(doc: jsPDF, logoHorizData: string | null, logoIco
   doc.text('Prazo para Restituição:', 22, y);
   const restLabelW = doc.getTextWidth('Prazo para Restituição: ');
   doc.setFont('helvetica', 'normal');
-  const restLines = doc.splitTextToSize(
-    'O valor a ser restituído (após as deduções) será pago em até 30 dias após a expedição do Habite-se',
-    CW - 20 - restLabelW
-  );
+  const restFullText = 'O valor a ser restituído (após as deduções) será pago em até 30 ';
+  const restBold = 'dias após a expedição do Habite-se';
+  const restCombined = restFullText + restBold;
+  const restLines = doc.splitTextToSize(restCombined, CW - 20 - restLabelW);
   doc.text(restLines, 22 + restLabelW, y);
+
+  // Bold + underline "dias após a expedição do Habite-se" on the last line
+  if (restLines.length > 0) {
+    const lastLine = restLines[restLines.length - 1];
+    const boldStart = lastLine.indexOf('dias após');
+    if (boldStart >= 0) {
+      const beforeBold = lastLine.substring(0, boldStart);
+      const boldText = lastLine.substring(boldStart);
+      const beforeW = doc.getTextWidth(beforeBold);
+      const lastLineY = y + (restLines.length - 1) * 3.5;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.5);
+      doc.setTextColor(...TEXT_DARK);
+      const boldW = doc.getTextWidth(boldText);
+      doc.text(boldText, 22 + restLabelW + beforeW, lastLineY);
+      doc.setDrawColor(...NAVY);
+      doc.setLineWidth(0.3);
+      doc.line(22 + restLabelW + beforeW, lastLineY + 1, 22 + restLabelW + beforeW + boldW, lastLineY + 1);
+    }
+  }
   y += Math.max(restLines.length, 1) * 3.5 + 10;
 
   // ─── Card 2: Direito de Arrependimento ───
@@ -807,6 +845,24 @@ function renderDesistenciaPage(doc: jsPDF, logoHorizData: string | null, logoIco
   doc.setFontSize(8);
   doc.setTextColor(...TEXT_DARK);
   doc.text(oqLines, 28, y + 12);
+
+  // Bold overlay "7 dias corridos após" on the line where it appears
+  for (let li = 0; li < oqLines.length; li++) {
+    const line = oqLines[li];
+    const boldIdx = line.indexOf('7 dias corridos após');
+    if (boldIdx >= 0) {
+      const before = line.substring(0, boldIdx);
+      const boldPart = '7 dias corridos após';
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      const beforeW = doc.getTextWidth(before);
+      doc.setFont('helvetica', 'bold');
+      const boldPartW = doc.getTextWidth(boldPart);
+      const lineY = y + 12 + li * 3.5;
+      doc.text(boldPart, 28 + beforeW, lineY);
+      break;
+    }
+  }
   y += oqCardH + 6;
 
   // Como Funciona?

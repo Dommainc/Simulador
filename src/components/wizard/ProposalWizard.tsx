@@ -157,6 +157,7 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
       const missing: string[] = [];
       if (!approval_letter.financed_value || approval_letter.financed_value <= 0) missing.push('Valor Financiado');
       if (!approval_letter.first_installment || approval_letter.first_installment <= 0) missing.push('Primeira Prestação');
+      if (!approval_letter.approval_observation?.trim()) missing.push('Observação da Aprovação');
       if (missing.length > 0) {
         toast({ variant: 'destructive', title: 'Validação', description: `Preencha: ${missing.join(', ')}` });
         return false;

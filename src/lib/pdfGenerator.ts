@@ -251,7 +251,7 @@ function renderPage1(doc: jsPDF, data: PdfData, logoIconData: string | null) {
   doc.text('DOMMA', MARGIN, 13);
 
   // Logo icon — small, top-right
-  renderLogoIcon(doc, logoIconData, PW - MARGIN - 13, 4, 13, 11);
+  renderLogoIcon(doc, logoIconData, PW - MARGIN - 9, 5, 9, 9);
 
   // Thin separator line below identity bar
   doc.setDrawColor(...WHITE);

@@ -70,23 +70,6 @@ export function CalculationsStep() {
     valorAvaliacao: property.appraisal_value || 0,
   }), [property, approval_letter, simulation_params, totalIncome]);
 
-  // If MCMV, render the dedicated view
-  if (isMCMV) {
-    return (
-      <div className="space-y-6 animate-fade-in">
-        <div>
-          <h2 className="text-2xl font-semibold text-foreground">
-            Cálculos e Fluxo de Pagamento — MCMV
-          </h2>
-          <p className="text-muted-foreground mt-1">
-            Distribuição automática em 48 parcelas com taxa de obra estimada
-          </p>
-        </div>
-        <MCMVCalculationsView inputs={mcmvInputs} />
-      </div>
-    );
-  }
-
   const summary = useMemo(
     () => calculateProSolutoSummary(property, approval_letter, simulation_params),
     [property, approval_letter, simulation_params]
@@ -100,8 +83,8 @@ export function CalculationsStep() {
   );
 
   const flowResult = useMemo(
-    () => generateIncomeBasedProSolutoFlow(summary, simulation_params, totalIncome, property, empreendimento),
-    [summary, simulation_params, totalIncome, property, empreendimento]
+    () => isMCMV ? null : generateIncomeBasedProSolutoFlow(summary, simulation_params, totalIncome, property, empreendimento),
+    [summary, simulation_params, totalIncome, property, empreendimento, isMCMV]
   );
 
   const { 

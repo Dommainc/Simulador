@@ -1107,11 +1107,10 @@ export async function generatePaymentFlowPdf(data: PdfData): Promise<void> {
   // Observações + Assinatura
   renderSignaturePage(doc, data, logoIconData);
 
-  // Add footers and bottom bar to all pages
+  // Bottom bar on all pages (no footer text)
   const totalPages = doc.getNumberOfPages();
   for (let p = 1; p <= totalPages; p++) {
     doc.setPage(p);
-    addFooter(doc, p, totalPages);
     drawBottomBar(doc);
   }
 

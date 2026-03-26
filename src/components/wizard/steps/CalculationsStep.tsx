@@ -41,6 +41,8 @@ import { useManualFlowEditor, type ManualFlowRow } from '@/hooks/useManualFlowEd
 import { ManualModeConfirmDialog } from './ManualModeConfirmDialog';
 import { FlowBalanceSummary } from './FlowBalanceSummary';
 import { FlowChart } from './FlowChart';
+import { MCMVCalculationsView } from './MCMVCalculationsView';
+import type { MCMVInputs } from '@/lib/mcmvCalculations';
 
 export function CalculationsStep() {
   const { state, dispatch } = useProposal();

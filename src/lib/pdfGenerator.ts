@@ -3,8 +3,9 @@ import autoTable from 'jspdf-autotable';
 import type { ProSolutoFlowRow, ProSolutoSummary } from './proSolutoCalculations';
 import type { Client, Property, Intermediary } from '@/types/proposal';
 import { formatCurrency, formatDate, formatDateFull } from './calculations';
-import logoHorizontalUrl from '@/assets/logo_branca_horizontal.png';
 import logoIconUrl from '@/assets/logo_branca.png';
+import ativo19Url from '@/assets/ativo19.svg';
+import ativo20Url from '@/assets/ativo20.svg';
 
 // === BRAND COLORS (RGB) ===
 const NAVY: [number, number, number] = [26, 47, 94];
@@ -18,6 +19,7 @@ const TEXT_DARK: [number, number, number] = [31, 41, 55];
 const TEXT_SEC: [number, number, number] = [107, 114, 128];
 const ALERT_BG: [number, number, number] = [255, 247, 237];
 const BEIGE: [number, number, number] = [215, 205, 190];
+const TEXT_LIGHT: [number, number, number] = [200, 210, 230];
 
 export interface PdfData {
   clients: Client[];
@@ -88,34 +90,17 @@ function drawBottomBar(doc: jsPDF) {
 }
 
 // ─── Standard header (pages 2+) ───
-function addStdHeader(doc: jsPDF, logoHorizData: string | null, logoIconData: string | null) {
-  drawGradientRect(doc, 0, 0, PW, 18, NAVY, NAVY_LIGHT);
+function addStdHeader(doc: jsPDF, logoIconData: string | null) {
+  drawGradientRect(doc, 0, 0, PW, 16, NAVY, NAVY_LIGHT);
 
-  if (logoHorizData) {
-    try {
-      doc.addImage(logoHorizData, 'PNG', MARGIN, 4, 32, 8);
-    } catch {
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(9);
-      doc.setTextColor(...WHITE);
-      doc.text('DOMMA', MARGIN, 12);
-    }
-  } else {
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9);
-    doc.setTextColor(...WHITE);
-    doc.text('DOMMA', MARGIN, 12);
-  }
+  // DOMMA — left, same size as cover header
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(14);
+  doc.setTextColor(...WHITE);
+  doc.text('DOMMA', MARGIN, 11);
 
-  if (logoIconData) {
-    try {
-      doc.addImage(logoIconData, 'PNG', PW - MARGIN - 12, 3.5, 12, 10.5);
-    } catch {
-      drawMountainIcon(doc, PW - MARGIN - 10, 4, 10, 8);
-    }
-  } else {
-    drawMountainIcon(doc, PW - MARGIN - 10, 4, 10, 8);
-  }
+  // Logo icon — right, square to avoid stretching
+  renderLogoIcon(doc, logoIconData, PW - MARGIN - 9, 3, 9, 9);
 }
 
 // ─── Fallback mountain icon ───
@@ -123,6 +108,17 @@ function drawMountainIcon(doc: jsPDF, x: number, y: number, w: number, h: number
   doc.setFillColor(...WHITE);
   doc.triangle(x + w * 0.35, y, x + w, y + h, x + w * 0.05, y + h, 'F');
   doc.triangle(x + w * 0.65, y + h * 0.25, x + w * 0.95, y + h, x + w * 0.35, y + h, 'F');
+}
+
+// ─── Reusable logo rendering helper ───
+function renderLogoIcon(doc: jsPDF, logoIconData: string | null, x: number, y: number, w: number, h: number) {
+  if (logoIconData) {
+    try {
+      doc.addImage(logoIconData, 'PNG', x, y, w, h);
+      return;
+    } catch {}
+  }
+  drawMountainIcon(doc, x, y, w, h);
 }
 
 // ─── Footer ───
@@ -242,41 +238,48 @@ function formatCPF(cpf: string): string {
 // ════════════════════════════════════════
 // PAGE 1 — Cover
 // ════════════════════════════════════════
-function renderPage1(doc: jsPDF, data: PdfData, logoHorizData: string | null, logoIconData: string | null) {
+function renderPage1(doc: jsPDF, data: PdfData, logoIconData: string | null) {
   const { clients, property, summary } = data;
 
-  // Gradient header
-  drawGradientRect(doc, 0, 0, PW, 70, NAVY, NAVY_LIGHT);
+  // Gradient header background
+  drawGradientRect(doc, 0, 0, PW, 76, NAVY, NAVY_LIGHT);
 
-  // Logo — small in top-left corner
-  if (logoIconData) {
-    try {
-      doc.addImage(logoIconData, 'PNG', MARGIN, 6, 8, 7);
-    } catch {}
-  }
-
-  // DOMMA name — small, smaller than title
+  // DOMMA name — prominent, top-left
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9);
+  doc.setFontSize(14);
   doc.setTextColor(...WHITE);
-  doc.text('DOMMA', MARGIN + 10, 11);
+  doc.text('DOMMA', MARGIN, 13);
 
-  // Title — "Proposta de compra" BIGGER than DOMMA
+  // Logo icon — small, top-right
+  renderLogoIcon(doc, logoIconData, PW - MARGIN - 13, 4, 13, 11);
+
+  // Thin separator line below identity bar
+  doc.setDrawColor(...WHITE);
+  doc.setGState(doc.GState({ opacity: 0.25 }));
+  doc.setLineWidth(0.4);
+  doc.line(MARGIN, 19, PW - MARGIN, 19);
+  doc.setGState(doc.GState({ opacity: 1 }));
+
+  // Main title
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(28);
+  doc.setFontSize(32);
   doc.setTextColor(...WHITE);
-  doc.text('Proposta', MARGIN, 32);
-  doc.text('de compra', MARGIN, 44);
+  doc.text('Proposta', MARGIN, 40);
+  doc.text('de compra', MARGIN, 55);
 
+  // Subtitle — bottom-left
+  doc.setFont('helvetica', 'italic');
+  doc.setFontSize(8.5);
+  doc.setTextColor(...TEXT_LIGHT);
+  doc.text('Simulação de Fluxo de Pagamento', MARGIN, 66);
+
+  // Date / validity — bottom-right, small
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(10);
-  doc.text('Simulação de Fluxo de Pagamento', MARGIN, 56);
+  doc.setFontSize(7);
+  doc.text(`Data: ${formatDate(data.simulationDate)}`, PW - MARGIN, 62, { align: 'right' });
+  doc.text('Validade: 30 dias', PW - MARGIN, 69, { align: 'right' });
 
-  doc.setFontSize(9);
-  doc.text(`Data: ${formatDate(data.simulationDate)}`, 148, 24);
-  doc.text('Validade: 30 dias', 148, 31);
-
-  let y = 78;
+  let y = 84;
 
   // ─── Dados de TODOS os Clientes ───
   const main = clients.find(c => c.isMainProponent) || clients[0];
@@ -307,7 +310,6 @@ function renderPage1(doc: jsPDF, data: PdfData, logoHorizData: string | null, lo
     drawCard(doc, 10, startY - 2, 190, cardH);
     cardTitle(doc, title, 16, startY + 5);
 
-    let fy = startY + 12;
     for (let i = 0; i < fields.length; i++) {
       const col = i % 3;
       const row = Math.floor(i / 3);
@@ -324,21 +326,16 @@ function renderPage1(doc: jsPDF, data: PdfData, logoHorizData: string | null, lo
   for (let i = 0; i < associates.length; i++) {
     const assoc = associates[i];
     const label = assoc.vinculo === 'Cônjuge' ? `Cônjuge` : `Associado ${i + 1}`;
-    
-    // Check page break
-    if (y + 60 > PH - 30) {
-      // Won't fit on cover, but keep on same page if possible
-    }
     y = renderClientCard(assoc, `Dados do ${label}`, y);
   }
 
   // Guarantor
   if (data.hasGuarantor && data.guarantorName) {
-    const guarantorCardH = 18;
+    const guarantorCardH = 22;
     drawCard(doc, 10, y - 2, 190, guarantorCardH);
-    cardTitle(doc, 'Fiador', 16, y + 5);
-    labelVal(doc, 'Nome:', data.guarantorName, 16, y + 12);
-    labelVal(doc, 'E-mail:', data.guarantorEmail || '—', 100, y + 12);
+    cardTitle(doc, 'Fiador', 16, y + 6);
+    labelVal(doc, 'Nome:', data.guarantorName, 16, y + 13);
+    labelVal(doc, 'E-mail:', data.guarantorEmail || '—', 105, y + 13);
     y += guarantorCardH + 4;
   }
 
@@ -374,9 +371,10 @@ function renderPage1(doc: jsPDF, data: PdfData, logoHorizData: string | null, lo
   const finCardH = rows2.length * rowH2 + 36;
 
   // Check if financial summary fits on current page
-  if (y + finCardH > PH - 30) {
-    // Need a new page for financial summary — but renderPage1 is single page
-    // We'll just let it overflow for now; in practice cover data should fit
+  if (y + finCardH + 20 > PH - 20) {
+    doc.addPage();
+    addStdHeader(doc, logoIconData);
+    y = 26;
   }
 
   drawCard(doc, 10, y - 2, 190, finCardH);
@@ -438,9 +436,9 @@ function renderPage1(doc: jsPDF, data: PdfData, logoHorizData: string | null, lo
 // ════════════════════════════════════════
 // PAGES 2-N — Payment Flow Table
 // ════════════════════════════════════════
-function renderFlowPages(doc: jsPDF, data: PdfData, logoHorizData: string | null, logoIconData: string | null): number {
+function renderFlowPages(doc: jsPDF, data: PdfData, logoIconData: string | null): number {
   doc.addPage();
-  addStdHeader(doc, logoHorizData, logoIconData);
+  addStdHeader(doc, logoIconData);
 
   let y = 28;
   y = sectionTitle(doc, 'Fluxo de Pagamento Mês a Mês', y);
@@ -521,7 +519,7 @@ function renderFlowPages(doc: jsPDF, data: PdfData, logoHorizData: string | null
       }
     },
     didDrawPage() {
-      addStdHeader(doc, logoHorizData, logoIconData);
+      addStdHeader(doc, logoIconData);
     },
   });
 
@@ -541,13 +539,13 @@ function renderFlowPages(doc: jsPDF, data: PdfData, logoHorizData: string | null
 // ════════════════════════════════════════
 // "O que acontece a partir de agora?"
 // ════════════════════════════════════════
-function renderStepsSection(doc: jsPDF, startY: number, logoHorizData: string | null, logoIconData: string | null): void {
+function renderStepsSection(doc: jsPDF, startY: number, logoIconData: string | null): void {
   const STEPS_HEIGHT = 170;
   let y = startY;
 
   if (y + STEPS_HEIGHT > PH - 20) {
     doc.addPage();
-    addStdHeader(doc, logoHorizData, logoIconData);
+    addStdHeader(doc, logoIconData);
     y = 28;
   }
 
@@ -575,7 +573,7 @@ function renderStepsSection(doc: jsPDF, startY: number, logoHorizData: string | 
     // Check page break
     if (y + blockH > PH - 20) {
       doc.addPage();
-      addStdHeader(doc, logoHorizData, logoIconData);
+      addStdHeader(doc, logoIconData);
       y = 28;
     }
 
@@ -613,9 +611,9 @@ function renderStepsSection(doc: jsPDF, startY: number, logoHorizData: string | 
 // ════════════════════════════════════════
 // PAGE — Construction timelines
 // ════════════════════════════════════════
-function renderConstructionPage(doc: jsPDF, logoHorizData: string | null, logoIconData: string | null) {
+function renderConstructionPage(doc: jsPDF, logoIconData: string | null, ativo19Data: string | null, ativo20Data: string | null) {
   doc.addPage();
-  addStdHeader(doc, logoHorizData, logoIconData);
+  addStdHeader(doc, logoIconData);
   let y = 28;
   y = sectionTitle(doc, 'Informações importantes:', y);
 
@@ -631,40 +629,50 @@ function renderConstructionPage(doc: jsPDF, logoHorizData: string | null, logoIc
   const barW = buildingX - barX - 4;
   const iconY = y;
 
-  // Simple house icon
-  doc.setFillColor(...NAVY);
-  doc.rect(houseX + 2, iconY + 4, 12, 10, 'F');
-  doc.triangle(houseX, iconY + 4, houseX + 16, iconY + 4, houseX + 8, iconY - 2, 'F');
-  doc.setFillColor(...WHITE);
-  doc.rect(houseX + 5, iconY + 6, 3, 3, 'F');
-  doc.rect(houseX + 10, iconY + 6, 3, 3, 'F');
-
+  // Marco Inicial icon (Ativo 19)
+  if (ativo19Data) {
+    try {
+      doc.addImage(ativo19Data, 'PNG', houseX, iconY, iconSize, iconSize);
+    } catch {
+      // fallback: simple house
+      doc.setFillColor(...NAVY);
+      doc.rect(houseX + 2, iconY + 4, 12, 10, 'F');
+      doc.triangle(houseX, iconY + 4, houseX + 16, iconY + 4, houseX + 8, iconY - 2, 'F');
+    }
+  } else {
+    doc.setFillColor(...NAVY);
+    doc.rect(houseX + 2, iconY + 4, 12, 10, 'F');
+    doc.triangle(houseX, iconY + 4, houseX + 16, iconY + 4, houseX + 8, iconY - 2, 'F');
+  }
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7);
   doc.setTextColor(...TEXT_SEC);
-  doc.text('Marco Inicial', houseX + 8, iconY + 20, { align: 'center' });
+  doc.text('Marco Inicial', houseX + iconSize / 2, iconY + 20, { align: 'center' });
 
-  // Timeline bar
-  doc.setFillColor(...NAVY);
-  doc.roundedRect(barX, iconY + 5, barW, 8, 3, 3, 'F');
+  // Timeline bar — cor #1a4fa0 igual aos ícones SVG
+  doc.setFillColor(26, 79, 160);
+  doc.roundedRect(barX, iconY + 4, barW, 8, 3, 3, 'F');
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8);
   doc.setTextColor(...WHITE);
-  doc.text('1.095 dias (equivalente a 36 meses)', barX + barW / 2, iconY + 11, { align: 'center' });
+  doc.text('1.095 dias (equivalente a 36 meses)', barX + barW / 2, iconY + 10, { align: 'center' });
 
-  // Building icon
-  doc.setFillColor(...NAVY);
-  doc.rect(buildingX + 2, iconY + 2, 12, 12, 'F');
-  doc.setFillColor(...WHITE);
-  doc.rect(buildingX + 4, iconY + 4, 2.5, 2.5, 'F');
-  doc.rect(buildingX + 8, iconY + 4, 2.5, 2.5, 'F');
-  doc.rect(buildingX + 4, iconY + 8, 2.5, 2.5, 'F');
-  doc.rect(buildingX + 8, iconY + 8, 2.5, 2.5, 'F');
-
+  // Conclusão da Obra icon (Ativo 20)
+  if (ativo20Data) {
+    try {
+      doc.addImage(ativo20Data, 'PNG', buildingX, iconY, iconSize, iconSize);
+    } catch {
+      doc.setFillColor(...NAVY);
+      doc.rect(buildingX + 2, iconY + 2, 12, 12, 'F');
+    }
+  } else {
+    doc.setFillColor(...NAVY);
+    doc.rect(buildingX + 2, iconY + 2, 12, 12, 'F');
+  }
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7);
   doc.setTextColor(...TEXT_SEC);
-  doc.text('Conclusão da Obra', buildingX + 8, iconY + 20, { align: 'center' });
+  doc.text('Conclusão da Obra', buildingX + iconSize / 2, iconY + 20, { align: 'center' });
 
   y = iconY + 26;
 
@@ -765,9 +773,9 @@ function renderConstructionPage(doc: jsPDF, logoHorizData: string | null, logoIc
 // ════════════════════════════════════════
 // PAGE — Desistência + Arrependimento
 // ════════════════════════════════════════
-function renderDesistenciaPage(doc: jsPDF, logoHorizData: string | null, logoIconData: string | null) {
+function renderDesistenciaPage(doc: jsPDF, logoIconData: string | null) {
   doc.addPage();
-  addStdHeader(doc, logoHorizData, logoIconData);
+  addStdHeader(doc, logoIconData);
   let y = 28;
   y = sectionTitle(doc, 'Informações importantes:', y);
 
@@ -816,24 +824,35 @@ function renderDesistenciaPage(doc: jsPDF, logoHorizData: string | null, logoIco
   doc.setTextColor(...TEXT_DARK);
   const fullPqText = 'O empreendimento está submetido ao regime de Patrimônio de Afetação. Isso significa que os recursos da obra são separados do patrimônio da incorporadora, protegendo a construção. A lei permite uma multa maior nesses casos (Lei 13.786/18).';
   const pqLines = doc.splitTextToSize(fullPqText, CW - 20);
-  doc.text(pqLines, 22, y);
 
-  // Bold + underline overlay for "Patrimônio de Afetação." on the correct wrapped line
+  // Segment-by-segment rendering for "Patrimônio de Afetação."
   const boldTarget = 'Patrimônio de Afetação.';
   for (let li = 0; li < pqLines.length; li++) {
-    const idx = pqLines[li].indexOf(boldTarget);
-    if (idx >= 0) {
+    const lineY = y + li * 3.5;
+    const line = pqLines[li];
+    const idx = line.indexOf(boldTarget);
+    if (idx < 0) {
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8.5);
-      const beforeW = doc.getTextWidth(pqLines[li].substring(0, idx));
+      doc.setTextColor(...TEXT_DARK);
+      doc.text(line, 22, lineY);
+    } else {
+      const before = line.substring(0, idx);
+      const after = line.substring(idx + boldTarget.length);
+      let curX = 22;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(...TEXT_DARK);
+      if (before) { doc.text(before, curX, lineY); curX += doc.getTextWidth(before); }
       doc.setFont('helvetica', 'bold');
       const boldW = doc.getTextWidth(boldTarget);
-      const lineY = y + li * 3.5;
-      doc.text(boldTarget, 22 + beforeW, lineY);
+      doc.text(boldTarget, curX, lineY);
       doc.setDrawColor(...NAVY);
       doc.setLineWidth(0.3);
-      doc.line(22 + beforeW, lineY + 1, 22 + beforeW + boldW, lineY + 1);
-      break;
+      doc.line(curX, lineY + 1, curX + boldW, lineY + 1);
+      curX += boldW;
+      doc.setFont('helvetica', 'normal');
+      if (after) { doc.text(after, curX, lineY); }
     }
   }
 
@@ -849,25 +868,31 @@ function renderDesistenciaPage(doc: jsPDF, logoHorizData: string | null, logoIco
   doc.setFontSize(8.5);
   const restFullText = 'O valor a ser restituído (após as deduções) será pago em até 30 dias após a expedição do Habite-se';
   const restLines = doc.splitTextToSize(restFullText, CW - 20);
-  doc.text(restLines, 22, y);
 
-  // Bold + underline "dias após a expedição do Habite-se"
-  const restBoldTarget = 'dias após a expedição do Habite-se';
+  // Segment-by-segment rendering for "dias após a expedição do Habite-se"
   for (let li = 0; li < restLines.length; li++) {
-    const idx = restLines[li].indexOf('dias após');
-    if (idx >= 0) {
+    const lineY = y + li * 3.5;
+    const line = restLines[li];
+    const idx = line.indexOf('dias após');
+    if (idx < 0) {
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8.5);
-      const beforeW = doc.getTextWidth(restLines[li].substring(0, idx));
-      const boldText = restLines[li].substring(idx);
+      doc.setTextColor(...TEXT_DARK);
+      doc.text(line, 22, lineY);
+    } else {
+      const before = line.substring(0, idx);
+      const boldText = line.substring(idx);
+      let curX = 22;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(...TEXT_DARK);
+      if (before) { doc.text(before, curX, lineY); curX += doc.getTextWidth(before); }
       doc.setFont('helvetica', 'bold');
       const boldW = doc.getTextWidth(boldText);
-      const lineY = y + li * 3.5;
-      doc.text(boldText, 22 + beforeW, lineY);
+      doc.text(boldText, curX, lineY);
       doc.setDrawColor(...NAVY);
       doc.setLineWidth(0.3);
-      doc.line(22 + beforeW, lineY + 1, 22 + beforeW + boldW, lineY + 1);
-      break;
+      doc.line(curX, lineY + 1, curX + boldW, lineY + 1);
     }
   }
   y += Math.max(restLines.length, 1) * 3.5 + 10;
@@ -888,26 +913,31 @@ function renderDesistenciaPage(doc: jsPDF, logoHorizData: string | null, logoIco
   doc.setFontSize(9);
   doc.setTextColor(...NAVY);
   doc.text('O que é?', 28, y + 6);
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8);
-  doc.setTextColor(...TEXT_DARK);
-  doc.text(oqLines, 28, y + 12);
 
-  // Bold overlay "7 dias corridos após" on the line where it appears
+  // Segment-by-segment rendering for "7 dias corridos após"
+  const boldTarget3 = '7 dias corridos após';
   for (let li = 0; li < oqLines.length; li++) {
+    const lineY = y + 12 + li * 3.5;
     const line = oqLines[li];
-    const boldIdx = line.indexOf('7 dias corridos após');
-    if (boldIdx >= 0) {
-      const before = line.substring(0, boldIdx);
-      const boldPart = '7 dias corridos após';
+    const boldIdx = line.indexOf(boldTarget3);
+    if (boldIdx < 0) {
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8);
-      const beforeW = doc.getTextWidth(before);
+      doc.setTextColor(...TEXT_DARK);
+      doc.text(line, 28, lineY);
+    } else {
+      const before = line.substring(0, boldIdx);
+      const after = line.substring(boldIdx + boldTarget3.length);
+      let curX = 28;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      doc.setTextColor(...TEXT_DARK);
+      if (before) { doc.text(before, curX, lineY); curX += doc.getTextWidth(before); }
       doc.setFont('helvetica', 'bold');
-      const boldPartW = doc.getTextWidth(boldPart);
-      const lineY = y + 12 + li * 3.5;
-      doc.text(boldPart, 28 + beforeW, lineY);
-      break;
+      doc.text(boldTarget3, curX, lineY);
+      curX += doc.getTextWidth(boldTarget3);
+      doc.setFont('helvetica', 'normal');
+      if (after) { doc.text(after, curX, lineY); }
     }
   }
   y += oqCardH + 6;
@@ -945,9 +975,9 @@ function renderDesistenciaPage(doc: jsPDF, logoHorizData: string | null, logoIco
 // ════════════════════════════════════════
 // LAST PAGE — Observações + Assinatura
 // ════════════════════════════════════════
-function renderSignaturePage(doc: jsPDF, data: PdfData, logoHorizData: string | null, logoIconData: string | null) {
+function renderSignaturePage(doc: jsPDF, data: PdfData, logoIconData: string | null) {
   doc.addPage();
-  addStdHeader(doc, logoHorizData, logoIconData);
+  addStdHeader(doc, logoIconData);
   let y = 28;
   y = sectionTitle(doc, 'Observações:', y);
 
@@ -993,23 +1023,51 @@ function renderSignaturePage(doc: jsPDF, data: PdfData, logoHorizData: string | 
   doc.text('Este documento não possui validade contratual.', PW / 2, y + 5, { align: 'center' });
   y += 18;
 
-  // Left signature
+  // Build signatories list dynamically
+  const mainClient = data.clients.find(c => c.isMainProponent) || data.clients[0];
+  const associates = data.clients.filter(c => !c.isMainProponent);
+
+  const signatories: Array<{ label: string; name: string }> = [
+    { label: 'Cliente (Proponente 1)', name: mainClient?.full_name || '' },
+    ...associates.map((assoc, i) => ({
+      label: assoc.vinculo === 'Cônjuge' ? 'Cônjuge' : `Associado ${i + 1}`,
+      name: assoc.full_name || '',
+    })),
+    ...(data.hasGuarantor && data.guarantorName
+      ? [{ label: 'Fiador', name: data.guarantorName }]
+      : []),
+  ];
+
   doc.setDrawColor(...TEXT_DARK);
   doc.setLineWidth(0.4);
-  doc.line(25, y, 95, y);
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
-  doc.setTextColor(...TEXT_DARK);
-  doc.text('Cliente (Proponente 1)', 60, y + 5, { align: 'center' });
 
-  const mainClient = data.clients.find(c => c.isMainProponent) || data.clients[0];
-  doc.setFont('helvetica', 'bold');
-  doc.text(mainClient?.full_name || '', 60, y + 10, { align: 'center' });
+  for (let i = 0; i < signatories.length; i += 2) {
+    const left = signatories[i];
+    const right = signatories[i + 1];
 
-  // Right signature
-  doc.line(115, y, 185, y);
-  doc.setFont('helvetica', 'normal');
-  doc.text('Representante Legal – Domma', 150, y + 5, { align: 'center' });
+    // Left block — center at x=57
+    doc.line(20, y, 95, y);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(...TEXT_SEC);
+    doc.text(left.label, 57, y + 5, { align: 'center' });
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(...TEXT_DARK);
+    doc.text(left.name, 57, y + 10, { align: 'center' });
+
+    if (right) {
+      doc.line(115, y, 190, y);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(...TEXT_SEC);
+      doc.text(right.label, 152, y + 5, { align: 'center' });
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(...TEXT_DARK);
+      doc.text(right.name, 152, y + 10, { align: 'center' });
+    }
+
+    y += 22;
+  }
 }
 
 // ════════════════════════════════════════
@@ -1017,39 +1075,37 @@ function renderSignaturePage(doc: jsPDF, data: PdfData, logoHorizData: string | 
 // ════════════════════════════════════════
 export async function generatePaymentFlowPdf(data: PdfData): Promise<void> {
   // Preload logo images
-  let logoHorizData: string | null = null;
   let logoIconData: string | null = null;
+  let ativo19Data: string | null = null;
+  let ativo20Data: string | null = null;
 
-  try {
-    logoHorizData = await loadImageAsBase64(logoHorizontalUrl);
-  } catch {
-    // Fallback to text
-  }
   try {
     logoIconData = await loadImageAsBase64(logoIconUrl);
   } catch {
     // Fallback to drawn icon
   }
+  try { ativo19Data = await loadImageAsBase64(ativo19Url); } catch {}
+  try { ativo20Data = await loadImageAsBase64(ativo20Url); } catch {}
 
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
 
   // Page 1 — Cover
-  renderPage1(doc, data, logoHorizData, logoIconData);
+  renderPage1(doc, data, logoIconData);
 
   // Pages 2..N — Payment Flow Table
-  const afterFlowY = renderFlowPages(doc, data, logoHorizData, logoIconData);
+  const afterFlowY = renderFlowPages(doc, data, logoIconData);
 
   // Steps section
-  renderStepsSection(doc, afterFlowY, logoHorizData, logoIconData);
+  renderStepsSection(doc, afterFlowY, logoIconData);
 
   // Construction timelines
-  renderConstructionPage(doc, logoHorizData, logoIconData);
+  renderConstructionPage(doc, logoIconData, ativo19Data, ativo20Data);
 
   // Desistência
-  renderDesistenciaPage(doc, logoHorizData, logoIconData);
+  renderDesistenciaPage(doc, logoIconData);
 
   // Observações + Assinatura
-  renderSignaturePage(doc, data, logoHorizData, logoIconData);
+  renderSignaturePage(doc, data, logoIconData);
 
   // Add footers and bottom bar to all pages
   const totalPages = doc.getNumberOfPages();

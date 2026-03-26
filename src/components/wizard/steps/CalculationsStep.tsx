@@ -226,6 +226,22 @@ export function CalculationsStep() {
     setShowConfirmDialog(false);
   };
 
+  if (isMCMV) {
+    return (
+      <div className="space-y-6 animate-fade-in">
+        <div>
+          <h2 className="text-2xl font-semibold text-foreground">
+            Cálculos e Fluxo de Pagamento — MCMV
+          </h2>
+          <p className="text-muted-foreground mt-1">
+            Distribuição automática em 48 parcelas com taxa de obra estimada
+          </p>
+        </div>
+        <MCMVCalculationsView inputs={mcmvInputs} />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6 animate-fade-in">
       <div className="flex items-center justify-between">

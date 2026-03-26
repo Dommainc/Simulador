@@ -43,7 +43,6 @@ const defaultSimulationParams: SimulationParams = {
   payment_day: 15,
   financing_interest_rate: 9, // 9% a.a. default
   modalidade: undefined,
-  registro_imoveis: 0,
 };
 
 const defaultApprovalLetter: ApprovalLetter = {

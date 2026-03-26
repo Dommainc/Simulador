@@ -127,7 +127,7 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
       if (!intermediary.imobiliaria_name?.trim()) missing.push('Imobiliária');
       if (!intermediary.corretor_name?.trim()) missing.push('Corretor');
       if (!intermediary.manager_name?.trim()) missing.push('Gerente');
-      if (!intermediary.cca_company_id) missing.push('CCA Responsável');
+      if (!intermediary.cca_company_id && !intermediary.cca_company_name?.trim()) missing.push('CCA Responsável');
       if (missing.length > 0) {
         toast({ variant: 'destructive', title: 'Validação', description: `Preencha: ${missing.join(', ')}` });
         return false;

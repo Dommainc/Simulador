@@ -97,7 +97,17 @@ export function CalculationsStep() {
     totalPaid,
     balloonPayments,
     hasBalloonPayments,
-  } = flowResult;
+  } = flowResult || {
+    flow: [],
+    residualBalance: 0,
+    hasResidualBalance: false,
+    monthlyIncomeCeiling: 0,
+    commitmentPercentage: 0,
+    monthsToPayOff: 0,
+    totalPaid: 0,
+    balloonPayments: [],
+    hasBalloonPayments: false,
+  };
 
   const {
     isManualMode,

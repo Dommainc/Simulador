@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <circle cx="32" cy="32" r="32" fill="#1a4fa0"/>
+  <g fill="#fff">
+    <!-- Completed city icon -->
+    <rect x="10" y="30" width="14" height="18" rx="1"/>
+    <rect x="13" y="33" width="3" height="3" fill="#1a4fa0"/>
+    <rect x="18" y="33" width="3" height="3" fill="#1a4fa0"/>
+    <rect x="13" y="39" width="3" height="3" fill="#1a4fa0"/>
+    <rect x="18" y="39" width="3" height="3" fill="#1a4fa0"/>
+    <!-- Tall building -->
+    <rect x="26" y="18" width="14" height="30" rx="1"/>
+    <rect x="29" y="21" width="3" height="3" fill="#1a4fa0"/>
+    <rect x="34" y="21" width="3" height="3" fill="#1a4fa0"/>
+    <rect x="29" y="27" width="3" height="3" fill="#1a4fa0"/>
+    <rect x="34" y="27" width="3" height="3" fill="#1a4fa0"/>
+    <rect x="29" y="33" width="3" height="3" fill="#1a4fa0"/>
+    <rect x="34" y="33" width="3" height="3" fill="#1a4fa0"/>
+    <rect x="29" y="39" width="3" height="3" fill="#1a4fa0"/>
+    <rect x="34" y="39" width="3" height="3" fill="#1a4fa0"/>
+    <!-- Small building -->
+    <rect x="42" y="34" width="12" height="14" rx="1"/>
+    <rect x="45" y="37" width="3" height="3" fill="#1a4fa0"/>
+    <rect x="45" y="43" width="3" height="3" fill="#1a4fa0"/>
+    <!-- Checkmark -->
+    <circle cx="50" cy="18" r="8" fill="#4CAF50"/>
+    <polyline points="46,18 49,21 55,15" stroke="#fff" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

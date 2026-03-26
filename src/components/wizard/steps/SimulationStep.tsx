@@ -176,6 +176,18 @@ export function SimulationStep() {
               </div>
 
               <div className="space-y-2">
+                <Label>Registro de Imóveis</Label>
+                <CurrencyInput
+                  value={simulation_params.registro_imoveis || 0}
+                  onChange={(value) => updateParams({ registro_imoveis: value })}
+                  placeholder="0,00"
+                />
+                <p className="text-xs text-muted-foreground">
+                  Valor do registro (soma ao valor distribuível no MCMV)
+                </p>
+              </div>
+
+              <div className="space-y-2">
                 <Label className="flex items-center gap-2">
                   <UserCheck className="h-4 w-4" />
                   Possui Fiador?

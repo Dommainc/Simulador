@@ -52,6 +52,41 @@ export function CalculationsStep() {
 
   const totalIncome = useMemo(() => calculateTotalFamilyIncome(clients), [clients]);
 
+  const isMCMV = simulation_params.modalidade === 'MCMV';
+
+  // MCMV inputs (only used when isMCMV)
+  const mcmvInputs: MCMVInputs = useMemo(() => ({
+    valorVenda: property.sale_value || 0,
+    financiamento: approval_letter.financed_value || 0,
+    subsidio: approval_letter.subsidy || 0,
+    fgts: approval_letter.fgts || 0,
+    ato: simulation_params.entry_ato || 0,
+    descontosCampanha: simulation_params.discount || 0,
+    registroImoveis: simulation_params.registro_imoveis || 0,
+    primeiraPrestacao: approval_letter.first_installment || 0,
+    rendaBruta: totalIncome,
+    temFiador: simulation_params.has_guarantor,
+    hasDocumentacao: simulation_params.has_documentation,
+    valorAvaliacao: property.appraisal_value || 0,
+  }), [property, approval_letter, simulation_params, totalIncome]);
+
+  // If MCMV, render the dedicated view
+  if (isMCMV) {
+    return (
+      <div className="space-y-6 animate-fade-in">
+        <div>
+          <h2 className="text-2xl font-semibold text-foreground">
+            Cálculos e Fluxo de Pagamento — MCMV
+          </h2>
+          <p className="text-muted-foreground mt-1">
+            Distribuição automática em 48 parcelas com taxa de obra estimada
+          </p>
+        </div>
+        <MCMVCalculationsView inputs={mcmvInputs} />
+      </div>
+    );
+  }
+
   const summary = useMemo(
     () => calculateProSolutoSummary(property, approval_letter, simulation_params),
     [property, approval_letter, simulation_params]

@@ -83,6 +83,7 @@ export interface SimulationParams {
   payment_day: number; // Dia de vencimento: 10, 15 ou 20
   financing_interest_rate: number; // Taxa de juros do financiamento (% a.a.) - padrão 9%
   modalidade?: 'MCMV' | 'SBPE' | 'Venda Direta';
+  registro_imoveis: number; // Registro de imóveis (soma ao valor distribuível no MCMV)
 }
 
 

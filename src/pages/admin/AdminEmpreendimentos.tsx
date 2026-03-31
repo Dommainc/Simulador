@@ -336,6 +336,19 @@ export default function AdminEmpreendimentos() {
                   <div>
                     <CardTitle className="text-lg">{selectedEmp?.name}</CardTitle>
                     <p className="text-xs text-muted-foreground mt-1">{evolution.length} meses no cronograma</p>
+                    <div className="flex items-center gap-2 mt-2">
+                      <Label className="text-xs text-muted-foreground whitespace-nowrap">Início da obra:</Label>
+                      <Input
+                        type="date"
+                        value={selectedEmp?.start_date || ''}
+                        onChange={async (e) => {
+                          const val = e.target.value;
+                          await supabase.from('empreendimentos').update({ start_date: val || null } as any).eq('id', selectedId!);
+                          await fetchEmpreendimentos();
+                        }}
+                        className="h-7 w-40 text-xs"
+                      />
+                    </div>
                   </div>
                   <div className="flex gap-2">
                     <Button variant="outline" size="sm" onClick={handleLinear} className="gap-1">

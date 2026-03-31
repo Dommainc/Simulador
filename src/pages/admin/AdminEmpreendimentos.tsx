@@ -16,6 +16,7 @@ interface DbEmpreendimento {
   id: string;
   name: string;
   city: string | null;
+  start_date: string | null;
 }
 
 interface EvolutionEntry {

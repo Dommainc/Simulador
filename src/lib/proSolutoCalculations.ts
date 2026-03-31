@@ -140,7 +140,9 @@ export function generateIncomeBasedProSolutoFlow(
   property: Property,
   empreendimentoOverride?: EmpreendimentoData
 ): IncomeBasedFlowResult {
-  const { entry_term_months, simulation_start_date, has_guarantor, construction_start_month = 1, payment_day = 15, financing_interest_rate = 9 } = simulationParams;
+  const { entry_term_months, simulation_start_date, has_guarantor, payment_day = 15, financing_interest_rate = 9 } = simulationParams;
+  // Taxa de Obra always starts 60 days (2 months) after simulation date
+  const construction_start_month = 2;
   
   const startDate = new Date(simulation_start_date);
   const empreendimento = empreendimentoOverride || getEmpreendimentoById(property.empreendimento_id || '');

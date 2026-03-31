@@ -239,6 +239,10 @@ export default function AdminEmpreendimentos() {
                 <Input value={newCity} onChange={(e) => setNewCity(e.target.value)} placeholder="Ex: Duque de Caxias" />
               </div>
               <div className="space-y-2">
+                <Label>Data de Início da Obra</Label>
+                <Input type="date" value={newStartDate} onChange={(e) => setNewStartDate(e.target.value)} />
+              </div>
+              <div className="space-y-2">
                 <Label>Meses de obra</Label>
                 <Input type="number" value={newMonths} onChange={(e) => setNewMonths(parseInt(e.target.value) || 24)} />
               </div>

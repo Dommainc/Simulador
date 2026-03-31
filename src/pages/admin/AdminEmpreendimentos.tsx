@@ -169,11 +169,11 @@ export default function AdminEmpreendimentos() {
   const handleAddEmpreendimento = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const { data, error } = await supabase.from('empreendimentos').insert({ name: newName, city: newCity || null } as any).select().single();
+      const { data, error } = await supabase.from('empreendimentos').insert({ name: newName, city: newCity || null, start_date: newStartDate || null } as any).select().single();
       if (error) throw error;
       toast({ title: 'Empreendimento cadastrado!' });
       setDialogOpen(false);
-      setNewName(''); setNewCity(''); setNewMonths(24);
+      setNewName(''); setNewCity(''); setNewMonths(24); setNewStartDate('2026-01-01');
       await fetchEmpreendimentos();
       if (data) fetchEvolution((data as any).id);
     } catch (error: any) {

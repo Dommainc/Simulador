@@ -40,7 +40,7 @@ export function useEmpreendimentoData() {
             id: emp.id,
             name: emp.name,
             constructionMonths: 18,
-            startDate: '2026-01-01',
+          startDate: emp.start_date || '2026-01-01',
             monthlyEvolutionPercentages: [],
           };
         }

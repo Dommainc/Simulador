@@ -28,6 +28,20 @@ type EmpStatus = 'done' | 'partial' | 'empty';
 
 const MAX_MONTHS = 120;
 
+const MONTH_NAMES = [
+  'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+  'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
+];
+
+function formatMonthLabel(monthIndex: number, startDate: string | null): string {
+  if (!startDate) return `Mês ${monthIndex + 1}`;
+  const d = new Date(startDate + 'T12:00:00');
+  const totalMonth = d.getMonth() + monthIndex;
+  const year = d.getFullYear() + Math.floor(totalMonth / 12);
+  const month = ((totalMonth % 12) + 12) % 12;
+  return `${MONTH_NAMES[month]} ${year}`;
+}
+
 function getStatus(evolution: EvolutionEntry[]): EmpStatus {
   const filled = evolution.filter(e => e.percentage > 0);
   if (filled.length === 0) return 'empty';

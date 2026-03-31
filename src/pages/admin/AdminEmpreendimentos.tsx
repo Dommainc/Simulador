@@ -16,6 +16,7 @@ interface DbEmpreendimento {
   id: string;
   name: string;
   city: string | null;
+  start_date: string | null;
 }
 
 interface EvolutionEntry {
@@ -26,6 +27,20 @@ interface EvolutionEntry {
 type EmpStatus = 'done' | 'partial' | 'empty';
 
 const MAX_MONTHS = 120;
+
+const MONTH_NAMES = [
+  'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+  'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
+];
+
+function formatMonthLabel(monthIndex: number, startDate: string | null): string {
+  if (!startDate) return `Mês ${monthIndex + 1}`;
+  const d = new Date(startDate + 'T12:00:00');
+  const totalMonth = d.getMonth() + monthIndex;
+  const year = d.getFullYear() + Math.floor(totalMonth / 12);
+  const month = ((totalMonth % 12) + 12) % 12;
+  return `${MONTH_NAMES[month]} ${year}`;
+}
 
 function getStatus(evolution: EvolutionEntry[]): EmpStatus {
   const filled = evolution.filter(e => e.percentage > 0);
@@ -57,6 +72,7 @@ export default function AdminEmpreendimentos() {
   const [newName, setNewName] = useState('');
   const [newCity, setNewCity] = useState('');
   const [newMonths, setNewMonths] = useState(24);
+  const [newStartDate, setNewStartDate] = useState('2026-01-01');
   const [deleteTarget, setDeleteTarget] = useState<DbEmpreendimento | null>(null);
   const [fillFrom, setFillFrom] = useState(0);
   const [fillTo, setFillTo] = useState(100);
@@ -167,11 +183,11 @@ export default function AdminEmpreendimentos() {
   const handleAddEmpreendimento = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const { data, error } = await supabase.from('empreendimentos').insert({ name: newName, city: newCity || null } as any).select().single();
+      const { data, error } = await supabase.from('empreendimentos').insert({ name: newName, city: newCity || null, start_date: newStartDate || null } as any).select().single();
       if (error) throw error;
       toast({ title: 'Empreendimento cadastrado!' });
       setDialogOpen(false);
-      setNewName(''); setNewCity(''); setNewMonths(24);
+      setNewName(''); setNewCity(''); setNewMonths(24); setNewStartDate('2026-01-01');
       await fetchEmpreendimentos();
       if (data) fetchEvolution((data as any).id);
     } catch (error: any) {
@@ -235,6 +251,10 @@ export default function AdminEmpreendimentos() {
               <div className="space-y-2">
                 <Label>Cidade</Label>
                 <Input value={newCity} onChange={(e) => setNewCity(e.target.value)} placeholder="Ex: Duque de Caxias" />
+              </div>
+              <div className="space-y-2">
+                <Label>Data de Início da Obra</Label>
+                <Input type="date" value={newStartDate} onChange={(e) => setNewStartDate(e.target.value)} />
               </div>
               <div className="space-y-2">
                 <Label>Meses de obra</Label>
@@ -316,6 +336,19 @@ export default function AdminEmpreendimentos() {
                   <div>
                     <CardTitle className="text-lg">{selectedEmp?.name}</CardTitle>
                     <p className="text-xs text-muted-foreground mt-1">{evolution.length} meses no cronograma</p>
+                    <div className="flex items-center gap-2 mt-2">
+                      <Label className="text-xs text-muted-foreground whitespace-nowrap">Início da obra:</Label>
+                      <Input
+                        type="date"
+                        value={selectedEmp?.start_date || ''}
+                        onChange={async (e) => {
+                          const val = e.target.value;
+                          await supabase.from('empreendimentos').update({ start_date: val || null } as any).eq('id', selectedId!);
+                          await fetchEmpreendimentos();
+                        }}
+                        className="h-7 w-40 text-xs"
+                      />
+                    </div>
                   </div>
                   <div className="flex gap-2">
                     <Button variant="outline" size="sm" onClick={handleLinear} className="gap-1">
@@ -385,7 +418,7 @@ export default function AdminEmpreendimentos() {
 
                 {/* Grid de meses */}
                 <ScrollArea className="h-[400px]">
-                  <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 gap-2">
+                  <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2">
                     {evolution.map(entry => (
                       <div
                         key={entry.month_index}
@@ -396,7 +429,7 @@ export default function AdminEmpreendimentos() {
                         <p className={`text-[10px] font-medium mb-1 ${
                           entry.percentage >= 100 ? 'text-green-600' : 'text-muted-foreground'
                         }`}>
-                          Mês {entry.month_index + 1}
+                          {formatMonthLabel(entry.month_index, selectedEmp?.start_date || null)}
                         </p>
                         <input
                           type="number"

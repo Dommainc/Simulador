@@ -193,6 +193,7 @@ export type Database = {
           created_at: string
           id: string
           name: string
+          start_date: string | null
           state: string | null
           zip_code: string | null
         }
@@ -202,6 +203,7 @@ export type Database = {
           created_at?: string
           id?: string
           name: string
+          start_date?: string | null
           state?: string | null
           zip_code?: string | null
         }
@@ -211,6 +213,7 @@ export type Database = {
           created_at?: string
           id?: string
           name?: string
+          start_date?: string | null
           state?: string | null
           zip_code?: string | null
         }

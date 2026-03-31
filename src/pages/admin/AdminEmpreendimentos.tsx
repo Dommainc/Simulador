@@ -429,7 +429,7 @@ export default function AdminEmpreendimentos() {
                         <p className={`text-[10px] font-medium mb-1 ${
                           entry.percentage >= 100 ? 'text-green-600' : 'text-muted-foreground'
                         }`}>
-                          Mês {entry.month_index + 1}
+                          {formatMonthLabel(entry.month_index, selectedEmp?.start_date || null)}
                         </p>
                         <input
                           type="number"

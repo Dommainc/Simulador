@@ -58,6 +58,7 @@ export default function AdminEmpreendimentos() {
   const [newName, setNewName] = useState('');
   const [newCity, setNewCity] = useState('');
   const [newMonths, setNewMonths] = useState(24);
+  const [newStartDate, setNewStartDate] = useState('2026-01-01');
   const [deleteTarget, setDeleteTarget] = useState<DbEmpreendimento | null>(null);
   const [fillFrom, setFillFrom] = useState(0);
   const [fillTo, setFillTo] = useState(100);

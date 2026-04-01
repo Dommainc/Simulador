@@ -563,9 +563,11 @@ export function CalculationsStep() {
                     const isCompleted = row.evolutionPercentage >= 100;
                     const proSolutoValue = isManualMode ? (row.manualProSoluto ?? row.proSolutoPayment) : row.proSolutoPayment;
                     const constructionFeeValue = isManualMode ? (row.manualConstructionFee ?? row.constructionFee) : row.constructionFee;
-                    const totalValue = proSolutoValue + constructionFeeValue;
+                    const financingInstallmentValue = row.financingInstallment ?? 0;
+                    const totalValue = proSolutoValue + constructionFeeValue + financingInstallmentValue;
                     const rowCommitment = totalIncome > 0 ? (totalValue / totalIncome) * 100 : 0;
                     const isOverCeiling = rowCommitment > commitmentPercentage;
+                    const showOverCeilingRed = isOverCeiling && !row.isHighEvolutionPhase;
                     
                     return (
                       <tr

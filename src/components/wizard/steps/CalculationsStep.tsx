@@ -617,7 +617,6 @@ export function CalculationsStep() {
                           ) : (
                             <span className={`font-mono ${row.isHighEvolutionPhase ? 'text-amber-700 font-semibold' : ''}`}>
                               {row.constructionFee > 0 ? formatCurrency(Math.round(row.constructionFee * 100) / 100) : '-'}
-                              {row.isHighEvolutionPhase && <span className="text-[10px] text-amber-500 ml-1">(&gt;100%)</span>}
                             </span>
                           )}
                         </td>

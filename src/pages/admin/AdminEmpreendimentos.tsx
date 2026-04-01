@@ -384,7 +384,7 @@ export default function AdminEmpreendimentos() {
                           });
                           await supabase.from('empreendimentos').update({ start_date: startDate } as any).eq('id', selectedId!);
                           await fetchEmpreendimentos();
-                        }
+                        }}
                         className="h-7 w-36 text-xs"
                       />
                     </div>

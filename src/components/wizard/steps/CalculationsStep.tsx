@@ -626,7 +626,7 @@ export function CalculationsStep() {
                         </td>
                         <td className="text-right font-mono">
                           <Badge 
-                            variant={isOverCeiling ? 'destructive' : 'outline'}
+                            variant={showOverCeilingRed ? 'destructive' : 'outline'}
                             className="text-xs"
                           >
                             {formatPercentage(rowCommitment, 1)}

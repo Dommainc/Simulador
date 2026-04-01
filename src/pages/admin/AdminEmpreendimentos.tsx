@@ -372,6 +372,10 @@ export default function AdminEmpreendimentos() {
                           const val = e.target.value;
                           if (!val) return;
                           const startDate = `${val}-01`;
+                          const newMonth = parseInt(val.split('-')[1]) - 1;
+                          setEvolution(prev => prev.map((entry, i) =>
+                            i < newMonth ? { ...entry, percentage: 0 } : entry
+                          ));
                           await supabase.from('empreendimentos').update({ start_date: startDate } as any).eq('id', selectedId!);
                           await fetchEmpreendimentos();
                         }}

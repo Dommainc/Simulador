@@ -563,15 +563,21 @@ export function CalculationsStep() {
                     const isCompleted = row.evolutionPercentage >= 100;
                     const proSolutoValue = isManualMode ? (row.manualProSoluto ?? row.proSolutoPayment) : row.proSolutoPayment;
                     const constructionFeeValue = isManualMode ? (row.manualConstructionFee ?? row.constructionFee) : row.constructionFee;
-                    const totalValue = proSolutoValue + constructionFeeValue;
+                    const financingInstallmentValue = row.financingInstallment ?? 0;
+                    const totalValue = proSolutoValue + constructionFeeValue + financingInstallmentValue;
                     const rowCommitment = totalIncome > 0 ? (totalValue / totalIncome) * 100 : 0;
                     const isOverCeiling = rowCommitment > commitmentPercentage;
+                    const showOverCeilingRed = isOverCeiling && !row.isHighEvolutionPhase;
                     
                     return (
                       <tr
                         key={row.month}
                         className={`h-12 ${
-                          row.isConstructionFeeOverLimit
+                          row.isFinancingInstallmentMonth
+                            ? 'bg-blue-50 border-l-2 border-blue-400'
+                            : row.isHighEvolutionPhase
+                            ? 'bg-amber-50'
+                            : row.isConstructionFeeOverLimit
                             ? 'bg-destructive/20 text-destructive'
                             : isOverCeiling && isManualMode
                             ? 'bg-warning/20'
@@ -599,13 +605,19 @@ export function CalculationsStep() {
                           )}
                         </td>
                         <td className="text-right">
-                          {isManualMode ? (
+                          {row.isFinancingInstallmentMonth && financingInstallmentValue > 0 ? (
+                            <span className="font-mono text-blue-700 font-semibold">
+                              {formatCurrency(Math.round(financingInstallmentValue * 100) / 100)}
+                              <span className="text-[10px] text-blue-500 ml-1">(financ.)</span>
+                            </span>
+                          ) : isManualMode ? (
                             <span className="font-mono text-muted-foreground">
                               {constructionFeeValue > 0 ? formatCurrency(Math.round(constructionFeeValue * 100) / 100) : '-'}
                             </span>
                           ) : (
-                            <span className="font-mono">
+                            <span className={`font-mono ${row.isHighEvolutionPhase ? 'text-amber-700 font-semibold' : ''}`}>
                               {row.constructionFee > 0 ? formatCurrency(Math.round(row.constructionFee * 100) / 100) : '-'}
+                              {row.isHighEvolutionPhase && <span className="text-[10px] text-amber-500 ml-1">(&gt;100%)</span>}
                             </span>
                           )}
                         </td>
@@ -614,7 +626,7 @@ export function CalculationsStep() {
                         </td>
                         <td className="text-right font-mono">
                           <Badge 
-                            variant={isOverCeiling ? 'destructive' : 'outline'}
+                            variant={showOverCeilingRed ? 'destructive' : 'outline'}
                             className="text-xs"
                           >
                             {formatPercentage(rowCommitment, 1)}
@@ -751,6 +763,22 @@ export function CalculationsStep() {
               </AlertDescription>
             </Alert>
           )}
+
+          {/* Legend */}
+          <div className="mt-3 flex flex-wrap gap-3 text-xs text-muted-foreground">
+            <span className="flex items-center gap-1">
+              <span className="inline-block w-3 h-3 rounded bg-blue-200 border border-blue-400" />
+              Prestação de financiamento
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="inline-block w-3 h-3 rounded bg-amber-100 border border-amber-300" />
+              Evolução acima de 100% (taxa normal)
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="inline-block w-3 h-3 rounded bg-muted/60 border border-border" />
+              Obra concluída
+            </span>
+          </div>
 
           {/* Footnote */}
           <p className="text-xs text-muted-foreground mt-4 italic">

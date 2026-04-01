@@ -341,7 +341,7 @@ export function SimulationStep() {
                 <Slider
                   value={[Math.min(simulation_params.entry_term_months, 72)]}
                   onValueChange={([val]) => updateParams({ entry_term_months: val })}
-                  min={12}
+                  min={1}
                   max={72}
                   step={1}
                   className="flex-1"

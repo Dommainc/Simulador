@@ -18,6 +18,12 @@ export interface ProSolutoFlowRow {
   incomeCommitmentPercentage: number;
   isConstructionFeeOverLimit: boolean; // Alert when construction fee alone exceeds income ceiling
   notes?: string;
+  /** true quando evolutionPercentage > 100 (fase de evolução acima do normal) */
+  isHighEvolutionPhase?: boolean;
+  /** true para meses com evolução = 100% que seguem uma fase >100% → início do financiamento */
+  isFinancingInstallmentMonth?: boolean;
+  /** valor da primeira prestação do financiamento nesse mês */
+  financingInstallment?: number;
 }
 
 export interface ProSolutoSummary {
@@ -173,7 +179,7 @@ export function generateIncomeBasedProSolutoFlow(
 
     let constructionFee = 0;
     const isWithinConstructionPeriod = month >= construction_start_month;
-    if (isWithinConstructionPeriod && evolutionPercentage > 0 && evolutionPercentage < 100 && summary.financedValue > 0) {
+    if (isWithinConstructionPeriod && evolutionPercentage > 0 && evolutionPercentage !== 100 && summary.financedValue > 0) {
       constructionFee = (summary.financedValue * (evolutionPercentage / 100)) * monthlyInterestRate * SAFETY_BUFFER;
     }
 
@@ -374,10 +380,15 @@ export function generateIncomeBasedProSolutoFlow(
   let remainingProSoluto = proSolutoForRegular;
   let totalPaid = 0;
   let monthsToPayOff = 0;
+  let hadHighEvolution = false;
 
   for (let month = 1; month <= totalMonths; month++) {
     const md = monthData[month - 1];
-    const isConstructionFeeOverLimit = md.constructionFee > monthlyIncomeCeiling;
+    if (md.evolutionPercentage > 100) hadHighEvolution = true;
+    const isHighEvolutionPhase = md.evolutionPercentage > 100;
+    const isFinancingInstallmentMonth = hadHighEvolution && md.evolutionPercentage === 100;
+    const financingInstallment = isFinancingInstallmentMonth ? (summary.firstInstallment || 0) : 0;
+    const isConstructionFeeOverLimit = !isHighEvolutionPhase && md.constructionFee > monthlyIncomeCeiling;
 
     let proSolutoPayment = 0;
     if (md.isWithinEntryTerm && remainingProSoluto > 0) {
@@ -408,7 +419,7 @@ export function generateIncomeBasedProSolutoFlow(
       totalPaid += balloon.amount;
     }
 
-    const total = proSolutoPayment + md.constructionFee + (balloon?.amount || 0);
+    const total = proSolutoPayment + md.constructionFee + (balloon?.amount || 0) + financingInstallment;
     const actualCommitment = totalFamilyIncome > 0
       ? (total / totalFamilyIncome) * 100
       : 0;
@@ -416,11 +427,13 @@ export function generateIncomeBasedProSolutoFlow(
     // Notes
     let notes = '';
     if (month === 1) notes = 'Início da simulação';
-    if (md.evolutionPercentage >= 100 && month > 1) {
+    if (isHighEvolutionPhase) notes = 'Evolução acima de 100%';
+    if (isFinancingInstallmentMonth) notes = 'Início das prestações de financiamento';
+    if (md.evolutionPercentage >= 100 && !isHighEvolutionPhase && !isFinancingInstallmentMonth && month > 1) {
       const prevEvolution = getMonthlyEvolutionPercentage(empreendimento, md.monthIndex - 1);
       if (prevEvolution < 100) notes = 'Previsão de Habite-se';
     }
-    if (md.evolutionPercentage >= 100) notes = notes || 'Obra concluída';
+    if (md.evolutionPercentage >= 100 && !isHighEvolutionPhase && !isFinancingInstallmentMonth) notes = notes || 'Obra concluída';
     if (isConstructionFeeOverLimit) notes = 'ALERTA: Taxa de obra > capacidade';
     if (balloon) notes = balloon.label;
     if (remainingProSoluto <= 0 && proSolutoPayment > 0) notes = 'Última parcela Pró-Soluto';
@@ -436,6 +449,9 @@ export function generateIncomeBasedProSolutoFlow(
       incomeCommitmentPercentage: actualCommitment,
       isConstructionFeeOverLimit,
       notes,
+      isHighEvolutionPhase,
+      isFinancingInstallmentMonth,
+      financingInstallment,
     });
   }
 

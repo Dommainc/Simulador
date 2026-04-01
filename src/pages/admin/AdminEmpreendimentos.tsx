@@ -77,6 +77,7 @@ export default function AdminEmpreendimentos() {
   const [fillFrom, setFillFrom] = useState(0);
   const [fillTo, setFillTo] = useState(100);
   const [fillOver, setFillOver] = useState(24);
+  const [fillStartMonth, setFillStartMonth] = useState(1);
 
   const fetchEmpreendimentos = useCallback(async () => {
     try {
@@ -138,9 +139,16 @@ export default function AdminEmpreendimentos() {
   };
 
   const handleFillRange = () => {
-    const n = Math.min(fillOver, evolution.length);
-    const step = (fillTo - fillFrom) / n;
-    setEvolution(prev => prev.map((e, i) => i < n ? { ...e, percentage: parseFloat((fillFrom + step * (i + 1)).toFixed(2)) } : e));
+    const startIdx = Math.max(0, fillStartMonth - 1);
+    const endIdx = Math.min(startIdx + fillOver, evolution.length);
+    const n = endIdx - startIdx;
+    if (n <= 0) return;
+    const step = n > 1 ? (fillTo - fillFrom) / (n - 1) : 0;
+    setEvolution(prev => prev.map((e, i) => {
+      if (i < startIdx || i >= endIdx) return e;
+      const localIdx = i - startIdx;
+      return { ...e, percentage: parseFloat((fillFrom + step * localIdx).toFixed(2)) };
+    }));
   };
 
   const handleClear = () => {
@@ -253,8 +261,20 @@ export default function AdminEmpreendimentos() {
                 <Input value={newCity} onChange={(e) => setNewCity(e.target.value)} placeholder="Ex: Duque de Caxias" />
               </div>
               <div className="space-y-2">
-                <Label>Data de Início da Obra</Label>
-                <Input type="date" value={newStartDate} onChange={(e) => setNewStartDate(e.target.value)} />
+                <Label>Ano de Início da Obra <span className="text-xs text-muted-foreground">(sempre começa em Janeiro)</span></Label>
+                <Input
+                  type="number"
+                  min={2020}
+                  max={2040}
+                  value={newStartDate ? parseInt(newStartDate.split('-')[0]) : new Date().getFullYear()}
+                  onChange={(e) => {
+                    const year = parseInt(e.target.value);
+                    if (year && year >= 2000 && year <= 2099) {
+                      setNewStartDate(`${year}-01-01`);
+                    }
+                  }}
+                  placeholder="2026"
+                />
               </div>
               <div className="space-y-2">
                 <Label>Meses de obra</Label>
@@ -337,17 +357,23 @@ export default function AdminEmpreendimentos() {
                     <CardTitle className="text-lg">{selectedEmp?.name}</CardTitle>
                     <p className="text-xs text-muted-foreground mt-1">{evolution.length} meses no cronograma</p>
                     <div className="flex items-center gap-2 mt-2">
-                      <Label className="text-xs text-muted-foreground whitespace-nowrap">Início da obra:</Label>
+                      <Label className="text-xs text-muted-foreground whitespace-nowrap">Ano de início da obra:</Label>
                       <Input
-                        type="date"
-                        value={selectedEmp?.start_date || ''}
+                        type="number"
+                        min={2020}
+                        max={2040}
+                        value={selectedEmp?.start_date ? parseInt(selectedEmp.start_date.split('-')[0]) : new Date().getFullYear()}
                         onChange={async (e) => {
-                          const val = e.target.value;
-                          await supabase.from('empreendimentos').update({ start_date: val || null } as any).eq('id', selectedId!);
+                          const year = parseInt(e.target.value);
+                          if (!year || year < 2000 || year > 2099) return;
+                          const januaryFirst = `${year}-01-01`;
+                          await supabase.from('empreendimentos').update({ start_date: januaryFirst } as any).eq('id', selectedId!);
                           await fetchEmpreendimentos();
                         }}
-                        className="h-7 w-40 text-xs"
+                        className="h-7 w-24 text-xs"
+                        placeholder="2026"
                       />
+                      <span className="text-xs text-muted-foreground">(sempre Janeiro)</span>
                     </div>
                   </div>
                   <div className="flex gap-2">
@@ -394,7 +420,9 @@ export default function AdminEmpreendimentos() {
 
                 {/* Toolbar */}
                 <div className="flex flex-wrap items-center gap-2 text-xs bg-muted/50 rounded-lg p-2">
-                  <span className="text-muted-foreground">Preencher de</span>
+                  <span className="text-muted-foreground">A partir do mês</span>
+                  <Input type="number" value={fillStartMonth} min={1} max={evolution.length} onChange={(e) => setFillStartMonth(parseInt(e.target.value) || 1)} className="h-7 w-14 text-xs text-center px-1" />
+                  <span className="text-muted-foreground">preencher de</span>
                   <Input type="number" value={fillFrom} onChange={(e) => setFillFrom(parseFloat(e.target.value) || 0)} className="h-7 w-14 text-xs text-center px-1" />
                   <span className="text-muted-foreground">até</span>
                   <Input type="number" value={fillTo} onChange={(e) => setFillTo(parseFloat(e.target.value) || 100)} className="h-7 w-14 text-xs text-center px-1" />

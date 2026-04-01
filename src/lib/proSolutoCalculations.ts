@@ -18,6 +18,12 @@ export interface ProSolutoFlowRow {
   incomeCommitmentPercentage: number;
   isConstructionFeeOverLimit: boolean; // Alert when construction fee alone exceeds income ceiling
   notes?: string;
+  /** true quando evolutionPercentage > 100 (fase de evolução acima do normal) */
+  isHighEvolutionPhase?: boolean;
+  /** true para meses com evolução = 100% que seguem uma fase >100% → início do financiamento */
+  isFinancingInstallmentMonth?: boolean;
+  /** valor da primeira prestação do financiamento nesse mês */
+  financingInstallment?: number;
 }
 
 export interface ProSolutoSummary {

@@ -261,19 +261,16 @@ export default function AdminEmpreendimentos() {
                 <Input value={newCity} onChange={(e) => setNewCity(e.target.value)} placeholder="Ex: Duque de Caxias" />
               </div>
               <div className="space-y-2">
-                <Label>Ano de Início da Obra <span className="text-xs text-muted-foreground">(sempre começa em Janeiro)</span></Label>
+                <Label>Mês de Início da Obra</Label>
                 <Input
-                  type="number"
-                  min={2020}
-                  max={2040}
-                  value={newStartDate ? parseInt(newStartDate.split('-')[0]) : new Date().getFullYear()}
+                  type="month"
+                  value={newStartDate ? newStartDate.slice(0, 7) : `${new Date().getFullYear()}-01`}
                   onChange={(e) => {
-                    const year = parseInt(e.target.value);
-                    if (year && year >= 2000 && year <= 2099) {
-                      setNewStartDate(`${year}-01-01`);
+                    const val = e.target.value;
+                    if (val) {
+                      setNewStartDate(`${val}-01`);
                     }
                   }}
-                  placeholder="2026"
                 />
               </div>
               <div className="space-y-2">

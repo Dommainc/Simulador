@@ -52,13 +52,16 @@ export function useEmpreendimentoData() {
           percentages.push(found ? Number(found.percentage) : 0);
         }
 
+        // Find the last month with meaningful evolution data (including >100% phases)
+        // constructionMonths should cover up to the last non-zero evolution entry
         let constructionMonths = percentages.length;
-        for (let i = 0; i < percentages.length; i++) {
-          if (percentages[i] >= 100) {
-            constructionMonths = i + 1;
-            break;
-          }
+        // Find the last index where evolution returns to or stays at 100% after any >100% phases
+        let lastRelevantIndex = percentages.length - 1;
+        // Trim trailing zeros from the end
+        while (lastRelevantIndex > 0 && percentages[lastRelevantIndex] === 0) {
+          lastRelevantIndex--;
         }
+        constructionMonths = lastRelevantIndex + 1;
 
         return {
           id: emp.id,

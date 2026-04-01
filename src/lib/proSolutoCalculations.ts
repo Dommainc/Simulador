@@ -427,11 +427,13 @@ export function generateIncomeBasedProSolutoFlow(
     // Notes
     let notes = '';
     if (month === 1) notes = 'Início da simulação';
-    if (md.evolutionPercentage >= 100 && month > 1) {
+    if (isHighEvolutionPhase) notes = 'Evolução acima de 100%';
+    if (isFinancingInstallmentMonth) notes = 'Início das prestações de financiamento';
+    if (md.evolutionPercentage >= 100 && !isHighEvolutionPhase && !isFinancingInstallmentMonth && month > 1) {
       const prevEvolution = getMonthlyEvolutionPercentage(empreendimento, md.monthIndex - 1);
       if (prevEvolution < 100) notes = 'Previsão de Habite-se';
     }
-    if (md.evolutionPercentage >= 100) notes = notes || 'Obra concluída';
+    if (md.evolutionPercentage >= 100 && !isHighEvolutionPhase && !isFinancingInstallmentMonth) notes = notes || 'Obra concluída';
     if (isConstructionFeeOverLimit) notes = 'ALERTA: Taxa de obra > capacidade';
     if (balloon) notes = balloon.label;
     if (remainingProSoluto <= 0 && proSolutoPayment > 0) notes = 'Última parcela Pró-Soluto';

@@ -372,13 +372,19 @@ export default function AdminEmpreendimentos() {
                           const val = e.target.value;
                           if (!val) return;
                           const startDate = `${val}-01`;
-                          const newMonth = parseInt(val.split('-')[1]) - 1;
-                          setEvolution(prev => prev.map((entry, i) =>
-                            i < newMonth ? { ...entry, percentage: 0 } : entry
-                          ));
+                          const newOffset = parseInt(val.split('-')[1]) - 1;
+                          const oldOffset = getConstructionStartOffset(selectedEmp?.start_date || null);
+                          setEvolution(prev => {
+                            const values = prev.slice(oldOffset).map(entry => entry.percentage);
+                            return prev.map((entry, i) => {
+                              if (i < newOffset) return { ...entry, percentage: 0 };
+                              const valueIdx = i - newOffset;
+                              return { ...entry, percentage: valueIdx < values.length ? values[valueIdx] : 0 };
+                            });
+                          });
                           await supabase.from('empreendimentos').update({ start_date: startDate } as any).eq('id', selectedId!);
                           await fetchEmpreendimentos();
-                        }}
+                        }
                         className="h-7 w-36 text-xs"
                       />
                     </div>

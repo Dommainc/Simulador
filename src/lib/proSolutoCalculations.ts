@@ -179,7 +179,7 @@ export function generateIncomeBasedProSolutoFlow(
 
     let constructionFee = 0;
     const isWithinConstructionPeriod = month >= construction_start_month;
-    if (isWithinConstructionPeriod && evolutionPercentage > 0 && evolutionPercentage < 100 && summary.financedValue > 0) {
+    if (isWithinConstructionPeriod && evolutionPercentage > 0 && evolutionPercentage !== 100 && summary.financedValue > 0) {
       constructionFee = (summary.financedValue * (evolutionPercentage / 100)) * monthlyInterestRate * SAFETY_BUFFER;
     }
 

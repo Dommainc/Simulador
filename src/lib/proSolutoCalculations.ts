@@ -419,7 +419,7 @@ export function generateIncomeBasedProSolutoFlow(
       totalPaid += balloon.amount;
     }
 
-    const total = proSolutoPayment + md.constructionFee + (balloon?.amount || 0);
+    const total = proSolutoPayment + md.constructionFee + (balloon?.amount || 0) + financingInstallment;
     const actualCommitment = totalFamilyIncome > 0
       ? (total / totalFamilyIncome) * 100
       : 0;

@@ -373,9 +373,11 @@ export default function AdminEmpreendimentos() {
                           if (!val) return;
                           const startDate = `${val}-01`;
                           const newOffset = parseInt(val.split('-')[1]) - 1;
-                          const oldOffset = getConstructionStartOffset(selectedEmp?.start_date || null);
                           setEvolution(prev => {
-                            const values = prev.slice(oldOffset).map(entry => entry.percentage);
+                            // Find where actual data starts (first non-zero value)
+                            const firstNonZero = prev.findIndex(e => e.percentage > 0);
+                            const dataStart = firstNonZero >= 0 ? firstNonZero : 0;
+                            const values = prev.slice(dataStart).map(entry => entry.percentage);
                             return prev.map((entry, i) => {
                               if (i < newOffset) return { ...entry, percentage: 0 };
                               const valueIdx = i - newOffset;

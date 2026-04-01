@@ -605,13 +605,19 @@ export function CalculationsStep() {
                           )}
                         </td>
                         <td className="text-right">
-                          {isManualMode ? (
+                          {row.isFinancingInstallmentMonth && financingInstallmentValue > 0 ? (
+                            <span className="font-mono text-blue-700 font-semibold">
+                              {formatCurrency(Math.round(financingInstallmentValue * 100) / 100)}
+                              <span className="text-[10px] text-blue-500 ml-1">(financ.)</span>
+                            </span>
+                          ) : isManualMode ? (
                             <span className="font-mono text-muted-foreground">
                               {constructionFeeValue > 0 ? formatCurrency(Math.round(constructionFeeValue * 100) / 100) : '-'}
                             </span>
                           ) : (
-                            <span className="font-mono">
+                            <span className={`font-mono ${row.isHighEvolutionPhase ? 'text-amber-700 font-semibold' : ''}`}>
                               {row.constructionFee > 0 ? formatCurrency(Math.round(row.constructionFee * 100) / 100) : '-'}
+                              {row.isHighEvolutionPhase && <span className="text-[10px] text-amber-500 ml-1">(&gt;100%)</span>}
                             </span>
                           )}
                         </td>

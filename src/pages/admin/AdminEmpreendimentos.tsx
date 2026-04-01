@@ -345,17 +345,23 @@ export default function AdminEmpreendimentos() {
                     <CardTitle className="text-lg">{selectedEmp?.name}</CardTitle>
                     <p className="text-xs text-muted-foreground mt-1">{evolution.length} meses no cronograma</p>
                     <div className="flex items-center gap-2 mt-2">
-                      <Label className="text-xs text-muted-foreground whitespace-nowrap">Início da obra:</Label>
+                      <Label className="text-xs text-muted-foreground whitespace-nowrap">Ano de início da obra:</Label>
                       <Input
-                        type="date"
-                        value={selectedEmp?.start_date || ''}
+                        type="number"
+                        min={2020}
+                        max={2040}
+                        value={selectedEmp?.start_date ? parseInt(selectedEmp.start_date.split('-')[0]) : new Date().getFullYear()}
                         onChange={async (e) => {
-                          const val = e.target.value;
-                          await supabase.from('empreendimentos').update({ start_date: val || null } as any).eq('id', selectedId!);
+                          const year = parseInt(e.target.value);
+                          if (!year || year < 2000 || year > 2099) return;
+                          const januaryFirst = `${year}-01-01`;
+                          await supabase.from('empreendimentos').update({ start_date: januaryFirst } as any).eq('id', selectedId!);
                           await fetchEmpreendimentos();
                         }}
-                        className="h-7 w-40 text-xs"
+                        className="h-7 w-24 text-xs"
+                        placeholder="2026"
                       />
+                      <span className="text-xs text-muted-foreground">(sempre Janeiro)</span>
                     </div>
                   </div>
                   <div className="flex gap-2">

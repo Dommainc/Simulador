@@ -380,10 +380,15 @@ export function generateIncomeBasedProSolutoFlow(
   let remainingProSoluto = proSolutoForRegular;
   let totalPaid = 0;
   let monthsToPayOff = 0;
+  let hadHighEvolution = false;
 
   for (let month = 1; month <= totalMonths; month++) {
     const md = monthData[month - 1];
-    const isConstructionFeeOverLimit = md.constructionFee > monthlyIncomeCeiling;
+    if (md.evolutionPercentage > 100) hadHighEvolution = true;
+    const isHighEvolutionPhase = md.evolutionPercentage > 100;
+    const isFinancingInstallmentMonth = hadHighEvolution && md.evolutionPercentage === 100;
+    const financingInstallment = isFinancingInstallmentMonth ? (summary.firstInstallment || 0) : 0;
+    const isConstructionFeeOverLimit = !isHighEvolutionPhase && md.constructionFee > monthlyIncomeCeiling;
 
     let proSolutoPayment = 0;
     if (md.isWithinEntryTerm && remainingProSoluto > 0) {

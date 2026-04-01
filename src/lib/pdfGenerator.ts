@@ -453,8 +453,8 @@ function renderFlowPages(doc: jsPDF, data: PdfData, logoIconData: string | null)
     if (yearStr !== lastYear) {
       lastYear = yearStr;
       tableBody.push([
-        { content: `— ${yearStr} —`, styles: { fontStyle: 'bold', fillColor: [...GRAY_BORDER], textColor: [...NAVY], colSpan: 6, halign: 'center' } } as any,
-        '', '', '', '', '',
+        { content: `— ${yearStr} —`, styles: { fontStyle: 'bold', fillColor: [...GRAY_BORDER], textColor: [...NAVY], colSpan: 5, halign: 'center' } } as any,
+        '', '', '', '',
       ]);
     }
 
@@ -464,7 +464,6 @@ function renderFlowPages(doc: jsPDF, data: PdfData, logoIconData: string | null)
       row.proSolutoPayment > 0 ? formatCurrency(Math.round(row.proSolutoPayment * 100) / 100) : '—',
       row.constructionFee > 0 ? formatCurrency(Math.round(row.constructionFee * 100) / 100) : '—',
       formatCurrency(Math.round(row.total * 100) / 100),
-      row.notes || '',
     ]);
   }
 

@@ -160,7 +160,19 @@ export function generateIncomeBasedProSolutoFlow(
   const commitmentPercentage = getCommitmentPercentage(has_guarantor);
   const monthlyIncomeCeiling = calculateMonthlyIncomeCeiling(totalFamilyIncome, has_guarantor);
   
-  const totalMonths = Math.max(entry_term_months, constructionMonths + 6);
+  // Calculate the offset between simulation start and empreendimento start
+  // so totalMonths extends far enough to include financing after construction ends
+  let constructionOffset = 0;
+  if (empreendimento?.startDate) {
+    const empStart = new Date(empreendimento.startDate);
+    const yearDiff = empStart.getFullYear() - startDate.getFullYear();
+    const monthDiff = empStart.getMonth() - startDate.getMonth();
+    constructionOffset = Math.max(0, yearDiff * 12 + monthDiff);
+  }
+  
+  const effectiveConstructionEnd = constructionMonths + constructionOffset;
+  // Include extra months after construction for financing installments
+  const totalMonths = Math.max(entry_term_months, effectiveConstructionEnd + 12);
   const MINIMUM_PRO_SOLUTO = 100;
 
   // --- PHASE 1: Pre-calculate all construction fees ---
@@ -376,12 +388,19 @@ export function generateIncomeBasedProSolutoFlow(
   const scaledPayments = regularPayments.map(p => p * scaleFactor);
 
   // --- PHASE 6: Pre-scan to find the LAST month with evolution > 100% ---
-  // Financing only starts AFTER the last >100% peak, when evolution returns to 100%.
+  // AND the FIRST month where evolution reaches exactly 100% (obra concluída).
+  // Financing only starts AFTER construction completes:
+  //   - If there are >100% phases: after the last >100% month when it returns to 100%
+  //   - If there are NO >100% phases: at the first month where evolution = 100%
   let lastHighEvolutionMonth = -1;
+  let firstCompletionMonth = -1;
   for (let month = 1; month <= totalMonths; month++) {
     const md = monthData[month - 1];
     if (md.evolutionPercentage > 100) {
       lastHighEvolutionMonth = month;
+    }
+    if (md.evolutionPercentage === 100 && firstCompletionMonth === -1) {
+      firstCompletionMonth = month;
     }
   }
 
@@ -394,10 +413,20 @@ export function generateIncomeBasedProSolutoFlow(
   for (let month = 1; month <= totalMonths; month++) {
     const md = monthData[month - 1];
     const isHighEvolutionPhase = md.evolutionPercentage > 100;
-    // Financing starts only after the LAST >100% month, when evolution returns to 100%
-    const isFinancingInstallmentMonth = lastHighEvolutionMonth > 0 
-      && month > lastHighEvolutionMonth 
-      && md.evolutionPercentage === 100;
+    
+    // Financing installment logic:
+    // Case 1: Has >100% phases → starts after last >100% month when back to 100%
+    // Case 2: No >100% phases → starts at first month with 100% evolution
+    let isFinancingInstallmentMonth = false;
+    if (md.evolutionPercentage === 100 && summary.firstInstallment > 0) {
+      if (lastHighEvolutionMonth > 0) {
+        // Case 1: after last high evolution peak
+        isFinancingInstallmentMonth = month > lastHighEvolutionMonth;
+      } else if (firstCompletionMonth > 0) {
+        // Case 2: no >100% phases, start at first 100%
+        isFinancingInstallmentMonth = month >= firstCompletionMonth;
+      }
+    }
     const financingInstallment = isFinancingInstallmentMonth ? (summary.firstInstallment || 0) : 0;
     const isConstructionFeeOverLimit = !isHighEvolutionPhase && md.constructionFee > monthlyIncomeCeiling;
 

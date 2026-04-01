@@ -77,6 +77,7 @@ export default function AdminEmpreendimentos() {
   const [fillFrom, setFillFrom] = useState(0);
   const [fillTo, setFillTo] = useState(100);
   const [fillOver, setFillOver] = useState(24);
+  const [fillStartMonth, setFillStartMonth] = useState(1);
 
   const fetchEmpreendimentos = useCallback(async () => {
     try {

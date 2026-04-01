@@ -33,13 +33,23 @@ const MONTH_NAMES = [
   'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
 ];
 
+/** Calendar always starts in January of the year from start_date */
 function formatMonthLabel(monthIndex: number, startDate: string | null): string {
   if (!startDate) return `Mês ${monthIndex + 1}`;
   const d = new Date(startDate + 'T12:00:00');
-  const totalMonth = d.getMonth() + monthIndex;
-  const year = d.getFullYear() + Math.floor(totalMonth / 12);
-  const month = ((totalMonth % 12) + 12) % 12;
-  return `${MONTH_NAMES[month]} ${year}`;
+  const year = d.getFullYear();
+  // Calendar always starts in January regardless of start_date month
+  const totalMonth = monthIndex; // 0 = January
+  const displayYear = year + Math.floor(totalMonth / 12);
+  const displayMonth = ((totalMonth % 12) + 12) % 12;
+  return `${MONTH_NAMES[displayMonth]} ${displayYear}`;
+}
+
+/** Returns the 0-based month offset where construction starts (e.g. March = 2) */
+function getConstructionStartOffset(startDate: string | null): number {
+  if (!startDate) return 0;
+  const d = new Date(startDate + 'T12:00:00');
+  return d.getMonth(); // 0=Jan, 1=Feb, ...
 }
 
 function getStatus(evolution: EvolutionEntry[]): EmpStatus {

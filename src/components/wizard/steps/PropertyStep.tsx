@@ -119,14 +119,6 @@ export function PropertyStep() {
                   ))}
                 </SelectContent>
               </Select>
-              {property.empreendimento_id && (
-                <p className="text-xs text-muted-foreground mt-1">
-                  Prazo de obra:{' '}
-                {empreendimentos.find((e) => e.id === property.empreendimento_id)
-                    ?.constructionMonths || 0}{' '}
-                  meses
-                </p>
-              )}
             </div>
           </CardContent>
         </Card>

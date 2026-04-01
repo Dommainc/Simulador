@@ -764,6 +764,22 @@ export function CalculationsStep() {
             </Alert>
           )}
 
+          {/* Legend */}
+          <div className="mt-3 flex flex-wrap gap-3 text-xs text-muted-foreground">
+            <span className="flex items-center gap-1">
+              <span className="inline-block w-3 h-3 rounded bg-blue-200 border border-blue-400" />
+              Prestação de financiamento
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="inline-block w-3 h-3 rounded bg-amber-100 border border-amber-300" />
+              Evolução acima de 100% (taxa normal)
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="inline-block w-3 h-3 rounded bg-muted/60 border border-border" />
+              Obra concluída
+            </span>
+          </div>
+
           {/* Footnote */}
           <p className="text-xs text-muted-foreground mt-4 italic">
             A Taxa de Obra é um valor estimado baseado na evolução física da obra e na liberação de recursos pelo banco, 

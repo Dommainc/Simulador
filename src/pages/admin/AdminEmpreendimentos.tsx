@@ -420,7 +420,9 @@ export default function AdminEmpreendimentos() {
 
                 {/* Toolbar */}
                 <div className="flex flex-wrap items-center gap-2 text-xs bg-muted/50 rounded-lg p-2">
-                  <span className="text-muted-foreground">Preencher de</span>
+                  <span className="text-muted-foreground">A partir do mês</span>
+                  <Input type="number" value={fillStartMonth} min={1} max={evolution.length} onChange={(e) => setFillStartMonth(parseInt(e.target.value) || 1)} className="h-7 w-14 text-xs text-center px-1" />
+                  <span className="text-muted-foreground">preencher de</span>
                   <Input type="number" value={fillFrom} onChange={(e) => setFillFrom(parseFloat(e.target.value) || 0)} className="h-7 w-14 text-xs text-center px-1" />
                   <span className="text-muted-foreground">até</span>
                   <Input type="number" value={fillTo} onChange={(e) => setFillTo(parseFloat(e.target.value) || 100)} className="h-7 w-14 text-xs text-center px-1" />

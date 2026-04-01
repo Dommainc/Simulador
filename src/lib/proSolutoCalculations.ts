@@ -449,6 +449,9 @@ export function generateIncomeBasedProSolutoFlow(
       incomeCommitmentPercentage: actualCommitment,
       isConstructionFeeOverLimit,
       notes,
+      isHighEvolutionPhase,
+      isFinancingInstallmentMonth,
+      financingInstallment,
     });
   }
 

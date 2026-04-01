@@ -573,7 +573,11 @@ export function CalculationsStep() {
                       <tr
                         key={row.month}
                         className={`h-12 ${
-                          row.isConstructionFeeOverLimit
+                          row.isFinancingInstallmentMonth
+                            ? 'bg-blue-50 border-l-2 border-blue-400'
+                            : row.isHighEvolutionPhase
+                            ? 'bg-amber-50'
+                            : row.isConstructionFeeOverLimit
                             ? 'bg-destructive/20 text-destructive'
                             : isOverCeiling && isManualMode
                             ? 'bg-warning/20'

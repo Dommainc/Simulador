@@ -453,8 +453,8 @@ function renderFlowPages(doc: jsPDF, data: PdfData, logoIconData: string | null)
     if (yearStr !== lastYear) {
       lastYear = yearStr;
       tableBody.push([
-        { content: `— ${yearStr} —`, styles: { fontStyle: 'bold', fillColor: [...GRAY_BORDER], textColor: [...NAVY], colSpan: 6, halign: 'center' } } as any,
-        '', '', '', '', '',
+        { content: `— ${yearStr} —`, styles: { fontStyle: 'bold', fillColor: [...GRAY_BORDER], textColor: [...NAVY], colSpan: 5, halign: 'center' } } as any,
+        '', '', '', '',
       ]);
     }
 
@@ -464,13 +464,12 @@ function renderFlowPages(doc: jsPDF, data: PdfData, logoIconData: string | null)
       row.proSolutoPayment > 0 ? formatCurrency(Math.round(row.proSolutoPayment * 100) / 100) : '—',
       row.constructionFee > 0 ? formatCurrency(Math.round(row.constructionFee * 100) / 100) : '—',
       formatCurrency(Math.round(row.total * 100) / 100),
-      row.notes || '',
     ]);
   }
 
   autoTable(doc, {
     startY: y,
-    head: [['Mês', 'Data', 'Pró-Soluto', 'Previsão de Tx de Obra', 'Total Comprometido', 'Obs.']],
+    head: [['Mês', 'Data', 'Pró-Soluto', 'Previsão de Tx de Obra', 'Total Comprometido']],
     body: tableBody,
     theme: 'plain',
     styles: {
@@ -489,12 +488,11 @@ function renderFlowPages(doc: jsPDF, data: PdfData, logoIconData: string | null)
       halign: 'center',
     },
     columnStyles: {
-      0: { halign: 'center', cellWidth: 12 },
-      1: { halign: 'left', cellWidth: 28 },
-      2: { halign: 'right', cellWidth: 32 },
-      3: { halign: 'right', cellWidth: 38 },
-      4: { halign: 'right', cellWidth: 38, fontStyle: 'bold' },
-      5: { halign: 'left', cellWidth: 'auto', fontSize: 7 },
+      0: { halign: 'center', cellWidth: 14 },
+      1: { halign: 'left', cellWidth: 32 },
+      2: { halign: 'right', cellWidth: 40 },
+      3: { halign: 'right', cellWidth: 46 },
+      4: { halign: 'right', cellWidth: 'auto', fontStyle: 'bold' },
     },
     alternateRowStyles: {
       fillColor: [...GRAY_BG],

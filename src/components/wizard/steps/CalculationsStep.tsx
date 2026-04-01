@@ -552,7 +552,7 @@ export function CalculationsStep() {
                      <th className="text-right text-primary-foreground border-b-2 border-primary-foreground/20">Previsão de Taxa de Obra</th>
                      <th className="text-right font-bold text-primary-foreground border-b-2 border-primary-foreground/20">Total Comprometido</th>
                     <th className="text-right text-primary-foreground border-b-2 border-primary-foreground/20">Comprometimento</th>
-                    <th className="text-left text-primary-foreground border-b-2 border-primary-foreground/20">Obs.</th>
+                    
                     {isManualMode && (
                       <th className="w-16 text-center text-primary-foreground border-b-2 border-primary-foreground/20">Ações</th>
                     )}
@@ -617,7 +617,6 @@ export function CalculationsStep() {
                           ) : (
                             <span className={`font-mono ${row.isHighEvolutionPhase ? 'text-amber-700 font-semibold' : ''}`}>
                               {row.constructionFee > 0 ? formatCurrency(Math.round(row.constructionFee * 100) / 100) : '-'}
-                              {row.isHighEvolutionPhase && <span className="text-[10px] text-amber-500 ml-1">(&gt;100%)</span>}
                             </span>
                           )}
                         </td>
@@ -631,27 +630,6 @@ export function CalculationsStep() {
                           >
                             {formatPercentage(rowCommitment, 1)}
                           </Badge>
-                        </td>
-                        <td className="text-xs text-muted-foreground text-left">
-                          {isManualMode ? (
-                            <Input
-                              type="text"
-                              value={row.manualNotes ?? row.notes ?? ''}
-                              onChange={(e) => updateRow(row.month, 'notes', e.target.value)}
-                              className="w-full h-8 text-xs"
-                              placeholder="Observação..."
-                            />
-                          ) : (
-                            <>
-                              {row.isConstructionFeeOverLimit && (
-                                <span className="flex items-center gap-1 text-destructive font-medium">
-                                  <AlertTriangle className="h-3 w-3" />
-                                  Taxa &gt; Teto
-                                </span>
-                              )}
-                              {!row.isConstructionFeeOverLimit && row.notes}
-                            </>
-                          )}
                         </td>
                         {isManualMode && (
                           <td className="text-center">

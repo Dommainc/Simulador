@@ -33,13 +33,23 @@ const MONTH_NAMES = [
   'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
 ];
 
+/** Calendar always starts in January of the year from start_date */
 function formatMonthLabel(monthIndex: number, startDate: string | null): string {
   if (!startDate) return `Mês ${monthIndex + 1}`;
   const d = new Date(startDate + 'T12:00:00');
-  const totalMonth = d.getMonth() + monthIndex;
-  const year = d.getFullYear() + Math.floor(totalMonth / 12);
-  const month = ((totalMonth % 12) + 12) % 12;
-  return `${MONTH_NAMES[month]} ${year}`;
+  const year = d.getFullYear();
+  // Calendar always starts in January regardless of start_date month
+  const totalMonth = monthIndex; // 0 = January
+  const displayYear = year + Math.floor(totalMonth / 12);
+  const displayMonth = ((totalMonth % 12) + 12) % 12;
+  return `${MONTH_NAMES[displayMonth]} ${displayYear}`;
+}
+
+/** Returns the 0-based month offset where construction starts (e.g. March = 2) */
+function getConstructionStartOffset(startDate: string | null): number {
+  if (!startDate) return 0;
+  const d = new Date(startDate + 'T12:00:00');
+  return d.getMonth(); // 0=Jan, 1=Feb, ...
 }
 
 function getStatus(evolution: EvolutionEntry[]): EmpStatus {
@@ -440,32 +450,49 @@ export default function AdminEmpreendimentos() {
                 {/* Grid de meses */}
                 <ScrollArea className="h-[400px]">
                   <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2">
-                    {evolution.map(entry => (
-                      <div
-                        key={entry.month_index}
-                        className={`rounded-lg border p-2 text-center transition-colors ${
-                          entry.percentage >= 100 ? 'border-green-200 bg-green-50' : 'border-border bg-muted/30'
-                        } focus-within:border-primary`}
-                      >
-                        <p className={`text-[10px] font-medium mb-1 ${
-                          entry.percentage >= 100 ? 'text-green-600' : 'text-muted-foreground'
-                        }`}>
-                          {formatMonthLabel(entry.month_index, selectedEmp?.start_date || null)}
-                        </p>
-                        <input
-                          type="number"
-                          min="0"
-                          max="200"
-                          step="0.1"
-                          value={entry.percentage}
-                          onChange={(e) => updateEvolution(entry.month_index, parseFloat(e.target.value) || 0)}
-                          className={`w-full border-none bg-transparent text-sm font-semibold text-center outline-none ${
-                            entry.percentage >= 100 ? 'text-green-700' : 'text-foreground'
-                          }`}
-                        />
-                        <p className="text-[10px] text-muted-foreground">%</p>
-                      </div>
-                    ))}
+                    {evolution.map(entry => {
+                      const constructionOffset = getConstructionStartOffset(selectedEmp?.start_date || null);
+                      const isBeforeConstruction = entry.month_index < constructionOffset;
+                      return (
+                        <div
+                          key={entry.month_index}
+                          className={`rounded-lg border p-2 text-center transition-colors ${
+                            isBeforeConstruction
+                              ? 'border-border bg-muted/10 opacity-50'
+                              : entry.percentage >= 100
+                              ? 'border-green-200 bg-green-50'
+                              : 'border-border bg-muted/30'
+                          } focus-within:border-primary`}
+                        >
+                          <p className={`text-[10px] font-medium mb-1 ${
+                            isBeforeConstruction
+                              ? 'text-muted-foreground/50'
+                              : entry.percentage >= 100
+                              ? 'text-green-600'
+                              : 'text-muted-foreground'
+                          }`}>
+                            {formatMonthLabel(entry.month_index, selectedEmp?.start_date || null)}
+                          </p>
+                          <input
+                            type="number"
+                            min="0"
+                            max="200"
+                            step="0.1"
+                            value={entry.percentage}
+                            onChange={(e) => updateEvolution(entry.month_index, parseFloat(e.target.value) || 0)}
+                            disabled={isBeforeConstruction}
+                            className={`w-full border-none bg-transparent text-sm font-semibold text-center outline-none ${
+                              isBeforeConstruction
+                                ? 'text-muted-foreground/40'
+                                : entry.percentage >= 100
+                                ? 'text-green-700'
+                                : 'text-foreground'
+                            }`}
+                          />
+                          <p className="text-[10px] text-muted-foreground">%</p>
+                        </div>
+                      );
+                    })}
                   </div>
                 </ScrollArea>
               </CardContent>

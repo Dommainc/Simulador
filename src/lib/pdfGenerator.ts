@@ -469,7 +469,7 @@ function renderFlowPages(doc: jsPDF, data: PdfData, logoIconData: string | null)
 
   autoTable(doc, {
     startY: y,
-    head: [['Mês', 'Data', 'Pró-Soluto', 'Previsão de Tx de Obra', 'Total Comprometido', 'Obs.']],
+    head: [['Mês', 'Data', 'Pró-Soluto', 'Previsão de Tx de Obra', 'Total Comprometido']],
     body: tableBody,
     theme: 'plain',
     styles: {
@@ -488,12 +488,11 @@ function renderFlowPages(doc: jsPDF, data: PdfData, logoIconData: string | null)
       halign: 'center',
     },
     columnStyles: {
-      0: { halign: 'center', cellWidth: 12 },
-      1: { halign: 'left', cellWidth: 28 },
-      2: { halign: 'right', cellWidth: 32 },
-      3: { halign: 'right', cellWidth: 38 },
-      4: { halign: 'right', cellWidth: 38, fontStyle: 'bold' },
-      5: { halign: 'left', cellWidth: 'auto', fontSize: 7 },
+      0: { halign: 'center', cellWidth: 14 },
+      1: { halign: 'left', cellWidth: 32 },
+      2: { halign: 'right', cellWidth: 40 },
+      3: { halign: 'right', cellWidth: 46 },
+      4: { halign: 'right', cellWidth: 'auto', fontStyle: 'bold' },
     },
     alternateRowStyles: {
       fillColor: [...GRAY_BG],

@@ -631,27 +631,6 @@ export function CalculationsStep() {
                             {formatPercentage(rowCommitment, 1)}
                           </Badge>
                         </td>
-                        <td className="text-xs text-muted-foreground text-left">
-                          {isManualMode ? (
-                            <Input
-                              type="text"
-                              value={row.manualNotes ?? row.notes ?? ''}
-                              onChange={(e) => updateRow(row.month, 'notes', e.target.value)}
-                              className="w-full h-8 text-xs"
-                              placeholder="Observação..."
-                            />
-                          ) : (
-                            <>
-                              {row.isConstructionFeeOverLimit && (
-                                <span className="flex items-center gap-1 text-destructive font-medium">
-                                  <AlertTriangle className="h-3 w-3" />
-                                  Taxa &gt; Teto
-                                </span>
-                              )}
-                              {!row.isConstructionFeeOverLimit && row.notes}
-                            </>
-                          )}
-                        </td>
                         {isManualMode && (
                           <td className="text-center">
                             <div className="flex items-center justify-center gap-1">

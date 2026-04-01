@@ -139,9 +139,16 @@ export default function AdminEmpreendimentos() {
   };
 
   const handleFillRange = () => {
-    const n = Math.min(fillOver, evolution.length);
-    const step = (fillTo - fillFrom) / n;
-    setEvolution(prev => prev.map((e, i) => i < n ? { ...e, percentage: parseFloat((fillFrom + step * (i + 1)).toFixed(2)) } : e));
+    const startIdx = Math.max(0, fillStartMonth - 1);
+    const endIdx = Math.min(startIdx + fillOver, evolution.length);
+    const n = endIdx - startIdx;
+    if (n <= 0) return;
+    const step = n > 1 ? (fillTo - fillFrom) / (n - 1) : 0;
+    setEvolution(prev => prev.map((e, i) => {
+      if (i < startIdx || i >= endIdx) return e;
+      const localIdx = i - startIdx;
+      return { ...e, percentage: parseFloat((fillFrom + step * localIdx).toFixed(2)) };
+    }));
   };
 
   const handleClear = () => {

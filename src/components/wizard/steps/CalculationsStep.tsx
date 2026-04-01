@@ -552,7 +552,7 @@ export function CalculationsStep() {
                      <th className="text-right text-primary-foreground border-b-2 border-primary-foreground/20">Previsão de Taxa de Obra</th>
                      <th className="text-right font-bold text-primary-foreground border-b-2 border-primary-foreground/20">Total Comprometido</th>
                     <th className="text-right text-primary-foreground border-b-2 border-primary-foreground/20">Comprometimento</th>
-                    <th className="text-left text-primary-foreground border-b-2 border-primary-foreground/20">Obs.</th>
+                    
                     {isManualMode && (
                       <th className="w-16 text-center text-primary-foreground border-b-2 border-primary-foreground/20">Ações</th>
                     )}

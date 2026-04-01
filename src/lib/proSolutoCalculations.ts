@@ -375,18 +375,29 @@ export function generateIncomeBasedProSolutoFlow(
   const scaleFactor = totalRegularCapacity > 0 ? proSolutoForRegular / totalRegularCapacity : 0;
   const scaledPayments = regularPayments.map(p => p * scaleFactor);
 
-  // --- PHASE 6: Generate flow ---
+  // --- PHASE 6: Pre-scan to find the LAST month with evolution > 100% ---
+  // Financing only starts AFTER the last >100% peak, when evolution returns to 100%.
+  let lastHighEvolutionMonth = -1;
+  for (let month = 1; month <= totalMonths; month++) {
+    const md = monthData[month - 1];
+    if (md.evolutionPercentage > 100) {
+      lastHighEvolutionMonth = month;
+    }
+  }
+
+  // --- Generate flow ---
   const flow: ProSolutoFlowRow[] = [];
   let remainingProSoluto = proSolutoForRegular;
   let totalPaid = 0;
   let monthsToPayOff = 0;
-  let hadHighEvolution = false;
 
   for (let month = 1; month <= totalMonths; month++) {
     const md = monthData[month - 1];
-    if (md.evolutionPercentage > 100) hadHighEvolution = true;
     const isHighEvolutionPhase = md.evolutionPercentage > 100;
-    const isFinancingInstallmentMonth = hadHighEvolution && md.evolutionPercentage === 100;
+    // Financing starts only after the LAST >100% month, when evolution returns to 100%
+    const isFinancingInstallmentMonth = lastHighEvolutionMonth > 0 
+      && month > lastHighEvolutionMonth 
+      && md.evolutionPercentage === 100;
     const financingInstallment = isFinancingInstallmentMonth ? (summary.firstInstallment || 0) : 0;
     const isConstructionFeeOverLimit = !isHighEvolutionPhase && md.constructionFee > monthlyIncomeCeiling;
 
@@ -428,7 +439,7 @@ export function generateIncomeBasedProSolutoFlow(
     let notes = '';
     if (month === 1) notes = 'Início da simulação';
     if (isHighEvolutionPhase) notes = 'Evolução acima de 100%';
-    if (isFinancingInstallmentMonth) notes = 'Início das prestações de financiamento';
+    if (isFinancingInstallmentMonth) notes = 'Prestação de financiamento';
     if (md.evolutionPercentage >= 100 && !isHighEvolutionPhase && !isFinancingInstallmentMonth && month > 1) {
       const prevEvolution = getMonthlyEvolutionPercentage(empreendimento, md.monthIndex - 1);
       if (prevEvolution < 100) notes = 'Previsão de Habite-se';

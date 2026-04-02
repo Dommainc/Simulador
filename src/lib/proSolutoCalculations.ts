@@ -420,12 +420,20 @@ export function generateIncomeBasedProSolutoFlow(
     // Case 2: No >100% phases → starts at first month with 100% evolution
     let isFinancingInstallmentMonth = false;
     if (md.evolutionPercentage === 100 && summary.firstInstallment > 0) {
-      if (lastHighEvolutionMonth > 0) {
-        // Case 1: after last high evolution peak
-        isFinancingInstallmentMonth = month > lastHighEvolutionMonth;
-      } else if (firstCompletionMonth > 0) {
-        // Case 2: no >100% phases, start at first 100%
-        isFinancingInstallmentMonth = month >= firstCompletionMonth;
+      // Only mark as financing month if the monthIndex is within the configured evolution array
+      const isWithinConfiguredData =
+        !empreendimento ||
+        empreendimento.monthlyEvolutionPercentages.length === 0 ||
+        md.monthIndex < empreendimento.monthlyEvolutionPercentages.length;
+
+      if (isWithinConfiguredData) {
+        if (lastHighEvolutionMonth > 0) {
+          // Case 1: after last high evolution peak
+          isFinancingInstallmentMonth = month > lastHighEvolutionMonth;
+        } else if (firstCompletionMonth > 0) {
+          // Case 2: no >100% phases, start at first 100%
+          isFinancingInstallmentMonth = month >= firstCompletionMonth;
+        }
       }
     }
     const financingInstallment = isFinancingInstallmentMonth ? (summary.firstInstallment || 0) : 0;

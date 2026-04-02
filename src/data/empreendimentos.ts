@@ -73,9 +73,12 @@ export function getMonthIndexFromDate(
 ): number {
   if (!empreendimento) return -1;
   
+  // The evolution array always starts from January of the start_date's year,
+  // so we use Jan 1 of that year as the base reference — NOT the start_date itself.
   const startDate = new Date(empreendimento.startDate);
-  const yearDiff = date.getFullYear() - startDate.getFullYear();
-  const monthDiff = date.getMonth() - startDate.getMonth();
+  const calendarBase = new Date(startDate.getFullYear(), 0, 1); // January 1st
+  const yearDiff = date.getFullYear() - calendarBase.getFullYear();
+  const monthDiff = date.getMonth() - calendarBase.getMonth();
   
   return yearDiff * 12 + monthDiff;
 }

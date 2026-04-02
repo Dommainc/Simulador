@@ -160,13 +160,14 @@ export function generateIncomeBasedProSolutoFlow(
   const commitmentPercentage = getCommitmentPercentage(has_guarantor);
   const monthlyIncomeCeiling = calculateMonthlyIncomeCeiling(totalFamilyIncome, has_guarantor);
   
-  // Calculate the offset between simulation start and empreendimento start
-  // so totalMonths extends far enough to include financing after construction ends
+  // Calculate the offset between simulation start and empreendimento calendar start
+  // The evolution array starts from January of the start_date's year
   let constructionOffset = 0;
   if (empreendimento?.startDate) {
-    const empStart = new Date(empreendimento.startDate);
-    const yearDiff = empStart.getFullYear() - startDate.getFullYear();
-    const monthDiff = empStart.getMonth() - startDate.getMonth();
+    const empStartYear = new Date(empreendimento.startDate).getFullYear();
+    const calendarBase = new Date(empStartYear, 0, 1); // January 1st of that year
+    const yearDiff = calendarBase.getFullYear() - startDate.getFullYear();
+    const monthDiff = calendarBase.getMonth() - startDate.getMonth();
     constructionOffset = Math.max(0, yearDiff * 12 + monthDiff);
   }
   

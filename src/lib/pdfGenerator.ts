@@ -8,7 +8,7 @@ import ativo19Url from '@/assets/ativo19.svg';
 import ativo20Url from '@/assets/ativo20.svg';
 
 // === BRAND COLORS (RGB) ===
-const NAVY: [number, number, number] = [26, 47, 94];
+const NAVY: [number, number, number] = [3, 77, 152]; // #034D98
 const NAVY_LIGHT: [number, number, number] = [45, 80, 140];
 const BLUE_MED: [number, number, number] = [45, 90, 158];
 const WHITE: [number, number, number] = [255, 255, 255];

@@ -87,10 +87,8 @@ export function SummaryStep({ actionsRef, initialSimulationId }: SummaryStepProp
   const maxTotal = totals.length > 0 ? Math.max(...totals) : 0;
   const maxCommitment = totalIncome > 0 ? (maxTotal / totalIncome) * 100 : 0;
   const isOverLimit = maxCommitment > commitmentPercentage;
-  const canExportPdf = !isOverLimit;
-  const pdfDisabledReason = isOverLimit
-    ? `Comprometimento de renda elevado (${maxCommitment.toFixed(1)}% > ${commitmentPercentage}%). Ajuste os valores antes de gerar o PDF.`
-    : '';
+  const canExportPdf = true;
+  const pdfDisabledReason = '';
 
   const mainClient = clients.find((c) => c.isMainProponent) || clients[0];
 
@@ -346,7 +344,7 @@ export function SummaryStep({ actionsRef, initialSimulationId }: SummaryStepProp
                   <tr>
                      <th className="text-center text-white font-bold">Mês</th>
                      <th className="text-center text-white font-bold">Data</th>
-                     <th className="text-center text-white font-bold">Pró-Soluto</th>
+                     <th className="text-center text-white font-bold">Entrada</th>
                      <th className="text-center text-white font-bold">Previsão de Tx de Obra</th>
                      <th className="text-right text-white font-bold">Total Comprometido</th>
                      <th className="text-center text-white font-bold">Obs.</th>
@@ -400,11 +398,14 @@ export function SummaryStep({ actionsRef, initialSimulationId }: SummaryStepProp
                           );
                         }
                         lastYear = yearStr;
-                        elements.push(
-                          <tr key={`year-${yearStr}`} style={{ backgroundColor: '#034D98' }}>
-                            <td className="text-white font-bold text-center" colSpan={6}>{yearStr}</td>
-                          </tr>
-                        );
+                         elements.push(
+                            <tr key={`year-${yearStr}`}>
+                             <td className="py-1 px-2">
+                               <span className="inline-block px-3 py-1 rounded text-white font-bold text-sm" style={{ backgroundColor: '#034D98' }}>{yearStr}</span>
+                             </td>
+                             <td></td><td></td><td></td><td></td><td></td>
+                           </tr>
+                         );
                       }
 
                       const displayProSoluto = row.isFinancingInstallmentMonth ? (row.financingInstallment ?? 0) : row.proSolutoPayment;

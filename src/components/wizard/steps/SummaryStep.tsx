@@ -186,7 +186,7 @@ export function SummaryStep({ actionsRef, initialSimulationId }: SummaryStepProp
           summary,
           flow,
           payment_flow_json: flow,
-          totalIncome,
+          totalFamilyIncome: totalIncome,
           monthlyIncomeCeiling,
           commitmentPercentage,
           hasResidualBalance,

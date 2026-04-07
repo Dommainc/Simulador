@@ -548,7 +548,7 @@ export function CalculationsStep() {
                   <tr>
                      <th className="w-16 text-center text-white font-bold border-b-2 border-white/20">Mês</th>
                      <th className="w-28 text-center text-white font-bold border-b-2 border-white/20">Data</th>
-                     <th className="text-center text-white font-bold border-b-2 border-white/20">Pró-Soluto</th>
+                     <th className="text-center text-white font-bold border-b-2 border-white/20">Entrada</th>
                      <th className="text-center text-white font-bold border-b-2 border-white/20">Previsão de Tx de Obra</th>
                      <th className="text-right text-white font-bold border-b-2 border-white/20">Total Comprometido</th>
                      <th className="text-center text-white font-bold border-b-2 border-white/20">Obs.</th>
@@ -619,11 +619,15 @@ export function CalculationsStep() {
                           );
                         }
                         lastYear = yearStr;
-                        elements.push(
-                          <tr key={`year-${yearStr}`} style={{ backgroundColor: '#034D98' }}>
-                            <td className="text-white font-bold text-center" colSpan={isManualMode ? 8 : 7}>{yearStr}</td>
-                          </tr>
-                        );
+                         elements.push(
+                           <tr key={`year-${yearStr}`}>
+                             <td className="py-1 px-2">
+                               <span className="inline-block px-3 py-1 rounded text-white font-bold text-sm" style={{ backgroundColor: '#034D98' }}>{yearStr}</span>
+                             </td>
+                             <td></td><td></td><td></td><td></td><td></td><td></td>
+                             {isManualMode && <td></td>}
+                           </tr>
+                         );
                       }
 
                       const proSolutoValue = isManualMode ? (row.manualProSoluto ?? row.proSolutoPayment) : row.proSolutoPayment;

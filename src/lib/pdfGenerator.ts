@@ -547,7 +547,7 @@ function renderFlowPages(doc: jsPDF, data: PdfData, logoIconData: string | null)
 
   autoTable(doc, {
     startY: y,
-    head: [['Mês', 'Data', 'Pró-Soluto', 'Previsão de Tx de Obra', 'Total Comprometido']],
+    head: [['Mês', 'Data', 'Entrada', 'Previsão de Tx de Obra', 'Total Comprometido']],
     body: tableBody,
     theme: 'plain',
     styles: {

@@ -8,7 +8,7 @@ import ativo19Url from '@/assets/ativo19.svg';
 import ativo20Url from '@/assets/ativo20.svg';
 
 // === BRAND COLORS (RGB) ===
-const NAVY: [number, number, number] = [26, 47, 94];
+const NAVY: [number, number, number] = [3, 77, 152]; // #034D98
 const NAVY_LIGHT: [number, number, number] = [45, 80, 140];
 const BLUE_MED: [number, number, number] = [45, 90, 158];
 const WHITE: [number, number, number] = [255, 255, 255];
@@ -436,6 +436,8 @@ function renderPage1(doc: jsPDF, data: PdfData, logoIconData: string | null) {
 // ════════════════════════════════════════
 // PAGES 2-N — Payment Flow Table
 // ════════════════════════════════════════
+const FINANCING_BG: [number, number, number] = [219, 234, 254]; // #DBEAFE
+
 function renderFlowPages(doc: jsPDF, data: PdfData, logoIconData: string | null): number {
   doc.addPage();
   addStdHeader(doc, logoIconData);
@@ -445,27 +447,103 @@ function renderFlowPages(doc: jsPDF, data: PdfData, logoIconData: string | null)
 
   const tableBody: (string | { content: string; styles?: any })[][] = [];
   let lastYear = '';
+  const yearTotals: Record<string, { proSoluto: number; taxaObra: number; total: number }> = {};
+  let grandProSoluto = 0;
+  let grandTaxaObra = 0;
+  let grandTotal = 0;
 
-  for (const row of data.flow) {
+  // Filter out completely empty rows
+  const visibleRows = data.flow.filter(row => {
+    const financing = row.financingInstallment ?? 0;
+    return row.proSolutoPayment > 0 || row.constructionFee > 0 || financing > 0;
+  });
+
+  // Pre-compute year totals
+  visibleRows.forEach(row => {
+    const dateObj = new Date(row.date + 'T12:00:00');
+    const yr = dateObj.getFullYear().toString();
+    if (!yearTotals[yr]) yearTotals[yr] = { proSoluto: 0, taxaObra: 0, total: 0 };
+    const displayProSoluto = row.isFinancingInstallmentMonth ? (row.financingInstallment ?? 0) : row.proSolutoPayment;
+    const displayTaxaObra = row.isFinancingInstallmentMonth ? 0 : row.constructionFee;
+    const totalVal = displayProSoluto + displayTaxaObra;
+    yearTotals[yr].proSoluto += displayProSoluto;
+    yearTotals[yr].taxaObra += displayTaxaObra;
+    yearTotals[yr].total += totalVal;
+    grandProSoluto += displayProSoluto;
+    grandTaxaObra += displayTaxaObra;
+    grandTotal += totalVal;
+  });
+
+  // Track financing rows for styling
+  const financingRowIndices = new Set<number>();
+  const yearBadgeIndices = new Set<number>();
+  const subtotalIndices = new Set<number>();
+  let bodyIdx = 0;
+
+  for (const row of visibleRows) {
     const dateObj = new Date(row.date + 'T12:00:00');
     const yearStr = dateObj.getFullYear().toString();
 
     if (yearStr !== lastYear) {
+      // Subtotal for previous year
+      if (lastYear && yearTotals[lastYear]) {
+        subtotalIndices.add(bodyIdx);
+        tableBody.push([
+          '', '', '', '',
+          `Total ${formatCurrency(Math.round(yearTotals[lastYear].total * 100) / 100)}`,
+        ]);
+        bodyIdx++;
+      }
       lastYear = yearStr;
+      // Year badge
+      yearBadgeIndices.add(bodyIdx);
       tableBody.push([
-        { content: `— ${yearStr} —`, styles: { fontStyle: 'bold', fillColor: [...GRAY_BORDER], textColor: [...NAVY], colSpan: 5, halign: 'center' } } as any,
+        { content: yearStr, styles: { fontStyle: 'bold', fillColor: [...NAVY], textColor: [...WHITE], halign: 'center' } } as any,
         '', '', '', '',
       ]);
+      bodyIdx++;
+    }
+
+    const displayProSoluto = row.isFinancingInstallmentMonth ? (row.financingInstallment ?? 0) : row.proSolutoPayment;
+    const displayTaxaObra = row.isFinancingInstallmentMonth ? 0 : row.constructionFee;
+    const totalValue = displayProSoluto + displayTaxaObra;
+
+    // Obs inline in Total Comprometido column
+    let totalStr = formatCurrency(Math.round(totalValue * 100) / 100);
+    if (row.isFinancingInstallmentMonth) {
+      totalStr += ' (Prestação de financiamento)';
+      financingRowIndices.add(bodyIdx);
     }
 
     tableBody.push([
       row.month.toString(),
       formatDateFull(row.date),
-      row.proSolutoPayment > 0 ? formatCurrency(Math.round(row.proSolutoPayment * 100) / 100) : '—',
-      row.constructionFee > 0 ? formatCurrency(Math.round(row.constructionFee * 100) / 100) : '—',
-      formatCurrency(Math.round(row.total * 100) / 100),
+      displayProSoluto > 0 ? formatCurrency(Math.round(displayProSoluto * 100) / 100) : '—',
+      displayTaxaObra > 0 ? formatCurrency(Math.round(displayTaxaObra * 100) / 100) : '—',
+      totalStr,
     ]);
+    bodyIdx++;
   }
+
+  // Last year subtotal
+  if (lastYear && yearTotals[lastYear]) {
+    subtotalIndices.add(bodyIdx);
+    tableBody.push([
+      '', '', '', '',
+      `Total ${formatCurrency(Math.round(yearTotals[lastYear].total * 100) / 100)}`,
+    ]);
+    bodyIdx++;
+  }
+
+  // Grand total
+  const grandTotalIdx = bodyIdx;
+  subtotalIndices.add(bodyIdx);
+  tableBody.push([
+    'Total Geral', '',
+    formatCurrency(Math.round(grandProSoluto * 100) / 100),
+    formatCurrency(Math.round(grandTaxaObra * 100) / 100),
+    formatCurrency(Math.round(grandTotal * 100) / 100),
+  ]);
 
   autoTable(doc, {
     startY: y,
@@ -489,9 +567,9 @@ function renderFlowPages(doc: jsPDF, data: PdfData, logoIconData: string | null)
     },
     columnStyles: {
       0: { halign: 'center', cellWidth: 14 },
-      1: { halign: 'left', cellWidth: 32 },
-      2: { halign: 'right', cellWidth: 40 },
-      3: { halign: 'right', cellWidth: 46 },
+      1: { halign: 'center', cellWidth: 32 },
+      2: { halign: 'center', cellWidth: 40 },
+      3: { halign: 'center', cellWidth: 46 },
       4: { halign: 'right', cellWidth: 'auto', fontStyle: 'bold' },
     },
     alternateRowStyles: {
@@ -500,20 +578,33 @@ function renderFlowPages(doc: jsPDF, data: PdfData, logoIconData: string | null)
     margin: { left: MARGIN, right: MARGIN, bottom: 22, top: 24 },
     rowPageBreak: 'avoid',
     didParseCell(hookData) {
-      if (hookData.row.section === 'body' && hookData.row.raw) {
-        const rawFirst = hookData.row.raw[0];
-        if (typeof rawFirst === 'object') return;
-        const flowIndex = data.flow.findIndex(r => r.month.toString() === rawFirst);
-        if (flowIndex >= 0) {
-          const flowRow = data.flow[flowIndex];
-          if (flowRow.isConstructionFeeOverLimit || flowRow.notes?.includes('ALERTA')) {
-            hookData.cell.styles.fillColor = [...ALERT_BG];
-            if (hookData.column.index === 4 || hookData.column.index === 5) {
-              hookData.cell.styles.textColor = [...ORANGE];
-              hookData.cell.styles.fontStyle = 'bold';
-            }
-          }
+      if (hookData.row.section !== 'body') return;
+      const ri = hookData.row.index;
+
+      // Year badge rows
+      if (yearBadgeIndices.has(ri)) {
+        if (hookData.column.index === 0) {
+          hookData.cell.styles.fillColor = [...NAVY];
+          hookData.cell.styles.textColor = [...WHITE];
+          hookData.cell.styles.fontStyle = 'bold';
+        } else {
+          hookData.cell.styles.fillColor = [...WHITE];
+          hookData.cell.styles.textColor = [...WHITE];
         }
+        return;
+      }
+
+      // Subtotal / grand total rows
+      if (subtotalIndices.has(ri)) {
+        hookData.cell.styles.fillColor = [...NAVY];
+        hookData.cell.styles.textColor = [...WHITE];
+        hookData.cell.styles.fontStyle = 'bold';
+        return;
+      }
+
+      // Financing rows — light blue
+      if (financingRowIndices.has(ri)) {
+        hookData.cell.styles.fillColor = [...FINANCING_BG];
       }
     },
     didDrawPage() {

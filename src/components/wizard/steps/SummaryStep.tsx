@@ -186,7 +186,7 @@ export function SummaryStep({ actionsRef, initialSimulationId }: SummaryStepProp
           summary,
           flow,
           payment_flow_json: flow,
-          totalIncome,
+          totalFamilyIncome: totalIncome,
           monthlyIncomeCeiling,
           commitmentPercentage,
           hasResidualBalance,
@@ -342,37 +342,133 @@ export function SummaryStep({ actionsRef, initialSimulationId }: SummaryStepProp
           <CardContent>
             <ScrollArea className="h-[400px] rounded-md border">
               <table className="table-flow">
-                <thead className="sticky top-0 z-10">
+                <thead className="sticky top-0 z-10" style={{ backgroundColor: '#034D98' }}>
                   <tr>
-                     <th className="text-left">Mês</th>
-                     <th className="text-left">Data</th>
-                     <th className="text-right">Parcela Pró-Soluto</th>
-                     <th className="text-right">Previsão de Taxa de Obra</th>
-                     <th className="text-right font-bold">Total Comprometido</th>
+                     <th className="text-center text-white font-bold">Mês</th>
+                     <th className="text-center text-white font-bold">Data</th>
+                     <th className="text-center text-white font-bold">Pró-Soluto</th>
+                     <th className="text-center text-white font-bold">Previsão de Tx de Obra</th>
+                     <th className="text-right text-white font-bold">Total Comprometido</th>
+                     <th className="text-center text-white font-bold">Obs.</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {flow.map((row) => (
-                    <tr key={row.month}>
-                         <td className="font-mono text-left">{row.month}</td>
-                         <td className="font-mono text-sm text-left">
-                           {new Date(row.date).toLocaleDateString('pt-BR', {
-                             day: '2-digit',
-                             month: '2-digit',
-                             year: 'numeric',
-                           })}
-                         </td>
-                         <td className="text-right font-mono">
-                           {row.proSolutoPayment > 0 ? formatCurrency(row.proSolutoPayment) : '-'}
-                         </td>
-                         <td className="text-right font-mono">
-                           {row.constructionFee > 0 ? formatCurrency(row.constructionFee) : '-'}
-                         </td>
-                         <td className="text-right font-mono font-bold">
-                           {formatCurrency(row.total)}
-                         </td>
-                    </tr>
-                  ))}
+                  {(() => {
+                    let lastYear = '';
+                    const yearTotals: Record<string, { proSoluto: number; taxaObra: number; total: number }> = {};
+                    let grandProSoluto = 0;
+                    let grandTaxaObra = 0;
+                    let grandTotal = 0;
+
+                    const visibleRows = flow.filter((row: any) => {
+                      const financingVal = row.financingInstallment ?? 0;
+                      return row.proSolutoPayment > 0 || row.constructionFee > 0 || financingVal > 0;
+                    });
+
+                    visibleRows.forEach((row: any) => {
+                      const dateObj = new Date(row.date + 'T12:00:00');
+                      const yearStr = dateObj.getFullYear().toString();
+                      if (!yearTotals[yearStr]) yearTotals[yearStr] = { proSoluto: 0, taxaObra: 0, total: 0 };
+                      const displayProSoluto = row.isFinancingInstallmentMonth ? (row.financingInstallment ?? 0) : row.proSolutoPayment;
+                      const displayTaxaObra = row.isFinancingInstallmentMonth ? 0 : row.constructionFee;
+                      const totalValue = displayProSoluto + displayTaxaObra;
+                      yearTotals[yearStr].proSoluto += displayProSoluto;
+                      yearTotals[yearStr].taxaObra += displayTaxaObra;
+                      yearTotals[yearStr].total += totalValue;
+                      grandProSoluto += displayProSoluto;
+                      grandTaxaObra += displayTaxaObra;
+                      grandTotal += totalValue;
+                    });
+
+                    const elements: React.ReactNode[] = [];
+
+                    visibleRows.forEach((row: any) => {
+                      const dateObj = new Date(row.date + 'T12:00:00');
+                      const yearStr = dateObj.getFullYear().toString();
+
+                      if (yearStr !== lastYear) {
+                        if (lastYear && yearTotals[lastYear]) {
+                          elements.push(
+                            <tr key={`subtotal-${lastYear}`} style={{ backgroundColor: '#034D98' }}>
+                              <td className="text-white font-bold"></td>
+                              <td className="text-white font-bold"></td>
+                              <td className="text-white font-bold"></td>
+                              <td className="text-white font-bold"></td>
+                              <td className="text-right text-white font-bold font-mono">Total {formatCurrency(yearTotals[lastYear].total)}</td>
+                              <td className="text-white font-bold"></td>
+                            </tr>
+                          );
+                        }
+                        lastYear = yearStr;
+                        elements.push(
+                          <tr key={`year-${yearStr}`} style={{ backgroundColor: '#034D98' }}>
+                            <td className="text-white font-bold text-center" colSpan={6}>{yearStr}</td>
+                          </tr>
+                        );
+                      }
+
+                      const displayProSoluto = row.isFinancingInstallmentMonth ? (row.financingInstallment ?? 0) : row.proSolutoPayment;
+                      const displayTaxaObra = row.isFinancingInstallmentMonth ? 0 : row.constructionFee;
+                      const totalValue = displayProSoluto + displayTaxaObra;
+                      let obsText = row.isFinancingInstallmentMonth ? 'Prestação de financiamento' : '';
+
+                      elements.push(
+                        <tr
+                          key={row.month}
+                          style={row.isFinancingInstallmentMonth ? { backgroundColor: '#DBEAFE' } : undefined}
+                        >
+                          <td className="font-mono text-center">{row.month}</td>
+                          <td className="font-mono text-sm text-center">
+                            {new Date(row.date).toLocaleDateString('pt-BR', {
+                              day: '2-digit',
+                              month: '2-digit',
+                              year: 'numeric',
+                            })}
+                          </td>
+                          <td className="text-center font-mono">
+                            {displayProSoluto > 0 ? formatCurrency(displayProSoluto) : '—'}
+                          </td>
+                          <td className="text-center font-mono">
+                            {displayTaxaObra > 0 ? formatCurrency(displayTaxaObra) : '—'}
+                          </td>
+                          <td className="text-right font-mono font-bold">
+                            {formatCurrency(totalValue)}
+                          </td>
+                          <td className="text-center text-xs text-muted-foreground">
+                            {obsText || '—'}
+                          </td>
+                        </tr>
+                      );
+                    });
+
+                    // Last year subtotal
+                    if (lastYear && yearTotals[lastYear]) {
+                      elements.push(
+                        <tr key={`subtotal-${lastYear}`} style={{ backgroundColor: '#034D98' }}>
+                          <td className="text-white font-bold"></td>
+                          <td className="text-white font-bold"></td>
+                          <td className="text-white font-bold"></td>
+                          <td className="text-white font-bold"></td>
+                          <td className="text-right text-white font-bold font-mono">Total {formatCurrency(yearTotals[lastYear].total)}</td>
+                          <td className="text-white font-bold"></td>
+                        </tr>
+                      );
+                    }
+
+                    // Grand total
+                    elements.push(
+                      <tr key="grand-total" style={{ backgroundColor: '#034D98' }}>
+                        <td className="text-white font-bold text-center">Total Geral</td>
+                        <td className="text-white font-bold"></td>
+                        <td className="text-center text-white font-bold font-mono">{formatCurrency(grandProSoluto)}</td>
+                        <td className="text-center text-white font-bold font-mono">{formatCurrency(grandTaxaObra)}</td>
+                        <td className="text-right text-white font-bold font-mono">{formatCurrency(grandTotal)}</td>
+                        <td className="text-white font-bold"></td>
+                      </tr>
+                    );
+
+                    return elements;
+                  })()}
                 </tbody>
               </table>
             </ScrollArea>

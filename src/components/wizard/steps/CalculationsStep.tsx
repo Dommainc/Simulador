@@ -544,217 +544,234 @@ export function CalculationsStep() {
           <div className="rounded-md border overflow-hidden">
             <div className="max-h-[500px] overflow-auto">
               <table className="table-flow">
-                <thead className="sticky top-0 z-50 bg-primary shadow-sm">
+                <thead className="sticky top-0 z-50 shadow-sm" style={{ backgroundColor: '#034D98' }}>
                   <tr>
-                     <th className="w-16 text-left text-primary-foreground border-b-2 border-primary-foreground/20">Mês</th>
-                     <th className="w-28 text-left text-primary-foreground border-b-2 border-primary-foreground/20">Data</th>
-                     <th className="text-right text-primary-foreground border-b-2 border-primary-foreground/20">Parcela de Pró-Soluto</th>
-                     <th className="text-right text-primary-foreground border-b-2 border-primary-foreground/20">Previsão de Taxa de Obra</th>
-                     <th className="text-right font-bold text-primary-foreground border-b-2 border-primary-foreground/20">Total Comprometido</th>
-                    <th className="text-right text-primary-foreground border-b-2 border-primary-foreground/20">Comprometimento</th>
+                     <th className="w-16 text-center text-white font-bold border-b-2 border-white/20">Mês</th>
+                     <th className="w-28 text-center text-white font-bold border-b-2 border-white/20">Data</th>
+                     <th className="text-center text-white font-bold border-b-2 border-white/20">Pró-Soluto</th>
+                     <th className="text-center text-white font-bold border-b-2 border-white/20">Previsão de Tx de Obra</th>
+                     <th className="text-right text-white font-bold border-b-2 border-white/20">Total Comprometido</th>
+                     <th className="text-center text-white font-bold border-b-2 border-white/20">Obs.</th>
+                    <th className="text-right text-white font-bold border-b-2 border-white/20">Comprometimento</th>
                     
                     {isManualMode && (
-                      <th className="w-16 text-center text-primary-foreground border-b-2 border-primary-foreground/20">Ações</th>
+                      <th className="w-16 text-center text-white font-bold border-b-2 border-white/20">Ações</th>
                     )}
                   </tr>
                 </thead>
                 <tbody>
-                  {displayFlow.map((row) => {
-                    const isCompleted = row.evolutionPercentage >= 100;
-                    const proSolutoValue = isManualMode ? (row.manualProSoluto ?? row.proSolutoPayment) : row.proSolutoPayment;
-                    const constructionFeeValue = isManualMode ? (row.manualConstructionFee ?? row.constructionFee) : row.constructionFee;
-                    const financingInstallmentValue = row.financingInstallment ?? 0;
-                    const totalValue = proSolutoValue + constructionFeeValue + financingInstallmentValue;
-                    const rowCommitment = totalIncome > 0 ? (totalValue / totalIncome) * 100 : 0;
-                    const isOverCeiling = rowCommitment > commitmentPercentage;
-                    const showOverCeilingRed = isOverCeiling && !row.isHighEvolutionPhase;
-                    
-                    return (
-                      <tr
-                        key={row.month}
-                        className={`h-12 ${
-                          row.isFinancingInstallmentMonth
-                            ? 'bg-blue-50 border-l-2 border-blue-400'
-                            : row.isHighEvolutionPhase
-                            ? 'bg-amber-50'
-                            : row.isConstructionFeeOverLimit
-                            ? 'bg-destructive/20 text-destructive'
-                            : isOverCeiling && isManualMode
-                            ? 'bg-warning/20'
-                            : isCompleted
-                            ? 'bg-muted/30'
-                            : ''
-                        }`}
-                      >
-                        <td className="font-mono text-left">{row.month}</td>
-                        <td className="font-mono text-sm text-left">
-                          {formatDateFull(row.date)}
-                        </td>
-                         <td className="text-right">
-                          {isManualMode ? (
-                            <CurrencyInput
-                              value={Math.round(proSolutoValue * 100) / 100}
-                              onChange={(val) => updateRow(row.month, 'proSoluto', Math.round(val * 100) / 100)}
-                              className="w-full h-8 text-sm"
-                              maxDigits={8}
-                            />
-                          ) : (
-                            <span className="font-mono">
-                              {row.proSolutoPayment > 0 ? formatCurrency(Math.round(row.proSolutoPayment * 100) / 100) : '-'}
-                            </span>
-                          )}
-                        </td>
-                        <td className="text-right">
-                          {row.isFinancingInstallmentMonth && financingInstallmentValue > 0 ? (
-                            <span className="font-mono text-blue-700 font-semibold">
-                              {formatCurrency(Math.round(financingInstallmentValue * 100) / 100)}
-                              <span className="text-[10px] text-blue-500 ml-1">(financ.)</span>
-                            </span>
-                          ) : isManualMode ? (
-                            <span className="font-mono text-muted-foreground">
-                              {constructionFeeValue > 0 ? formatCurrency(Math.round(constructionFeeValue * 100) / 100) : '-'}
-                            </span>
-                          ) : (
-                            <span className={`font-mono ${row.isHighEvolutionPhase ? 'text-amber-700 font-semibold' : ''}`}>
-                              {row.constructionFee > 0 ? formatCurrency(Math.round(row.constructionFee * 100) / 100) : '-'}
-                            </span>
-                          )}
-                        </td>
-                        <td className="text-right font-mono font-bold">
-                          {formatCurrency(Math.round(totalValue * 100) / 100)}
-                        </td>
-                        <td className="text-right font-mono">
-                          <Badge 
-                            variant={showOverCeilingRed ? 'destructive' : 'outline'}
-                            className="text-xs"
-                          >
-                            {formatPercentage(rowCommitment, 1)}
-                          </Badge>
-                        </td>
-                        {isManualMode && (
-                          <td className="text-center">
-                            <div className="flex items-center justify-center gap-1">
-                              <TooltipProvider>
-                                <Tooltip>
-                                  <TooltipTrigger asChild>
-                                    <Button
-                                      variant="ghost"
-                                      size="icon"
-                                      className="h-8 w-8 text-muted-foreground hover:text-primary hover:bg-primary/10"
-                                      onClick={() => redistributeBalance(row.month)}
-                                      disabled={balanceSummary.isBalanced}
-                                    >
-                                      <RefreshCw className="h-4 w-4" />
-                                    </Button>
-                                  </TooltipTrigger>
-                                  <TooltipContent side="left">
-                                    <p>Redistribuir saldo restante aqui</p>
-                                  </TooltipContent>
-                                </Tooltip>
-                              </TooltipProvider>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                                onClick={() => deleteRow(row.month)}
-                                disabled={displayFlow.length <= 1}
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </Button>
-                            </div>
+                  {(() => {
+                    let lastYear = '';
+                    const yearTotals: Record<string, { proSoluto: number; taxaObra: number; total: number }> = {};
+                    let grandProSoluto = 0;
+                    let grandTaxaObra = 0;
+                    let grandTotal = 0;
+
+                    // Pre-compute year totals and filter empty rows
+                    const visibleRows = displayFlow.filter((row) => {
+                      const proSolutoValue = isManualMode ? (row.manualProSoluto ?? row.proSolutoPayment) : row.proSolutoPayment;
+                      const constructionFeeValue = isManualMode ? (row.manualConstructionFee ?? row.constructionFee) : row.constructionFee;
+                      const financingInstallmentValue = row.financingInstallment ?? 0;
+                      return proSolutoValue > 0 || constructionFeeValue > 0 || financingInstallmentValue > 0;
+                    });
+
+                    visibleRows.forEach((row) => {
+                      const dateObj = new Date(row.date + 'T12:00:00');
+                      const yearStr = dateObj.getFullYear().toString();
+                      if (!yearTotals[yearStr]) yearTotals[yearStr] = { proSoluto: 0, taxaObra: 0, total: 0 };
+                      const proSolutoValue = isManualMode ? (row.manualProSoluto ?? row.proSolutoPayment) : row.proSolutoPayment;
+                      const constructionFeeValue = isManualMode ? (row.manualConstructionFee ?? row.constructionFee) : row.constructionFee;
+                      const financingInstallmentValue = row.financingInstallment ?? 0;
+
+                      const displayProSoluto = row.isFinancingInstallmentMonth ? financingInstallmentValue : proSolutoValue;
+                      const displayTaxaObra = row.isFinancingInstallmentMonth ? 0 : constructionFeeValue;
+                      const totalValue = displayProSoluto + displayTaxaObra;
+
+                      yearTotals[yearStr].proSoluto += displayProSoluto;
+                      yearTotals[yearStr].taxaObra += displayTaxaObra;
+                      yearTotals[yearStr].total += totalValue;
+                      grandProSoluto += displayProSoluto;
+                      grandTaxaObra += displayTaxaObra;
+                      grandTotal += totalValue;
+                    });
+
+                    const elements: React.ReactNode[] = [];
+
+                    visibleRows.forEach((row) => {
+                      const dateObj = new Date(row.date + 'T12:00:00');
+                      const yearStr = dateObj.getFullYear().toString();
+
+                      // Year badge
+                      if (yearStr !== lastYear) {
+                        // Subtotal for previous year
+                        if (lastYear && yearTotals[lastYear]) {
+                          elements.push(
+                            <tr key={`subtotal-${lastYear}`} style={{ backgroundColor: '#034D98' }}>
+                              <td className="text-white font-bold text-center"></td>
+                              <td className="text-white font-bold text-center"></td>
+                              <td className="text-white font-bold text-center"></td>
+                              <td className="text-white font-bold text-center"></td>
+                              <td className="text-right text-white font-bold font-mono">Total {formatCurrency(yearTotals[lastYear].total)}</td>
+                              <td className="text-white font-bold text-center"></td>
+                              <td className="text-white font-bold text-center"></td>
+                              {isManualMode && <td></td>}
+                            </tr>
+                          );
+                        }
+                        lastYear = yearStr;
+                        elements.push(
+                          <tr key={`year-${yearStr}`} style={{ backgroundColor: '#034D98' }}>
+                            <td className="text-white font-bold text-center" colSpan={isManualMode ? 8 : 7}>{yearStr}</td>
+                          </tr>
+                        );
+                      }
+
+                      const proSolutoValue = isManualMode ? (row.manualProSoluto ?? row.proSolutoPayment) : row.proSolutoPayment;
+                      const constructionFeeValue = isManualMode ? (row.manualConstructionFee ?? row.constructionFee) : row.constructionFee;
+                      const financingInstallmentValue = row.financingInstallment ?? 0;
+
+                      const displayProSoluto = row.isFinancingInstallmentMonth ? financingInstallmentValue : proSolutoValue;
+                      const displayTaxaObra = row.isFinancingInstallmentMonth ? 0 : constructionFeeValue;
+                      const totalValue = displayProSoluto + displayTaxaObra;
+                      const rowCommitment = totalIncome > 0 ? (totalValue / totalIncome) * 100 : 0;
+                      const isOverCeiling = rowCommitment > commitmentPercentage;
+
+                      // Obs text
+                      let obsText = '';
+                      if (row.isFinancingInstallmentMonth) {
+                        obsText = 'Prestação de financiamento';
+                      }
+
+                      elements.push(
+                        <tr
+                          key={row.month}
+                          className={`h-12 ${
+                            row.isFinancingInstallmentMonth
+                              ? 'border-l-2 border-blue-400'
+                              : row.isConstructionFeeOverLimit
+                              ? 'bg-destructive/20 text-destructive'
+                              : isOverCeiling && isManualMode
+                              ? 'bg-warning/20'
+                              : ''
+                          }`}
+                          style={row.isFinancingInstallmentMonth ? { backgroundColor: '#DBEAFE' } : undefined}
+                        >
+                          <td className="font-mono text-center">{row.month}</td>
+                          <td className="font-mono text-sm text-center">
+                            {formatDateFull(row.date)}
                           </td>
-                        )}
+                           <td className="text-center">
+                            {isManualMode && !row.isFinancingInstallmentMonth ? (
+                              <CurrencyInput
+                                value={Math.round(proSolutoValue * 100) / 100}
+                                onChange={(val) => updateRow(row.month, 'proSoluto', Math.round(val * 100) / 100)}
+                                className="w-full h-8 text-sm"
+                                maxDigits={8}
+                              />
+                            ) : (
+                              <span className="font-mono">
+                                {displayProSoluto > 0 ? formatCurrency(Math.round(displayProSoluto * 100) / 100) : '—'}
+                              </span>
+                            )}
+                          </td>
+                          <td className="text-center">
+                            <span className="font-mono">
+                              {displayTaxaObra > 0 ? formatCurrency(Math.round(displayTaxaObra * 100) / 100) : '—'}
+                            </span>
+                          </td>
+                          <td className="text-right font-mono font-bold">
+                            {formatCurrency(Math.round(totalValue * 100) / 100)}
+                          </td>
+                          <td className="text-center text-xs text-muted-foreground">
+                            {obsText || '—'}
+                          </td>
+                          <td className="text-right font-mono">
+                            <Badge 
+                              variant={isOverCeiling && !row.isHighEvolutionPhase ? 'destructive' : 'outline'}
+                              className="text-xs"
+                            >
+                              {formatPercentage(rowCommitment, 1)}
+                            </Badge>
+                          </td>
+                          {isManualMode && (
+                            <td className="text-center">
+                              <div className="flex items-center justify-center gap-1">
+                                <TooltipProvider>
+                                  <Tooltip>
+                                    <TooltipTrigger asChild>
+                                      <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        className="h-8 w-8 text-muted-foreground hover:text-primary hover:bg-primary/10"
+                                        onClick={() => redistributeBalance(row.month)}
+                                        disabled={balanceSummary.isBalanced}
+                                      >
+                                        <RefreshCw className="h-4 w-4" />
+                                      </Button>
+                                    </TooltipTrigger>
+                                    <TooltipContent side="left">
+                                      <p>Redistribuir saldo restante aqui</p>
+                                    </TooltipContent>
+                                  </Tooltip>
+                                </TooltipProvider>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                                  onClick={() => deleteRow(row.month)}
+                                  disabled={displayFlow.length <= 1}
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              </div>
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    });
+
+                    // Last year subtotal
+                    if (lastYear && yearTotals[lastYear]) {
+                      elements.push(
+                        <tr key={`subtotal-${lastYear}`} style={{ backgroundColor: '#034D98' }}>
+                          <td className="text-white font-bold text-center"></td>
+                          <td className="text-white font-bold text-center"></td>
+                          <td className="text-white font-bold text-center"></td>
+                          <td className="text-white font-bold text-center"></td>
+                          <td className="text-right text-white font-bold font-mono">Total {formatCurrency(yearTotals[lastYear].total)}</td>
+                          <td className="text-white font-bold text-center"></td>
+                          <td className="text-white font-bold text-center"></td>
+                          {isManualMode && <td></td>}
+                        </tr>
+                      );
+                    }
+
+                    // Grand total
+                    elements.push(
+                      <tr key="grand-total" style={{ backgroundColor: '#034D98' }}>
+                        <td className="text-white font-bold text-center">Total Geral</td>
+                        <td className="text-white font-bold text-center"></td>
+                        <td className="text-center text-white font-bold font-mono">{formatCurrency(grandProSoluto)}</td>
+                        <td className="text-center text-white font-bold font-mono">{formatCurrency(grandTaxaObra)}</td>
+                        <td className="text-right text-white font-bold font-mono">{formatCurrency(grandTotal)}</td>
+                        <td className="text-white font-bold text-center"></td>
+                        <td className="text-white font-bold text-center"></td>
+                        {isManualMode && <td></td>}
                       </tr>
                     );
-                  })}
+
+                    return elements;
+                  })()}
                 </tbody>
               </table>
             </div>
           </div>
 
-          {/* Add Row Button (manual mode) */}
-          {isManualMode && (
-            <div className="mt-3 flex justify-center">
-              <Button
-                variant="outline"
-                size="sm"
-                className="gap-2"
-                onClick={() => {
-                  const lastRow = displayFlow[displayFlow.length - 1];
-                  if (!lastRow) return;
-                  const lastDate = new Date(lastRow.date + 'T12:00:00');
-                  const nextMonth = lastDate.getMonth() + 1;
-                  const nextYear = lastDate.getFullYear() + Math.floor(nextMonth / 12);
-                  const nextMonthIndex = ((nextMonth % 12) + 12) % 12;
-                  const payDay = simulation_params.payment_day || 15;
-                  const clampedDay = clampDay(payDay, nextMonthIndex, nextYear);
-                  const dateStr = `${nextYear}-${String(nextMonthIndex + 1).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
-                  const newRow: ManualFlowRow = {
-                    month: lastRow.month + 1,
-                    date: dateStr,
-                    evolutionPercentage: lastRow.evolutionPercentage,
-                    proSolutoPayment: 0,
-                    constructionFee: 0,
-                    total: 0,
-                    incomeCommitmentPercentage: 0,
-                    isConstructionFeeOverLimit: false,
-                    manualProSoluto: 0,
-                    manualConstructionFee: 0,
-                    manualNotes: '',
-                    notes: '',
-                  };
-                  addRow(newRow);
-                }}
-              >
-                <Plus className="h-4 w-4" />
-                Adicionar Parcela
-              </Button>
-            </div>
-          )}
-
-          {/* Alert when any month has construction fee over limit */}
-          {displayFlow.some(row => row.isConstructionFeeOverLimit) && (
-            <Alert variant="destructive" className="mt-4">
-              <AlertTriangle className="h-4 w-4" />
-              <AlertTitle>Alerta: Taxa de obra superior à capacidade de pagamento</AlertTitle>
-              <AlertDescription>
-                Em alguns meses, a Taxa de Evolução de Obra sozinha ultrapassa o teto de comprometimento 
-                de renda ({commitmentPercentage}% = {formatCurrency(monthlyIncomeCeiling)}). 
-                Considere aumentar a renda ou adicionar um fiador.
-              </AlertDescription>
-            </Alert>
-          )}
-
-          {/* Manual mode over-ceiling warning */}
-          {isManualMode && displayFlow.some(row => {
-            const proSoluto = row.manualProSoluto ?? row.proSolutoPayment;
-            const fee = row.manualConstructionFee ?? row.constructionFee;
-            const total = proSoluto + fee;
-            return totalIncome > 0 && (total / totalIncome) * 100 > commitmentPercentage;
-          }) && (
-            <Alert variant="default" className="mt-4 border-warning bg-warning/10">
-              <AlertTriangle className="h-4 w-4 text-warning" />
-              <AlertTitle className="text-warning">Aviso de Capacidade</AlertTitle>
-              <AlertDescription>
-                Alguns meses excedem o teto de {commitmentPercentage}% da renda. 
-                O cliente pode ter dificuldade para pagar nesses meses.
-              </AlertDescription>
-            </Alert>
-          )}
-
           {/* Legend */}
           <div className="mt-3 flex flex-wrap gap-3 text-xs text-muted-foreground">
             <span className="flex items-center gap-1">
-              <span className="inline-block w-3 h-3 rounded bg-blue-200 border border-blue-400" />
+              <span className="inline-block w-3 h-3 rounded border border-blue-400" style={{ backgroundColor: '#DBEAFE' }} />
               Prestação de financiamento
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="inline-block w-3 h-3 rounded bg-amber-100 border border-amber-300" />
-              Evolução acima de 100% (taxa normal)
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="inline-block w-3 h-3 rounded bg-muted/60 border border-border" />
-              Obra concluída
             </span>
           </div>
 

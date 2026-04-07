@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Loader2, Eye, FileText, PlusCircle, Trash2, PenLine, Copy, FileDown, Search, DollarSign, CheckCircle2, Clock, Filter, Building } from 'lucide-react';
 import { format } from 'date-fns';
+import { calculateTotalFamilyIncome } from '@/lib/calculations';
 import { ptBR } from 'date-fns/locale';
 import { useToast } from '@/hooks/use-toast';
 import { generatePaymentFlowPdf } from '@/lib/pdfGenerator';
@@ -143,7 +144,7 @@ const MeusRegistros = () => {
         entryTermMonths: d.simulation_params?.entry_term_months || 60,
         monthlyIncomeCeiling: d.monthlyIncomeCeiling || 0,
         commitmentPercentage: d.commitmentPercentage || 30,
-        totalFamilyIncome: d.totalFamilyIncome || 0,
+        totalFamilyIncome: d.totalFamilyIncome || d.totalIncome || calculateTotalFamilyIncome(d.clients || []),
         hasResidualBalance: d.hasResidualBalance || false,
         residualBalance: d.residualBalance || 0,
         hasGuarantor: d.simulation_params?.has_guarantor || false,

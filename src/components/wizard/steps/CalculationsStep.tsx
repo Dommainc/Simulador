@@ -125,7 +125,12 @@ export function CalculationsStep() {
     }
   }, [isManualMode, displayFlow, dispatch, state.manualFlow]);
 
-  // Find min, max, and average total during entry term
+  // Persist the auto-calculated flow to context so SummaryStep and PDF use the exact same data
+  useEffect(() => {
+    dispatch({ type: 'UPDATE_CALCULATED_FLOW', payload: originalFlow });
+  }, [originalFlow, dispatch]);
+
+
   const entryPayments = displayFlow.slice(0, simulation_params.entry_term_months);
   const totals = entryPayments.map((p) => p.total).filter((t) => t > 0);
   const minTotal = totals.length > 0 ? Math.min(...totals) : 0;

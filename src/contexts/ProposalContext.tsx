@@ -85,6 +85,7 @@ interface ProposalState {
   isLoading: boolean;
   error: string | null;
   manualFlow: ManualFlowState | null;
+  calculatedFlow: ProSolutoFlowRow[] | null;
 }
 
 type ProposalAction =
@@ -102,6 +103,7 @@ type ProposalAction =
   | { type: 'UPDATE_APPROVAL_LETTER'; payload: ApprovalLetter }
   | { type: 'UPDATE_SIMULATION_PARAMS'; payload: SimulationParams }
   | { type: 'UPDATE_MANUAL_FLOW'; payload: ManualFlowState | null }
+  | { type: 'UPDATE_CALCULATED_FLOW'; payload: ProSolutoFlowRow[] | null }
   | { type: 'RESET_PROPOSAL' };
 
 function proposalReducer(state: ProposalState, action: ProposalAction): ProposalState {
@@ -154,12 +156,15 @@ function proposalReducer(state: ProposalState, action: ProposalAction): Proposal
       return { ...state, proposal: { ...state.proposal, simulation_params: action.payload } };
     case 'UPDATE_MANUAL_FLOW':
       return { ...state, manualFlow: action.payload };
+    case 'UPDATE_CALCULATED_FLOW':
+      return { ...state, calculatedFlow: action.payload };
     case 'RESET_PROPOSAL':
       return {
         ...state,
         proposal: initialProposalData,
         currentStep: 'clients',
         manualFlow: null,
+        calculatedFlow: null,
       };
     default:
       return state;
@@ -196,6 +201,7 @@ export function ProposalProvider({ children }: { children: ReactNode }) {
     isLoading: false,
     error: null,
     manualFlow: null,
+    calculatedFlow: null,
   });
 
   const setStep = (step: WizardStep) => {

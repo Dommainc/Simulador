@@ -1174,8 +1174,12 @@ function renderSignaturePage(doc: jsPDF, data: PdfData, logoIconData: string | n
       doc.text(right.name, 152, y + 10, { align: 'center' });
 
       // Invisible anchor for right signatory
-      const rightAnchor = sigAnchorMap[right.label]
-        ?? `\${[[ASSINATURA_ELETRONICA][${associateAnchorIndex++}][ASSINATURA_ASSOCIADO]]}`;
+      let rightAnchor: string;
+      if (sigAnchorMap[right.label]) {
+        rightAnchor = sigAnchorMap[right.label];
+      } else {
+        rightAnchor = `\${[[ASSINATURA_ELETRONICA][${associateAnchorIndex++}][ASSINATURA_ASSOCIADO]]}`;
+      }
       doc.setFontSize(0.5);
       doc.setTextColor(255, 255, 255);
       doc.text(rightAnchor, 152, y + 12, { align: 'center' });

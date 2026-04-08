@@ -1130,6 +1130,14 @@ function renderSignaturePage(doc: jsPDF, data: PdfData, logoIconData: string | n
   doc.setDrawColor(...TEXT_DARK);
   doc.setLineWidth(0.4);
 
+  // Electronic signature anchor tags (invisible — white text, size 0.5)
+  const sigAnchorMap: Record<string, string> = {
+    'Cliente Principal': '${[[ASSINATURA_ELETRONICA][ASSINATURA_CLIENTE]]}',
+    'Fiador': '${[[ASSINATURA_ELETRONICA][6][ASSINATURA_ASSOCIADO]]}',
+  };
+  // Associates get sequential anchors starting at index 1
+  let associateAnchorIndex = 1;
+
   for (let i = 0; i < signatories.length; i += 2) {
     const left = signatories[i];
     const right = signatories[i + 1];
@@ -1144,6 +1152,14 @@ function renderSignaturePage(doc: jsPDF, data: PdfData, logoIconData: string | n
     doc.setTextColor(...TEXT_DARK);
     doc.text(left.name, 57, y + 10, { align: 'center' });
 
+    // Invisible anchor for left signatory
+    const leftAnchor = sigAnchorMap[left.label]
+      || `\${[[ASSINATURA_ELETRONICA][${associateAnchorIndex++}][ASSINATURA_ASSOCIADO]]}`;
+    if (sigAnchorMap[left.label]) { /* already resolved */ } else { /* incremented */ }
+    doc.setFontSize(0.5);
+    doc.setTextColor(255, 255, 255);
+    doc.text(sigAnchorMap[left.label] || leftAnchor, 57, y + 12, { align: 'center' });
+
     if (right) {
       doc.line(115, y, 190, y);
       doc.setFont('helvetica', 'normal');
@@ -1153,6 +1169,13 @@ function renderSignaturePage(doc: jsPDF, data: PdfData, logoIconData: string | n
       doc.setFont('helvetica', 'bold');
       doc.setTextColor(...TEXT_DARK);
       doc.text(right.name, 152, y + 10, { align: 'center' });
+
+      // Invisible anchor for right signatory
+      const rightAnchor = sigAnchorMap[right.label]
+        || `\${[[ASSINATURA_ELETRONICA][${associateAnchorIndex++}][ASSINATURA_ASSOCIADO]]}`;
+      doc.setFontSize(0.5);
+      doc.setTextColor(255, 255, 255);
+      doc.text(sigAnchorMap[right.label] || rightAnchor, 152, y + 12, { align: 'center' });
     }
 
     y += 22;

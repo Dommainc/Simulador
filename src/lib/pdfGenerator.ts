@@ -100,7 +100,7 @@ function addStdHeader(doc: jsPDF, logoIconData: string | null) {
   doc.text('DOMMA', MARGIN, 11);
 
   // Logo icon — right, square to avoid stretching
-  renderLogoIcon(doc, logoIconData, PW - MARGIN - 9, 3, 9, 9);
+  renderLogoIcon(doc, logoIconData, PW - MARGIN - 7, 4, 7, 7);
 }
 
 // ─── Fallback mountain icon ───
@@ -251,7 +251,7 @@ function renderPage1(doc: jsPDF, data: PdfData, logoIconData: string | null) {
   doc.text('DOMMA', MARGIN, 13);
 
   // Logo icon — small, top-right
-  renderLogoIcon(doc, logoIconData, PW - MARGIN - 9, 5, 9, 9);
+  renderLogoIcon(doc, logoIconData, PW - MARGIN - 7, 6, 7, 7);
 
   // Thin separator line below identity bar
   doc.setDrawColor(...WHITE);
@@ -325,7 +325,7 @@ function renderPage1(doc: jsPDF, data: PdfData, logoIconData: string | null) {
   // Associates
   for (let i = 0; i < associates.length; i++) {
     const assoc = associates[i];
-    const label = assoc.vinculo === 'Cônjuge' ? `Cônjuge` : `Associado ${i + 1}`;
+    const label = assoc.vinculo ? assoc.vinculo : `Associado ${i + 1}`;
     y = renderClientCard(assoc, `Dados do ${label}`, y);
   }
 
@@ -547,7 +547,7 @@ function renderFlowPages(doc: jsPDF, data: PdfData, logoIconData: string | null)
 
   autoTable(doc, {
     startY: y,
-    head: [['Mês', 'Data', 'Entrada', 'Previsão de Tx de Obra', 'Total Comprometido']],
+    head: [['Mês', 'Data', 'Entrada', 'Taxa de Obra Estimada', 'Total Comprometido']],
     body: tableBody,
     theme: 'plain',
     styles: {
@@ -1117,9 +1117,9 @@ function renderSignaturePage(doc: jsPDF, data: PdfData, logoIconData: string | n
   const associates = data.clients.filter(c => !c.isMainProponent);
 
   const signatories: Array<{ label: string; name: string }> = [
-    { label: 'Cliente (Proponente 1)', name: mainClient?.full_name || '' },
+    { label: 'Cliente Principal', name: mainClient?.full_name || '' },
     ...associates.map((assoc, i) => ({
-      label: assoc.vinculo === 'Cônjuge' ? 'Cônjuge' : `Associado ${i + 1}`,
+      label: assoc.vinculo ? assoc.vinculo : `Associado ${i + 1}`,
       name: assoc.full_name || '',
     })),
     ...(data.hasGuarantor && data.guarantorName

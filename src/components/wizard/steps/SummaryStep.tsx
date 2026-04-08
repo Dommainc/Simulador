@@ -77,9 +77,13 @@ export function SummaryStep({ actionsRef, initialSimulationId }: SummaryStepProp
 
   const { flow: autoFlow, residualBalance, hasResidualBalance, monthlyIncomeCeiling, commitmentPercentage } = flowResult;
 
-  // Use manual flow from context if available, otherwise use auto-calculated flow
+  // Use the exact flow from CalculationsStep (via context) to ensure PDF matches the UI table.
+  // Falls back to locally computed autoFlow only if context hasn't been populated yet.
   const manualFlowState = state.manualFlow;
-  const flow = manualFlowState?.isManualMode ? manualFlowState.flow : autoFlow;
+  const contextAutoFlow = state.calculatedFlow;
+  const flow = manualFlowState?.isManualMode
+    ? manualFlowState.flow
+    : (contextAutoFlow ?? autoFlow);
 
   // Income commitment check – block PDF if over limit
   const entryPayments = flow.slice(0, simulation_params.entry_term_months);

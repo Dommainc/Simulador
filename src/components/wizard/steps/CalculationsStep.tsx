@@ -648,10 +648,12 @@ export function CalculationsStep() {
                       const rowCommitment = totalIncome > 0 ? (totalValue / totalIncome) * 100 : 0;
                       const isOverCeiling = rowCommitment > commitmentPercentage;
 
-                      // Obs text
+                      // Obs text - use row.notes from calculation as fallback
                       let obsText = '';
                       if (row.isFinancingInstallmentMonth) {
                         obsText = 'Prestação de financiamento';
+                      } else if (row.notes) {
+                        obsText = row.notes;
                       }
 
                       elements.push(

@@ -1062,7 +1062,7 @@ function renderDesistenciaPage(doc: jsPDF, logoIconData: string | null) {
 }
 
 // ════════════════════════════════════════
-// LAST PAGE — Observações + Assinatura
+// LAST PAGE — Observações
 // ════════════════════════════════════════
 function renderSignaturePage(doc: jsPDF, data: PdfData, logoIconData: string | null) {
   doc.addPage();

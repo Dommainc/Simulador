@@ -786,6 +786,7 @@ export function CalculationsStep() {
               </table>
             </div>
           </div>
+          )}
 
           {/* Legend */}
           <div className="mt-3 flex flex-wrap gap-3 text-xs text-muted-foreground">

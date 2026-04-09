@@ -55,12 +55,15 @@ export function CalculationsStep() {
     [property, approval_letter, simulation_params]
   );
 
-  const { getById: getEmpreendimentoById } = useEmpreendimentoData();
+  const { getById: getEmpreendimentoById, isLoading: isLoadingEmpreendimentos } = useEmpreendimentoData();
 
   const empreendimento = useMemo(
     () => getEmpreendimentoById(property.empreendimento_id || ''),
     [property.empreendimento_id, getEmpreendimentoById]
   );
+
+  // Only compute flow when empreendimento data has loaded (if an empreendimento is selected)
+  const isWaitingForEmpreendimento = !!property.empreendimento_id && isLoadingEmpreendimentos;
 
   const flowResult = useMemo(
     () => generateIncomeBasedProSolutoFlow(summary, simulation_params, totalIncome, property, empreendimento),

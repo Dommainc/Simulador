@@ -55,12 +55,15 @@ export function CalculationsStep() {
     [property, approval_letter, simulation_params]
   );
 
-  const { getById: getEmpreendimentoById } = useEmpreendimentoData();
+  const { getById: getEmpreendimentoById, isLoading: isLoadingEmpreendimentos } = useEmpreendimentoData();
 
   const empreendimento = useMemo(
     () => getEmpreendimentoById(property.empreendimento_id || ''),
     [property.empreendimento_id, getEmpreendimentoById]
   );
+
+  // Only compute flow when empreendimento data has loaded (if an empreendimento is selected)
+  const isWaitingForEmpreendimento = !!property.empreendimento_id && isLoadingEmpreendimentos;
 
   const flowResult = useMemo(
     () => generateIncomeBasedProSolutoFlow(summary, simulation_params, totalIncome, property, empreendimento),
@@ -546,6 +549,12 @@ export function CalculationsStep() {
             </div>
           )}
 
+          {isWaitingForEmpreendimento ? (
+            <div className="flex items-center justify-center py-12 text-muted-foreground">
+              <RefreshCw className="h-5 w-5 animate-spin mr-2" />
+              Carregando dados do empreendimento...
+            </div>
+          ) : (
           <div className="rounded-md border overflow-hidden">
             <div className="max-h-[500px] overflow-auto">
               <table className="table-flow">
@@ -645,10 +654,12 @@ export function CalculationsStep() {
                       const rowCommitment = totalIncome > 0 ? (totalValue / totalIncome) * 100 : 0;
                       const isOverCeiling = rowCommitment > commitmentPercentage;
 
-                      // Obs text
+                      // Obs text - use row.notes from calculation as fallback
                       let obsText = '';
                       if (row.isFinancingInstallmentMonth) {
                         obsText = 'Prestação de financiamento';
+                      } else if (row.notes) {
+                        obsText = row.notes;
                       }
 
                       elements.push(
@@ -775,6 +786,7 @@ export function CalculationsStep() {
               </table>
             </div>
           </div>
+          )}
 
           {/* Legend */}
           <div className="mt-3 flex flex-wrap gap-3 text-xs text-muted-foreground">

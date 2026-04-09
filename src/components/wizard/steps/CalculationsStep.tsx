@@ -549,6 +549,12 @@ export function CalculationsStep() {
             </div>
           )}
 
+          {isWaitingForEmpreendimento ? (
+            <div className="flex items-center justify-center py-12 text-muted-foreground">
+              <RefreshCw className="h-5 w-5 animate-spin mr-2" />
+              Carregando dados do empreendimento...
+            </div>
+          ) : (
           <div className="rounded-md border overflow-hidden">
             <div className="max-h-[500px] overflow-auto">
               <table className="table-flow">

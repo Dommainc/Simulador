@@ -504,8 +504,8 @@ function renderFlowPages(doc: jsPDF, data: PdfData, logoIconData: string | null)
       bodyIdx++;
     }
 
-    const displayProSoluto = row.isFinancingInstallmentMonth ? (row.financingInstallment ?? 0) : row.proSolutoPayment;
-    const displayTaxaObra = row.isFinancingInstallmentMonth ? 0 : row.constructionFee;
+    const displayProSoluto = row.isFinancingInstallmentMonth ? 0 : row.proSolutoPayment;
+    const displayTaxaObra = row.isFinancingInstallmentMonth ? (row.financingInstallment ?? 0) : row.constructionFee;
     const totalValue = displayProSoluto + displayTaxaObra;
 
     // Obs inline in Total Comprometido column

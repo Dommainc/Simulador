@@ -617,21 +617,6 @@ export function CalculationsStep() {
 
                       // Year badge
                       if (yearStr !== lastYear) {
-                        // Subtotal for previous year
-                        if (lastYear && yearTotals[lastYear]) {
-                          elements.push(
-                            <tr key={`subtotal-${lastYear}`} style={{ backgroundColor: '#034D98' }}>
-                              <td className="text-white font-bold text-center"></td>
-                              <td className="text-white font-bold text-center"></td>
-                              <td className="text-white font-bold text-center"></td>
-                              <td className="text-white font-bold text-center"></td>
-                              <td className="text-right text-white font-bold font-mono">Total {formatCurrency(yearTotals[lastYear].total)}</td>
-                              <td className="text-white font-bold text-center"></td>
-                              <td className="text-white font-bold text-center"></td>
-                              {isManualMode && <td></td>}
-                            </tr>
-                          );
-                        }
                         lastYear = yearStr;
                          elements.push(
                            <tr key={`year-${yearStr}`}>

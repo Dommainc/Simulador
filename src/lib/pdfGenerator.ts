@@ -463,8 +463,8 @@ function renderFlowPages(doc: jsPDF, data: PdfData, logoIconData: string | null)
     const dateObj = new Date(row.date + 'T12:00:00');
     const yr = dateObj.getFullYear().toString();
     if (!yearTotals[yr]) yearTotals[yr] = { proSoluto: 0, taxaObra: 0, total: 0 };
-    const displayProSoluto = row.isFinancingInstallmentMonth ? (row.financingInstallment ?? 0) : row.proSolutoPayment;
-    const displayTaxaObra = row.isFinancingInstallmentMonth ? 0 : row.constructionFee;
+    const displayProSoluto = row.isFinancingInstallmentMonth ? 0 : row.proSolutoPayment;
+    const displayTaxaObra = row.isFinancingInstallmentMonth ? (row.financingInstallment ?? 0) : row.constructionFee;
     const totalVal = displayProSoluto + displayTaxaObra;
     yearTotals[yr].proSoluto += displayProSoluto;
     yearTotals[yr].taxaObra += displayTaxaObra;

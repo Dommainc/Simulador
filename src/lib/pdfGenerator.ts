@@ -544,14 +544,6 @@ function renderFlowPages(doc: jsPDF, data: PdfData, logoIconData: string | null)
         return;
       }
 
-      // Subtotal / grand total rows
-      if (subtotalIndices.has(ri)) {
-        hookData.cell.styles.fillColor = [...NAVY];
-        hookData.cell.styles.textColor = [...WHITE];
-        hookData.cell.styles.fontStyle = 'bold';
-        return;
-      }
-
       // Financing rows — light blue
       if (financingRowIndices.has(ri)) {
         hookData.cell.styles.fillColor = [...FINANCING_BG];

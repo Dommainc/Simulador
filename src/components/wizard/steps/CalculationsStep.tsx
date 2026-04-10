@@ -633,8 +633,9 @@ export function CalculationsStep() {
                       const constructionFeeValue = isManualMode ? (row.manualConstructionFee ?? row.constructionFee) : row.constructionFee;
                       const financingInstallmentValue = row.financingInstallment ?? 0;
 
-                      const displayProSoluto = row.isFinancingInstallmentMonth ? financingInstallmentValue : proSolutoValue;
-                      const displayTaxaObra = row.isFinancingInstallmentMonth ? 0 : constructionFeeValue;
+                      // Financing goes to Taxa de Obra column, not Entrada
+                      const displayProSoluto = row.isFinancingInstallmentMonth ? 0 : proSolutoValue;
+                      const displayTaxaObra = row.isFinancingInstallmentMonth ? financingInstallmentValue : constructionFeeValue;
                       const totalValue = displayProSoluto + displayTaxaObra;
                       const rowCommitment = totalIncome > 0 ? (totalValue / totalIncome) * 100 : 0;
                       const isOverCeiling = rowCommitment > commitmentPercentage;

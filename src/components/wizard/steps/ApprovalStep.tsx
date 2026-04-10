@@ -136,6 +136,11 @@ export function ApprovalStep() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="Caixa">Caixa Econômica</SelectItem>
+                  <SelectItem value="Itaú">Itaú</SelectItem>
+                  <SelectItem value="Santander">Santander</SelectItem>
+                  <SelectItem value="Bradesco">Bradesco</SelectItem>
+                  <SelectItem value="Sicoob">Sicoob</SelectItem>
+                  <SelectItem value="Outros">Outros</SelectItem>
                 </SelectContent>
               </Select>
             </div>

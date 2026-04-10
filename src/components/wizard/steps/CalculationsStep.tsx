@@ -563,7 +563,7 @@ export function CalculationsStep() {
                      <th className="w-16 text-center text-white font-bold border-b-2 border-white/20">Mês</th>
                      <th className="w-28 text-center text-white font-bold border-b-2 border-white/20">Data</th>
                      <th className="text-center text-white font-bold border-b-2 border-white/20">Entrada</th>
-                     <th className="text-center text-white font-bold border-b-2 border-white/20">Previsão de Tx de Obra</th>
+                     <th className="text-center text-white font-bold border-b-2 border-white/20">Taxa de Obra Estimada</th>
                      <th className="text-right text-white font-bold border-b-2 border-white/20">Total Comprometido</th>
                      <th className="text-center text-white font-bold border-b-2 border-white/20">Obs.</th>
                     <th className="text-right text-white font-bold border-b-2 border-white/20">Comprometimento</th>

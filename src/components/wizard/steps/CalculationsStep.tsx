@@ -712,35 +712,6 @@ export function CalculationsStep() {
                       );
                     });
 
-                    // Last year subtotal
-                    if (lastYear && yearTotals[lastYear]) {
-                      elements.push(
-                        <tr key={`subtotal-${lastYear}`} style={{ backgroundColor: '#034D98' }}>
-                          <td className="text-white font-bold text-center"></td>
-                          <td className="text-white font-bold text-center"></td>
-                          <td className="text-white font-bold text-center"></td>
-                          <td className="text-white font-bold text-center"></td>
-                          <td className="text-right text-white font-bold font-mono">Total {formatCurrency(yearTotals[lastYear].total)}</td>
-                          <td className="text-white font-bold text-center"></td>
-                          <td className="text-white font-bold text-center"></td>
-                          {isManualMode && <td></td>}
-                        </tr>
-                      );
-                    }
-
-                    // Grand total
-                    elements.push(
-                      <tr key="grand-total" style={{ backgroundColor: '#034D98' }}>
-                        <td className="text-white font-bold text-center">Total Geral</td>
-                        <td className="text-white font-bold text-center"></td>
-                        <td className="text-center text-white font-bold font-mono">{formatCurrency(grandProSoluto)}</td>
-                        <td className="text-center text-white font-bold font-mono">{formatCurrency(grandTaxaObra)}</td>
-                        <td className="text-right text-white font-bold font-mono">{formatCurrency(grandTotal)}</td>
-                        <td className="text-white font-bold text-center"></td>
-                        <td className="text-white font-bold text-center"></td>
-                        {isManualMode && <td></td>}
-                      </tr>
-                    );
 
                     return elements;
                   })()}

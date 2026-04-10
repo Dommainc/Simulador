@@ -576,37 +576,13 @@ export function CalculationsStep() {
                 <tbody>
                   {(() => {
                     let lastYear = '';
-                    const yearTotals: Record<string, { proSoluto: number; taxaObra: number; total: number }> = {};
-                    let grandProSoluto = 0;
-                    let grandTaxaObra = 0;
-                    let grandTotal = 0;
 
-                    // Pre-compute year totals and filter empty rows
+                    // Filter empty rows
                     const visibleRows = displayFlow.filter((row) => {
                       const proSolutoValue = isManualMode ? (row.manualProSoluto ?? row.proSolutoPayment) : row.proSolutoPayment;
                       const constructionFeeValue = isManualMode ? (row.manualConstructionFee ?? row.constructionFee) : row.constructionFee;
                       const financingInstallmentValue = row.financingInstallment ?? 0;
                       return proSolutoValue > 0 || constructionFeeValue > 0 || financingInstallmentValue > 0;
-                    });
-
-                    visibleRows.forEach((row) => {
-                      const dateObj = new Date(row.date + 'T12:00:00');
-                      const yearStr = dateObj.getFullYear().toString();
-                      if (!yearTotals[yearStr]) yearTotals[yearStr] = { proSoluto: 0, taxaObra: 0, total: 0 };
-                      const proSolutoValue = isManualMode ? (row.manualProSoluto ?? row.proSolutoPayment) : row.proSolutoPayment;
-                      const constructionFeeValue = isManualMode ? (row.manualConstructionFee ?? row.constructionFee) : row.constructionFee;
-                      const financingInstallmentValue = row.financingInstallment ?? 0;
-
-                      const displayProSoluto = row.isFinancingInstallmentMonth ? financingInstallmentValue : proSolutoValue;
-                      const displayTaxaObra = row.isFinancingInstallmentMonth ? 0 : constructionFeeValue;
-                      const totalValue = displayProSoluto + displayTaxaObra;
-
-                      yearTotals[yearStr].proSoluto += displayProSoluto;
-                      yearTotals[yearStr].taxaObra += displayTaxaObra;
-                      yearTotals[yearStr].total += totalValue;
-                      grandProSoluto += displayProSoluto;
-                      grandTaxaObra += displayTaxaObra;
-                      grandTotal += totalValue;
                     });
 
                     const elements: React.ReactNode[] = [];
@@ -617,21 +593,6 @@ export function CalculationsStep() {
 
                       // Year badge
                       if (yearStr !== lastYear) {
-                        // Subtotal for previous year
-                        if (lastYear && yearTotals[lastYear]) {
-                          elements.push(
-                            <tr key={`subtotal-${lastYear}`} style={{ backgroundColor: '#034D98' }}>
-                              <td className="text-white font-bold text-center"></td>
-                              <td className="text-white font-bold text-center"></td>
-                              <td className="text-white font-bold text-center"></td>
-                              <td className="text-white font-bold text-center"></td>
-                              <td className="text-right text-white font-bold font-mono">Total {formatCurrency(yearTotals[lastYear].total)}</td>
-                              <td className="text-white font-bold text-center"></td>
-                              <td className="text-white font-bold text-center"></td>
-                              {isManualMode && <td></td>}
-                            </tr>
-                          );
-                        }
                         lastYear = yearStr;
                          elements.push(
                            <tr key={`year-${yearStr}`}>
@@ -648,8 +609,9 @@ export function CalculationsStep() {
                       const constructionFeeValue = isManualMode ? (row.manualConstructionFee ?? row.constructionFee) : row.constructionFee;
                       const financingInstallmentValue = row.financingInstallment ?? 0;
 
-                      const displayProSoluto = row.isFinancingInstallmentMonth ? financingInstallmentValue : proSolutoValue;
-                      const displayTaxaObra = row.isFinancingInstallmentMonth ? 0 : constructionFeeValue;
+                      // Financing goes to Taxa de Obra column, not Entrada
+                      const displayProSoluto = row.isFinancingInstallmentMonth ? 0 : proSolutoValue;
+                      const displayTaxaObra = row.isFinancingInstallmentMonth ? financingInstallmentValue : constructionFeeValue;
                       const totalValue = displayProSoluto + displayTaxaObra;
                       const rowCommitment = totalIncome > 0 ? (totalValue / totalIncome) * 100 : 0;
                       const isOverCeiling = rowCommitment > commitmentPercentage;
@@ -750,35 +712,6 @@ export function CalculationsStep() {
                       );
                     });
 
-                    // Last year subtotal
-                    if (lastYear && yearTotals[lastYear]) {
-                      elements.push(
-                        <tr key={`subtotal-${lastYear}`} style={{ backgroundColor: '#034D98' }}>
-                          <td className="text-white font-bold text-center"></td>
-                          <td className="text-white font-bold text-center"></td>
-                          <td className="text-white font-bold text-center"></td>
-                          <td className="text-white font-bold text-center"></td>
-                          <td className="text-right text-white font-bold font-mono">Total {formatCurrency(yearTotals[lastYear].total)}</td>
-                          <td className="text-white font-bold text-center"></td>
-                          <td className="text-white font-bold text-center"></td>
-                          {isManualMode && <td></td>}
-                        </tr>
-                      );
-                    }
-
-                    // Grand total
-                    elements.push(
-                      <tr key="grand-total" style={{ backgroundColor: '#034D98' }}>
-                        <td className="text-white font-bold text-center">Total Geral</td>
-                        <td className="text-white font-bold text-center"></td>
-                        <td className="text-center text-white font-bold font-mono">{formatCurrency(grandProSoluto)}</td>
-                        <td className="text-center text-white font-bold font-mono">{formatCurrency(grandTaxaObra)}</td>
-                        <td className="text-right text-white font-bold font-mono">{formatCurrency(grandTotal)}</td>
-                        <td className="text-white font-bold text-center"></td>
-                        <td className="text-white font-bold text-center"></td>
-                        {isManualMode && <td></td>}
-                      </tr>
-                    );
 
                     return elements;
                   })()}

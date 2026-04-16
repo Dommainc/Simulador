@@ -7,7 +7,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Loader2, Users, BarChart3, TrendingUp, Eye } from 'lucide-react';
+import { Loader2, Users, BarChart3, TrendingUp, Eye, FileDown } from 'lucide-react';
+import { generatePaymentFlowPdf } from '@/lib/pdfGenerator';
+import { calculateTotalFamilyIncome } from '@/lib/calculations';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 

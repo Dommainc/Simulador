@@ -349,6 +349,7 @@ export default function GerenteMeuTime() {
                       <TableHead>Valor Venda</TableHead>
                       <TableHead>Pró-Soluto</TableHead>
                       <TableHead>Data</TableHead>
+                      <TableHead className="text-right">PDF</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -364,6 +365,18 @@ export default function GerenteMeuTime() {
                         </TableCell>
                         <TableCell>
                           {format(new Date(s.created_at), 'dd/MM/yyyy', { locale: ptBR })}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8"
+                            disabled={!s.dados_completos}
+                            onClick={() => handleDownloadPdf(s)}
+                            title="Baixar PDF"
+                          >
+                            <FileDown className="h-4 w-4" />
+                          </Button>
                         </TableCell>
                       </TableRow>
                     ))}

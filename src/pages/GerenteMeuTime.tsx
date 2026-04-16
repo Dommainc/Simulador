@@ -126,7 +126,7 @@ export default function GerenteMeuTime() {
     try {
       const { data } = await supabase
         .from('simulacoes')
-        .select('id, cliente_nome, empreendimento, valor_venda, pro_soluto_final, created_at')
+        .select('id, cliente_nome, empreendimento, valor_venda, pro_soluto_final, created_at, dados_completos')
         .eq('user_id', corretor.user_id)
         .order('created_at', { ascending: false });
       setSimulacoes(data || []);

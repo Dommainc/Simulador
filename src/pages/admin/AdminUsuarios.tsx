@@ -332,7 +332,6 @@ export default function AdminUsuarios() {
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="corretor">Corretor</SelectItem>
                         <SelectItem value="gerente">Gerente</SelectItem>
                         <SelectItem value="admin">Administrador</SelectItem>
                       </SelectContent>

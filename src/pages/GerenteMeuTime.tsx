@@ -137,6 +137,38 @@ export default function GerenteMeuTime() {
     }
   };
 
+  const handleDownloadPdf = (s: SimulacaoRow) => {
+    const d = s.dados_completos;
+    if (!d) {
+      toast({ title: 'PDF indisponível', description: 'Esta simulação não possui dados completos.', variant: 'destructive' });
+      return;
+    }
+    try {
+      generatePaymentFlowPdf({
+        clients: d.clients || [],
+        property: d.property || {},
+        intermediary: d.intermediary || {},
+        summary: d.summary || {},
+        flow: d.flow || [],
+        simulationDate: d.simulation_params?.simulation_start_date || '',
+        constructionMonths: d.simulation_params?.construction_months || 24,
+        entryTermMonths: d.simulation_params?.entry_term_months || 60,
+        monthlyIncomeCeiling: d.monthlyIncomeCeiling || 0,
+        commitmentPercentage: d.commitmentPercentage || 30,
+        totalFamilyIncome: d.totalFamilyIncome || d.totalIncome || calculateTotalFamilyIncome(d.clients || []),
+        hasResidualBalance: d.hasResidualBalance || false,
+        residualBalance: d.residualBalance || 0,
+        hasGuarantor: d.simulation_params?.has_guarantor || false,
+        guarantorName: d.simulation_params?.guarantor_name || '',
+        guarantorEmail: d.simulation_params?.guarantor_email || '',
+        modalidade: d.simulation_params?.modalidade || '',
+        simulationId: s.id,
+      });
+    } catch {
+      toast({ title: 'Erro ao gerar PDF', variant: 'destructive' });
+    }
+  };
+
   const totalSims = corretores.reduce((s, c) => s + c.simulacoes_count, 0);
   const totalVendas = corretores.reduce((s, c) => s + c.valor_total, 0);
   const media = corretores.length > 0 ? totalSims / corretores.length : 0;

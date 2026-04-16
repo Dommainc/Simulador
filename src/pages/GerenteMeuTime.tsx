@@ -29,6 +29,7 @@ interface SimulacaoRow {
   valor_venda: number | null;
   pro_soluto_final: number | null;
   created_at: string;
+  dados_completos: any;
 }
 
 export default function GerenteMeuTime() {

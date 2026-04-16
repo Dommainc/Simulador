@@ -7,7 +7,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Loader2, Users, BarChart3, TrendingUp, Eye } from 'lucide-react';
+import { Loader2, Users, BarChart3, TrendingUp, Eye, FileDown } from 'lucide-react';
+import { generatePaymentFlowPdf } from '@/lib/pdfGenerator';
+import { calculateTotalFamilyIncome } from '@/lib/calculations';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 
@@ -27,6 +29,7 @@ interface SimulacaoRow {
   valor_venda: number | null;
   pro_soluto_final: number | null;
   created_at: string;
+  dados_completos: any;
 }
 
 export default function GerenteMeuTime() {
@@ -123,7 +126,7 @@ export default function GerenteMeuTime() {
     try {
       const { data } = await supabase
         .from('simulacoes')
-        .select('id, cliente_nome, empreendimento, valor_venda, pro_soluto_final, created_at')
+        .select('id, cliente_nome, empreendimento, valor_venda, pro_soluto_final, created_at, dados_completos')
         .eq('user_id', corretor.user_id)
         .order('created_at', { ascending: false });
       setSimulacoes(data || []);
@@ -131,6 +134,38 @@ export default function GerenteMeuTime() {
       toast({ title: 'Erro ao carregar simulações', variant: 'destructive' });
     } finally {
       setIsLoadingSims(false);
+    }
+  };
+
+  const handleDownloadPdf = (s: SimulacaoRow) => {
+    const d = s.dados_completos;
+    if (!d) {
+      toast({ title: 'PDF indisponível', description: 'Esta simulação não possui dados completos.', variant: 'destructive' });
+      return;
+    }
+    try {
+      generatePaymentFlowPdf({
+        clients: d.clients || [],
+        property: d.property || {},
+        intermediary: d.intermediary || {},
+        summary: d.summary || {},
+        flow: d.flow || [],
+        simulationDate: d.simulation_params?.simulation_start_date || '',
+        constructionMonths: d.simulation_params?.construction_months || 24,
+        entryTermMonths: d.simulation_params?.entry_term_months || 60,
+        monthlyIncomeCeiling: d.monthlyIncomeCeiling || 0,
+        commitmentPercentage: d.commitmentPercentage || 30,
+        totalFamilyIncome: d.totalFamilyIncome || d.totalIncome || calculateTotalFamilyIncome(d.clients || []),
+        hasResidualBalance: d.hasResidualBalance || false,
+        residualBalance: d.residualBalance || 0,
+        hasGuarantor: d.simulation_params?.has_guarantor || false,
+        guarantorName: d.simulation_params?.guarantor_name || '',
+        guarantorEmail: d.simulation_params?.guarantor_email || '',
+        modalidade: d.simulation_params?.modalidade || '',
+        simulationId: s.id,
+      });
+    } catch {
+      toast({ title: 'Erro ao gerar PDF', variant: 'destructive' });
     }
   };
 
@@ -314,6 +349,7 @@ export default function GerenteMeuTime() {
                       <TableHead>Valor Venda</TableHead>
                       <TableHead>Pró-Soluto</TableHead>
                       <TableHead>Data</TableHead>
+                      <TableHead className="text-right">PDF</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -329,6 +365,18 @@ export default function GerenteMeuTime() {
                         </TableCell>
                         <TableCell>
                           {format(new Date(s.created_at), 'dd/MM/yyyy', { locale: ptBR })}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8"
+                            disabled={!s.dados_completos}
+                            onClick={() => handleDownloadPdf(s)}
+                            title="Baixar PDF"
+                          >
+                            <FileDown className="h-4 w-4" />
+                          </Button>
                         </TableCell>
                       </TableRow>
                     ))}

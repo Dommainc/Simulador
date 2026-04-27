@@ -249,11 +249,15 @@ export function SummaryStep({ actionsRef, initialSimulationId }: SummaryStepProp
 
   const handleNewSimulation = () => {
     dispatch({ type: 'RESET_PROPOSAL' });
+    // Clear autosaved draft so the recovery banner doesn't reappear
+    try {
+      clearDraft();
+    } catch {}
     toast({
       title: 'Nova simulação',
       description: 'Todos os dados foram limpos.',
     });
-    // Force wizard remount to reset completedSteps (green checkmarks)
+    // Force full page remount to reset wizard state, completedSteps and local page state
     navigate('/dashboard/nova-simulacao', { state: { resetKey: Date.now() }, replace: true });
   };
 

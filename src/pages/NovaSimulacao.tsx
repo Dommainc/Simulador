@@ -8,13 +8,15 @@ import { RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 
-const NovaSimulacao = () => {
-  const location = useLocation();
-  const loadSimulation = location.state?.loadSimulation || null;
-  const simulationId = location.state?.simulationId || null;
-  const resetKey = location.state?.resetKey || 'default';
+interface NovaSimulacaoInnerProps {
+  loadSimulation: any;
+  simulationId: string | null;
+  isReset: boolean;
+}
 
-  const [draft, setDraft] = useState(() => loadSimulation ? null : loadDraft());
+const NovaSimulacaoInner = ({ loadSimulation, simulationId, isReset }: NovaSimulacaoInnerProps) => {
+  // When this is a reset (user clicked "Nova Simulação"), ignore any saved draft
+  const [draft, setDraft] = useState(() => (loadSimulation || isReset ? null : loadDraft()));
   const [draftDismissed, setDraftDismissed] = useState(false);
   const [recoveredData, setRecoveredData] = useState<any>(null);
 
@@ -64,9 +66,28 @@ const NovaSimulacao = () => {
         </Card>
       )}
       <div className="flex-1">
-        <ProposalWizard key={resetKey} loadSimulation={activeLoadSimulation} simulationId={simulationId} />
+        <ProposalWizard loadSimulation={activeLoadSimulation} simulationId={simulationId} />
       </div>
     </div>
+  );
+};
+
+const NovaSimulacao = () => {
+  const location = useLocation();
+  const loadSimulation = location.state?.loadSimulation || null;
+  const simulationId = location.state?.simulationId || null;
+  const resetKey = location.state?.resetKey ?? 'default';
+  const isReset = Boolean(location.state?.resetKey);
+
+  // Using `resetKey` as key forces a full remount of the inner component,
+  // guaranteeing all local state (recoveredData, draft, wizard) is reset.
+  return (
+    <NovaSimulacaoInner
+      key={resetKey}
+      loadSimulation={loadSimulation}
+      simulationId={simulationId}
+      isReset={isReset}
+    />
   );
 };
 

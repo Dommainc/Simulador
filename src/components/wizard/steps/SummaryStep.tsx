@@ -253,8 +253,8 @@ export function SummaryStep({ actionsRef, initialSimulationId }: SummaryStepProp
       title: 'Nova simulação',
       description: 'Todos os dados foram limpos.',
     });
-    // Navigate stays on same page since reset already sets step to 'clients'
-    navigate('/dashboard/nova-simulacao');
+    // Force wizard remount to reset completedSteps (green checkmarks)
+    navigate('/dashboard/nova-simulacao', { state: { resetKey: Date.now() }, replace: true });
   };
 
   return (

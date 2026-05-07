@@ -1,0 +1,448 @@
+import { useEffect, useState, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '@/contexts/AuthContext';
+import { supabase } from '@/integrations/supabase/client';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Loader2, Eye, FileText, PlusCircle, Trash2, PenLine, Copy, FileDown, Search, DollarSign, CheckCircle2, Clock, Filter, Building } from 'lucide-react';
+import { format } from 'date-fns';
+import { calculateTotalFamilyIncome } from '@/lib/calculations';
+import { ptBR } from 'date-fns/locale';
+import { useToast } from '@/hooks/use-toast';
+import { generatePaymentFlowPdf } from '@/lib/pdfGenerator';
+
+interface SimulacaoRecord {
+  id: string;
+  created_at: string;
+  cliente_nome: string;
+  empreendimento: string | null;
+  valor_venda: number | null;
+  pro_soluto_final: number | null;
+  dados_completos: any;
+}
+
+const avatarPalette = [
+  'bg-primary/10 text-primary',
+  'bg-amber-100 text-amber-700',
+  'bg-emerald-100 text-emerald-700',
+  'bg-blue-100 text-blue-700',
+  'bg-purple-100 text-purple-700',
+];
+
+const formatCompact = (value: number): string => {
+  if (value >= 1_000_000) return `R$ ${(value / 1_000_000).toFixed(1).replace('.', ',')}M`;
+  if (value >= 1_000) return `R$ ${(value / 1_000).toFixed(0)}K`;
+  return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
+};
+
+const getInitials = (name: string) =>
+  name.split(' ').slice(0, 2).map(n => n[0]).join('').toUpperCase();
+
+const MeusRegistros = () => {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const { toast } = useToast();
+  const [simulacoes, setSimulacoes] = useState<SimulacaoRecord[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [filterEmp, setFilterEmp] = useState('');
+
+  const fetchSimulacoes = useCallback(async () => {
+    try {
+      const { data, error } = await supabase
+        .from('simulacoes')
+        .select('id, created_at, cliente_nome, empreendimento, valor_venda, pro_soluto_final, dados_completos')
+        .eq('user_id', user?.id)
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+      setSimulacoes(data || []);
+    } catch (error) {
+      if (import.meta.env.DEV) console.error('Error fetching simulacoes:', error);
+      toast({ title: 'Erro ao carregar', description: 'Não foi possível carregar suas simulações.', variant: 'destructive' });
+    } finally {
+      setIsLoading(false);
+    }
+  }, [user, toast]);
+
+  useEffect(() => {
+    if (user) fetchSimulacoes();
+  }, [user, fetchSimulacoes]);
+
+  const handleDelete = async (id: string) => {
+    try {
+      const { error } = await supabase.from('simulacoes').delete().eq('id', id);
+      if (error) throw error;
+      setSimulacoes((prev) => prev.filter((s) => s.id !== id));
+      toast({ title: 'Simulação excluída', description: 'A simulação foi removida com sucesso.' });
+    } catch (error) {
+      if (import.meta.env.DEV) console.error('Error deleting simulacao:', error);
+      toast({ title: 'Erro ao excluir', description: 'Não foi possível excluir a simulação.', variant: 'destructive' });
+    }
+  };
+
+  const hasManualAdjustment = (simulacao: SimulacaoRecord) => {
+    const snapshot = simulacao.dados_completos;
+    if (!snapshot || !Array.isArray(snapshot.flow) || snapshot.flow.length === 0) return false;
+    if (snapshot.isManualMode) return true;
+    return snapshot.flow.some((row: any) =>
+      row?.manualProSoluto !== undefined ||
+      row?.manualConstructionFee !== undefined ||
+      (typeof row?.manualNotes === 'string' && row.manualNotes.trim().length > 0)
+    );
+  };
+
+  const handleViewDetails = (simulacao: SimulacaoRecord) => {
+    if (!simulacao.dados_completos) {
+      toast({ title: 'Dados indisponíveis', description: 'Esta simulação não possui dados completos para visualização.', variant: 'destructive' });
+      return;
+    }
+    const hasManualFlow = hasManualAdjustment(simulacao);
+    const loadSimulation = {
+      ...simulacao.dados_completos,
+      isManualMode: hasManualFlow,
+      flow: hasManualFlow ? simulacao.dados_completos.flow : (simulacao.dados_completos.flow ?? []),
+    };
+    navigate('/dashboard/nova-simulacao', { state: { loadSimulation, simulationId: simulacao.id } });
+  };
+
+  const handleDownloadPdf = (simulacao: SimulacaoRecord) => {
+    const d = simulacao.dados_completos;
+    if (!d) {
+      toast({ title: 'PDF indisponível', description: 'Esta simulação não possui dados completos.', variant: 'destructive' });
+      return;
+    }
+    try {
+      generatePaymentFlowPdf({
+        clients: d.clients || [],
+        property: d.property || {},
+        intermediary: d.intermediary || {},
+        summary: d.summary || {},
+        flow: d.flow || [],
+        simulationDate: d.simulation_params?.simulation_start_date || '',
+        constructionMonths: d.simulation_params?.construction_months || 24,
+        entryTermMonths: d.simulation_params?.entry_term_months || 60,
+        monthlyIncomeCeiling: d.monthlyIncomeCeiling || 0,
+        commitmentPercentage: d.commitmentPercentage || 30,
+        totalFamilyIncome: d.totalFamilyIncome || d.totalIncome || calculateTotalFamilyIncome(d.clients || []),
+        hasResidualBalance: d.hasResidualBalance || false,
+        residualBalance: d.residualBalance || 0,
+        hasGuarantor: d.simulation_params?.has_guarantor || false,
+        guarantorName: d.simulation_params?.guarantor_name || '',
+        guarantorEmail: d.simulation_params?.guarantor_email || '',
+        modalidade: d.simulation_params?.modalidade || '',
+        simulationId: simulacao.id,
+      });
+    } catch {
+      toast({ title: 'Erro ao gerar PDF', description: 'Não foi possível gerar o PDF desta simulação.', variant: 'destructive' });
+    }
+  };
+
+  const handleDuplicate = async (simulacao: SimulacaoRecord) => {
+    try {
+      const { error } = await supabase.from('simulacoes').insert({
+        user_id: user?.id,
+        cliente_nome: simulacao.cliente_nome + ' (cópia)',
+        empreendimento: simulacao.empreendimento,
+        valor_venda: simulacao.valor_venda,
+        pro_soluto_final: simulacao.pro_soluto_final,
+        dados_completos: simulacao.dados_completos,
+      });
+      if (error) throw error;
+      toast({ title: 'Simulação duplicada', description: 'A cópia foi salva em Meus Registros.' });
+      await fetchSimulacoes();
+    } catch {
+      toast({ title: 'Erro ao duplicar', description: 'Não foi possível duplicar a simulação.', variant: 'destructive' });
+    }
+  };
+
+  const formatCurrencyValue = (value: number | null) => {
+    if (!value) return '-';
+    return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
+  };
+
+  const filtered = simulacoes.filter(s => {
+    const matchSearch = !search ||
+      s.cliente_nome.toLowerCase().includes(search.toLowerCase()) ||
+      (s.empreendimento || '').toLowerCase().includes(search.toLowerCase());
+    const matchEmp = !filterEmp || filterEmp === 'all' || s.empreendimento === filterEmp;
+    return matchSearch && matchEmp;
+  });
+
+  const empreendimentosUnicos = [...new Set(simulacoes.map(s => s.empreendimento).filter(Boolean))] as string[];
+
+  // Metrics
+  const totalVolume = simulacoes.reduce((s, sim) => s + (sim.valor_venda || 0), 0);
+  const withPdf = simulacoes.filter(s => s.dados_completos != null).length;
+  const withPdfPct = simulacoes.length > 0 ? Math.round((withPdf / simulacoes.length) * 100) : 0;
+  const manualCount = simulacoes.filter(s => hasManualAdjustment(s)).length;
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center h-[calc(100vh-4rem)]">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-4 lg:p-6 space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-foreground">Meus Registros</h1>
+          <p className="text-muted-foreground text-sm">Gerencie e acompanhe suas simulações de pagamento</p>
+        </div>
+        <Button onClick={() => navigate('/dashboard/nova-simulacao')}>
+          <PlusCircle className="mr-2 h-4 w-4" />
+          Nova Simulação
+        </Button>
+      </div>
+
+      {simulacoes.length === 0 ? (
+        /* Empty state */
+        <div className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-border bg-muted/30 py-20 px-6 text-center">
+          <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10 mb-5">
+            <FileText className="h-7 w-7 text-primary" />
+          </div>
+          <div className="space-y-2 max-w-md">
+            <h3 className="font-semibold text-lg text-foreground">Nenhuma simulação encontrada</h3>
+            <p className="text-muted-foreground text-sm">
+              Você ainda não criou nenhuma simulação. Comece agora e gere sua primeira proposta de pagamento MCMV.
+            </p>
+          </div>
+          <Button className="mt-6" onClick={() => navigate('/dashboard/nova-simulacao')}>
+            <PlusCircle className="mr-2 h-4 w-4" />
+            Criar Primeira Simulação
+          </Button>
+        </div>
+      ) : (
+        <>
+          {/* Stat Cards */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="stat-card">
+              <div className="stat-card-icon bg-primary/[0.08] text-primary">
+                <FileText className="h-[18px] w-[18px]" />
+              </div>
+              <span className="text-2xl font-bold text-foreground">{simulacoes.length}</span>
+              <span className="text-xs text-muted-foreground">Total de simulações</span>
+              {filtered.length !== simulacoes.length && (
+                <span className="stat-card-delta text-primary">{filtered.length} exibidas</span>
+              )}
+            </div>
+
+            <div className="stat-card">
+              <div className="stat-card-icon bg-accent/[0.15] text-amber-600">
+                <DollarSign className="h-[18px] w-[18px]" />
+              </div>
+              <span className="text-2xl font-bold text-foreground">{formatCompact(totalVolume)}</span>
+              <span className="text-xs text-muted-foreground">Volume simulado</span>
+            </div>
+
+            <div className="stat-card">
+              <div className="stat-card-icon bg-success/10 text-success">
+                <CheckCircle2 className="h-[18px] w-[18px]" />
+              </div>
+              <span className="text-2xl font-bold text-foreground">{withPdf}</span>
+              <span className="text-xs text-muted-foreground">Com PDF disponível</span>
+              <span className="stat-card-delta text-success">{withPdfPct}% do total</span>
+            </div>
+
+            <div className="stat-card">
+              <div className="stat-card-icon bg-muted text-muted-foreground">
+                <Clock className="h-[18px] w-[18px]" />
+              </div>
+              <span className="text-2xl font-bold text-foreground">{manualCount}</span>
+              <span className="text-xs text-muted-foreground">Ajuste manual</span>
+            </div>
+          </div>
+
+          {/* Table container */}
+          <div className="rounded-xl border bg-card shadow-sm overflow-hidden">
+            {/* Table header */}
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-5 border-b">
+              <div>
+                <h2 className="text-lg font-semibold text-foreground">Simulações</h2>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  {filtered.length} de {simulacoes.length}
+                </p>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    placeholder="Buscar por cliente ou empreendimento..."
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    className="pl-9 w-full sm:w-[260px]"
+                  />
+                </div>
+                <Select value={filterEmp} onValueChange={setFilterEmp}>
+                  <SelectTrigger className="w-full sm:w-[200px]">
+                    <div className="flex items-center gap-2">
+                      <Filter className="h-3.5 w-3.5 text-muted-foreground" />
+                      <SelectValue placeholder="Empreendimento" />
+                    </div>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Todos</SelectItem>
+                    {empreendimentosUnicos.map(emp => (
+                      <SelectItem key={emp} value={emp}>{emp}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            {/* Table */}
+            <Table>
+              <TableHeader>
+                <TableRow className="bg-muted/40">
+                  <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">Cliente</TableHead>
+                  <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">Empreendimento</TableHead>
+                  <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground text-right">Valor de Venda</TableHead>
+                  <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground text-right">Pró-Soluto</TableHead>
+                  <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">Data</TableHead>
+                  <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground text-right">Ações</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filtered.map((simulacao, index) => {
+                  const isManual = hasManualAdjustment(simulacao);
+                  const initials = getInitials(simulacao.cliente_nome);
+                  const colorClass = avatarPalette[index % 5];
+
+                  return (
+                    <TableRow key={simulacao.id} className="group hover:bg-muted/30">
+                      <TableCell>
+                        <div className="flex items-center gap-3">
+                          <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold ${colorClass}`}>
+                            {initials}
+                          </div>
+                          <div className="flex flex-col">
+                            <div className="flex items-center gap-2">
+                              <span className="font-medium text-foreground text-sm">{simulacao.cliente_nome}</span>
+                              {isManual && (
+                                <Badge variant="secondary" className="gap-1 text-[10px] px-1.5 py-0">
+                                  <PenLine className="h-2.5 w-2.5" />
+                                  Manual
+                                </Badge>
+                              )}
+                            </div>
+                            <span className="text-[11px] text-muted-foreground">
+                              #{String(simulacoes.length - index).padStart(4, '0')}
+                            </span>
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        {simulacao.empreendimento ? (
+                          <span className="emp-pill">
+                            <Building className="h-3 w-3" />
+                            {simulacao.empreendimento}
+                          </span>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <span className="font-mono text-sm tabular-nums">{formatCurrencyValue(simulacao.valor_venda)}</span>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <span className="font-mono text-sm tabular-nums">{formatCurrencyValue(simulacao.pro_soluto_final)}</span>
+                      </TableCell>
+                      <TableCell>
+                        <span className="text-sm text-muted-foreground">
+                          {format(new Date(simulacao.created_at), "dd/MM/yyyy", { locale: ptBR })}
+                        </span>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex items-center justify-end gap-1">
+                          <button
+                            className="records-action-btn"
+                            onClick={() => handleViewDetails(simulacao)}
+                            title="Visualizar"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            className="records-action-btn"
+                            onClick={() => handleDownloadPdf(simulacao)}
+                            title="Baixar PDF"
+                          >
+                            <FileDown className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            className="records-action-btn"
+                            onClick={() => handleDuplicate(simulacao)}
+                            title="Duplicar simulação"
+                          >
+                            <Copy className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            className="records-action-btn-del"
+                            onClick={() => setDeleteTarget(simulacao.id)}
+                            title="Excluir"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
+        </>
+      )}
+
+      <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir simulação?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Esta ação não pode ser desfeita. A simulação será removida permanentemente.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => {
+                if (deleteTarget) {
+                  handleDelete(deleteTarget);
+                  setDeleteTarget(null);
+                }
+              }}
+            >
+              Sim, excluir
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+};
+
+export default MeusRegistros;

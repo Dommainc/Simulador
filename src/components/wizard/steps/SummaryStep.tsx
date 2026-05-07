@@ -1,0 +1,641 @@
+import { useMemo, useState, useEffect, type MutableRefObject } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useProposal } from '@/contexts/ProposalContext';
+import { useAuth } from '@/contexts/AuthContext';
+import { useSidebar } from '@/components/ui/sidebar';
+import { supabase } from '@/integrations/supabase/client';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Separator } from '@/components/ui/separator';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { useToast } from '@/hooks/use-toast';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import {
+  Users,
+  Building,
+  FileText,
+  Download,
+  Eye,
+  EyeOff,
+  Save,
+  RotateCcw,
+  Loader2,
+  Check,
+  Lock,
+  AlertTriangle,
+} from 'lucide-react';
+import {
+  calculateProSolutoSummary,
+  generateIncomeBasedProSolutoFlow,
+} from '@/lib/proSolutoCalculations';
+import {
+  calculateTotalFamilyIncome,
+  formatCurrency,
+} from '@/lib/calculations';
+
+import { generatePaymentFlowPdf } from '@/lib/pdfGenerator';
+import { useEmpreendimentoData } from '@/hooks/useEmpreendimentoData';
+import { clearDraft } from '@/hooks/useAutoSave';
+
+interface SummaryStepProps {
+  actionsRef?: MutableRefObject<{ save: () => void } | null>;
+  initialSimulationId?: string | null;
+}
+
+export function SummaryStep({ actionsRef, initialSimulationId }: SummaryStepProps) {
+  const navigate = useNavigate();
+  const { toast } = useToast();
+  const { state, dispatch, togglePresentationMode } = useProposal();
+  const { user } = useAuth();
+  const { setOpen: setSidebarOpen, setOpenMobile } = useSidebar();
+  const { proposal, isPresentationMode } = state;
+  const { clients, intermediary, property, approval_letter, simulation_params } = proposal;
+
+  const [isSaving, setIsSaving] = useState(false);
+  const [savedSimulationId, setSavedSimulationId] = useState<string | null>(initialSimulationId || null);
+  const [justSaved, setJustSaved] = useState(false);
+
+  const totalIncome = useMemo(() => calculateTotalFamilyIncome(clients), [clients]);
+
+  const summary = useMemo(
+    () => calculateProSolutoSummary(property, approval_letter, simulation_params),
+    [property, approval_letter, simulation_params]
+  );
+
+  const { getById: getEmpreendimentoById } = useEmpreendimentoData();
+
+  const empreendimento = useMemo(
+    () => getEmpreendimentoById(property.empreendimento_id || ''),
+    [property.empreendimento_id, getEmpreendimentoById]
+  );
+
+  const flowResult = useMemo(
+    () => generateIncomeBasedProSolutoFlow(summary, simulation_params, totalIncome, property, empreendimento),
+    [summary, simulation_params, totalIncome, property, empreendimento]
+  );
+
+  const { flow: autoFlow, residualBalance, hasResidualBalance, monthlyIncomeCeiling, commitmentPercentage } = flowResult;
+
+  // Use the exact flow from CalculationsStep (via context) to ensure PDF matches the UI table.
+  // Falls back to locally computed autoFlow only if context hasn't been populated yet.
+  const manualFlowState = state.manualFlow;
+  const contextAutoFlow = state.calculatedFlow;
+  const flow = manualFlowState?.isManualMode
+    ? manualFlowState.flow
+    : (contextAutoFlow ?? autoFlow);
+
+  // Income commitment check – block PDF if over limit
+  const entryPayments = flow.slice(0, simulation_params.entry_term_months);
+  const totals = entryPayments.map((p: any) => p.total).filter((t: number) => t > 0);
+  const maxTotal = totals.length > 0 ? Math.max(...totals) : 0;
+  const maxCommitment = totalIncome > 0 ? (maxTotal / totalIncome) * 100 : 0;
+  const isOverLimit = maxCommitment > commitmentPercentage;
+  const canExportPdf = true;
+  const pdfDisabledReason = '';
+
+  const mainClient = clients.find((c) => c.isMainProponent) || clients[0];
+
+  const handlePresentationMode = () => {
+    togglePresentationMode();
+    if (!isPresentationMode) {
+      // Entering presentation mode - close sidebar
+      setSidebarOpen(false);
+      setOpenMobile(false);
+    } else {
+      // Leaving presentation mode - open sidebar
+      setSidebarOpen(true);
+    }
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!canExportPdf) return;
+
+    // Validate approval_observation
+    if (!approval_letter.approval_observation) {
+      toast({
+        title: 'Campo obrigatório',
+        description: 'O campo "Observação da Aprovação" (Etapa 4) é obrigatório antes de gerar o PDF.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    try {
+      await generatePaymentFlowPdf({
+        clients,
+        property,
+        intermediary,
+        summary,
+        flow,
+        simulationDate: simulation_params.simulation_start_date,
+        constructionMonths: empreendimento?.constructionMonths || simulation_params.construction_months,
+        entryTermMonths: simulation_params.entry_term_months,
+        monthlyIncomeCeiling,
+        commitmentPercentage,
+        totalFamilyIncome: totalIncome,
+        hasResidualBalance: manualFlowState?.isManualMode ? false : hasResidualBalance,
+        residualBalance: manualFlowState?.isManualMode ? 0 : residualBalance,
+        hasGuarantor: simulation_params.has_guarantor,
+        guarantorName: simulation_params.guarantor_name,
+        guarantorEmail: simulation_params.guarantor_email,
+        modalidade: simulation_params.modalidade,
+        simulationId: savedSimulationId || undefined,
+        bank: approval_letter.bank,
+        amortizationSystem: approval_letter.amortization_system,
+        approvalObservation: approval_letter.approval_observation,
+      });
+      toast({
+        title: 'PDF gerado com sucesso!',
+        description: 'O arquivo foi baixado automaticamente.',
+      });
+    } catch (error) {
+      if (import.meta.env.DEV) console.error('Error generating PDF:', error);
+      toast({
+        title: 'Erro ao gerar PDF',
+        description: 'Não foi possível gerar o PDF. Tente novamente.',
+        variant: 'destructive',
+      });
+    }
+  };
+
+  const handleSaveSimulation = async () => {
+    if (!user) {
+      toast({
+        title: 'Erro',
+        description: 'Você precisa estar logado para salvar a simulação.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      const mainClient = clients.find((c) => c.isMainProponent) || clients[0];
+      
+      const simulationData = {
+        user_id: user.id,
+        cliente_nome: mainClient?.full_name || 'Sem cliente',
+        empreendimento: property.empreendimento_name || empreendimento?.name || null,
+        valor_venda: property.sale_value,
+        pro_soluto_final: summary.proSolutoReal,
+        dados_completos: {
+          clients,
+          property,
+          intermediary,
+          approval_letter,
+          simulation_params,
+          summary,
+          flow,
+          payment_flow_json: flow,
+          totalFamilyIncome: totalIncome,
+          monthlyIncomeCeiling,
+          commitmentPercentage,
+          hasResidualBalance,
+          residualBalance,
+          isManualMode: !!manualFlowState?.isManualMode,
+        } as any,
+      };
+
+
+      const isUpdating = !!savedSimulationId;
+      const payload = {
+        ...(savedSimulationId ? { id: savedSimulationId } : {}),
+        ...simulationData,
+      };
+
+      const { data: persisted, error } = await supabase
+        .from('simulacoes')
+        .upsert(payload as any)
+        .select('id')
+        .single();
+      if (error) throw error;
+
+      setSavedSimulationId(persisted!.id);
+      clearDraft();
+      toast({
+        title: isUpdating ? 'Simulação atualizada!' : 'Simulação salva!',
+        description: isUpdating
+          ? 'Os dados foram atualizados em "Meus Registros".'
+          : 'A simulação foi salva em "Meus Registros".',
+      });
+
+      // Show "saved" feedback for 3 seconds
+      setJustSaved(true);
+      setTimeout(() => setJustSaved(false), 3000);
+    } catch (error) {
+      if (import.meta.env.DEV) {
+        console.error('Error saving simulation:', error);
+      }
+      toast({
+        title: 'Erro ao salvar',
+        description: 'Não foi possível salvar a simulação. Tente novamente.',
+        variant: 'destructive',
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  // Expose save action to parent via ref
+  useEffect(() => {
+    if (actionsRef) {
+      actionsRef.current = { save: handleSaveSimulation };
+    }
+    return () => {
+      if (actionsRef) actionsRef.current = null;
+    };
+  });
+
+  const handleNewSimulation = () => {
+    dispatch({ type: 'RESET_PROPOSAL' });
+    // Clear autosaved draft so the recovery banner doesn't reappear
+    try {
+      clearDraft();
+    } catch {}
+    toast({
+      title: 'Nova simulação',
+      description: 'Todos os dados foram limpos.',
+    });
+    // Force full page remount to reset wizard state, completedSteps and local page state
+    navigate('/dashboard/nova-simulacao', { state: { resetKey: Date.now() }, replace: true });
+  };
+
+  return (
+    <div className="space-y-6 animate-fade-in">
+      <div className="flex items-center justify-between flex-wrap gap-4">
+        <div>
+          <h2 className="text-2xl font-semibold text-foreground">Resumo da Proposta</h2>
+          <p className="text-muted-foreground mt-1">
+            Revise todos os dados antes de gerar o documento
+          </p>
+        </div>
+        <div className="flex items-center gap-3 flex-wrap">
+          <Button variant="outline" onClick={handlePresentationMode} className="gap-2">
+            {isPresentationMode ? (
+              <>
+                <EyeOff className="h-4 w-4" />
+                Sair Apresentação
+              </>
+            ) : (
+              <>
+                <Eye className="h-4 w-4" />
+                Modo Apresentação
+              </>
+            )}
+          </Button>
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <div>
+                  <Button variant="outline" onClick={handleDownloadPdf} className="gap-2" disabled={!canExportPdf}>
+                    <Download className="h-4 w-4" />
+                    Gerar PDF
+                    {!canExportPdf && <Lock className="h-3 w-3 ml-1" />}
+                  </Button>
+                </div>
+              </TooltipTrigger>
+              {!canExportPdf && (
+                <TooltipContent side="bottom" className="max-w-xs">
+                  <p>{pdfDisabledReason}</p>
+                </TooltipContent>
+              )}
+            </Tooltip>
+          </TooltipProvider>
+          <Button variant="outline" onClick={handleNewSimulation} className="gap-2">
+            <RotateCcw className="h-4 w-4" />
+            Nova Simulação
+          </Button>
+        </div>
+      </div>
+
+      {/* Resumo Financeiro - 5 campos específicos */}
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+        <Card className="stat-card-primary">
+          <p className="text-xs text-muted-foreground">Valor de Venda</p>
+          <p className="text-lg font-bold">{formatCurrency(property.sale_value)}</p>
+        </Card>
+        <Card className="stat-card">
+          <p className="text-xs text-muted-foreground">Entrada</p>
+          <p className="text-lg font-bold">
+            {formatCurrency(
+              Math.max(0, property.sale_value - approval_letter.financed_value - approval_letter.subsidy - approval_letter.fgts - (simulation_params.discount || 0))
+            )}
+          </p>
+          <p className="text-[10px] text-muted-foreground mt-1">Venda - Financ. - Subsídio - FGTS - Desc.</p>
+        </Card>
+        <Card className="stat-card">
+          <p className="text-xs text-muted-foreground">Ato</p>
+          <p className="text-lg font-bold">{formatCurrency(simulation_params.entry_ato || 0)}</p>
+        </Card>
+        <Card className="stat-card">
+          <p className="text-xs text-muted-foreground">Valor de Documentação</p>
+          <p className="text-lg font-bold">{formatCurrency(summary.documentationCost)}</p>
+        </Card>
+        <Card className="stat-card-primary">
+          <p className="text-xs text-muted-foreground">Pró Soluto Real</p>
+          <p className="text-lg font-bold text-primary">{formatCurrency(summary.proSolutoReal)}</p>
+          <p className="text-[10px] text-muted-foreground mt-1">Entrada + Doc. - Ato</p>
+        </Card>
+      </div>
+
+      {/* Payment Flow Table in Presentation Mode */}
+      {isPresentationMode && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Fluxo de Pagamento Mês a Mês</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ScrollArea className="h-[400px] rounded-md border">
+              <table className="table-flow">
+                <thead className="sticky top-0 z-10" style={{ backgroundColor: '#034D98' }}>
+                  <tr>
+                     <th className="text-center text-white font-bold">Mês</th>
+                     <th className="text-center text-white font-bold">Data</th>
+                     <th className="text-center text-white font-bold">Entrada</th>
+                     <th className="text-center text-white font-bold">Previsão de Tx de Obra</th>
+                     <th className="text-right text-white font-bold">Total Comprometido</th>
+                     <th className="text-center text-white font-bold">Obs.</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(() => {
+                    let lastYear = '';
+                    const yearTotals: Record<string, { proSoluto: number; taxaObra: number; total: number }> = {};
+                    let grandProSoluto = 0;
+                    let grandTaxaObra = 0;
+                    let grandTotal = 0;
+
+                    const visibleRows = flow.filter((row: any) => {
+                      const financingVal = row.financingInstallment ?? 0;
+                      return row.proSolutoPayment > 0 || row.constructionFee > 0 || financingVal > 0;
+                    });
+
+                    visibleRows.forEach((row: any) => {
+                      const dateObj = new Date(row.date + 'T12:00:00');
+                      const yearStr = dateObj.getFullYear().toString();
+                      if (!yearTotals[yearStr]) yearTotals[yearStr] = { proSoluto: 0, taxaObra: 0, total: 0 };
+                      const displayProSoluto = row.isFinancingInstallmentMonth ? (row.financingInstallment ?? 0) : row.proSolutoPayment;
+                      const displayTaxaObra = row.isFinancingInstallmentMonth ? 0 : row.constructionFee;
+                      const totalValue = displayProSoluto + displayTaxaObra;
+                      yearTotals[yearStr].proSoluto += displayProSoluto;
+                      yearTotals[yearStr].taxaObra += displayTaxaObra;
+                      yearTotals[yearStr].total += totalValue;
+                      grandProSoluto += displayProSoluto;
+                      grandTaxaObra += displayTaxaObra;
+                      grandTotal += totalValue;
+                    });
+
+                    const elements: React.ReactNode[] = [];
+
+                    visibleRows.forEach((row: any) => {
+                      const dateObj = new Date(row.date + 'T12:00:00');
+                      const yearStr = dateObj.getFullYear().toString();
+
+                      if (yearStr !== lastYear) {
+                        if (lastYear && yearTotals[lastYear]) {
+                          elements.push(
+                            <tr key={`subtotal-${lastYear}`} style={{ backgroundColor: '#034D98' }}>
+                              <td className="text-white font-bold"></td>
+                              <td className="text-white font-bold"></td>
+                              <td className="text-white font-bold"></td>
+                              <td className="text-white font-bold"></td>
+                              <td className="text-right text-white font-bold font-mono">Total {formatCurrency(yearTotals[lastYear].total)}</td>
+                              <td className="text-white font-bold"></td>
+                            </tr>
+                          );
+                        }
+                        lastYear = yearStr;
+                         elements.push(
+                            <tr key={`year-${yearStr}`}>
+                             <td className="py-1 px-2">
+                               <span className="inline-block px-3 py-1 rounded text-white font-bold text-sm" style={{ backgroundColor: '#034D98' }}>{yearStr}</span>
+                             </td>
+                             <td></td><td></td><td></td><td></td><td></td>
+                           </tr>
+                         );
+                      }
+
+                      const displayProSoluto = row.isFinancingInstallmentMonth ? (row.financingInstallment ?? 0) : row.proSolutoPayment;
+                      const displayTaxaObra = row.isFinancingInstallmentMonth ? 0 : row.constructionFee;
+                      const totalValue = displayProSoluto + displayTaxaObra;
+                      let obsText = row.isFinancingInstallmentMonth ? 'Prestação de financiamento' : '';
+
+                      elements.push(
+                        <tr
+                          key={row.month}
+                          style={row.isFinancingInstallmentMonth ? { backgroundColor: '#DBEAFE' } : undefined}
+                        >
+                          <td className="font-mono text-center">{row.month}</td>
+                          <td className="font-mono text-sm text-center">
+                            {new Date(row.date).toLocaleDateString('pt-BR', {
+                              day: '2-digit',
+                              month: '2-digit',
+                              year: 'numeric',
+                            })}
+                          </td>
+                          <td className="text-center font-mono">
+                            {displayProSoluto > 0 ? formatCurrency(displayProSoluto) : '—'}
+                          </td>
+                          <td className="text-center font-mono">
+                            {displayTaxaObra > 0 ? formatCurrency(displayTaxaObra) : '—'}
+                          </td>
+                          <td className="text-right font-mono font-bold">
+                            {formatCurrency(totalValue)}
+                          </td>
+                          <td className="text-center text-xs text-muted-foreground">
+                            {obsText || '—'}
+                          </td>
+                        </tr>
+                      );
+                    });
+
+                    // Last year subtotal
+                    if (lastYear && yearTotals[lastYear]) {
+                      elements.push(
+                        <tr key={`subtotal-${lastYear}`} style={{ backgroundColor: '#034D98' }}>
+                          <td className="text-white font-bold"></td>
+                          <td className="text-white font-bold"></td>
+                          <td className="text-white font-bold"></td>
+                          <td className="text-white font-bold"></td>
+                          <td className="text-right text-white font-bold font-mono">Total {formatCurrency(yearTotals[lastYear].total)}</td>
+                          <td className="text-white font-bold"></td>
+                        </tr>
+                      );
+                    }
+
+                    // Grand total
+                    elements.push(
+                      <tr key="grand-total" style={{ backgroundColor: '#034D98' }}>
+                        <td className="text-white font-bold text-center">Total Geral</td>
+                        <td className="text-white font-bold"></td>
+                        <td className="text-center text-white font-bold font-mono">{formatCurrency(grandProSoluto)}</td>
+                        <td className="text-center text-white font-bold font-mono">{formatCurrency(grandTaxaObra)}</td>
+                        <td className="text-right text-white font-bold font-mono">{formatCurrency(grandTotal)}</td>
+                        <td className="text-white font-bold"></td>
+                      </tr>
+                    );
+
+                    return elements;
+                  })()}
+                </tbody>
+              </table>
+            </ScrollArea>
+          </CardContent>
+        </Card>
+      )}
+
+      {!isPresentationMode && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Clients Summary */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-lg">
+                <Users className="h-5 w-5 text-primary" />
+                Proponentes ({clients.length})
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {clients.map((client, index) => (
+                <div key={index} className="flex items-center justify-between py-2 border-b last:border-0">
+                  <div>
+                    <p className="font-medium">
+                      {client.full_name}
+                      {client.isMainProponent && (
+                        <Badge variant="secondary" className="ml-2 text-xs">
+                          Principal
+                        </Badge>
+                      )}
+                    </p>
+                    <p className="text-sm text-muted-foreground">{client.cpf}</p>
+                  </div>
+                  <p className="font-mono">{formatCurrency(client.monthly_income)}</p>
+                </div>
+              ))}
+              <div className="flex items-center justify-between pt-2 font-semibold">
+                <span>Renda Familiar Total</span>
+                <span>{formatCurrency(totalIncome)}</span>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Property Summary */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-lg">
+                <Building className="h-5 w-5 text-primary" />
+                Imóvel
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="space-y-1">
+                <p className="font-medium text-lg">{property.empreendimento_name || empreendimento?.name || 'Não informado'}</p>
+                {property.address && <p className="text-sm text-muted-foreground">{property.address}</p>}
+              </div>
+              <Separator />
+              <div className="grid grid-cols-2 gap-2 text-sm">
+                {property.block && (
+                  <div>
+                    <span className="text-muted-foreground">Bloco:</span> {property.block}
+                  </div>
+                )}
+                {property.unit && (
+                  <div>
+                    <span className="text-muted-foreground">Unidade:</span> {property.unit}
+                  </div>
+                )}
+              </div>
+              <Separator />
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">Valor de Venda</span>
+                <span className="font-bold text-lg">{formatCurrency(property.sale_value)}</span>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Approval Letter Summary */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-lg">
+                <FileText className="h-5 w-5 text-primary" />
+                Carta de Aprovação
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Banco</span>
+                <span>{approval_letter.bank}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Sistema</span>
+                <span>{approval_letter.amortization_system}</span>
+              </div>
+              <Separator />
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Valor Aprovado</span>
+                <span className="font-mono">{formatCurrency(approval_letter.approved_value)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Financiado</span>
+                <span className="font-mono">{formatCurrency(approval_letter.financed_value)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Primeira Prestação</span>
+                <span className="font-mono">{formatCurrency(approval_letter.first_installment)}</span>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Financial Summary */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-lg">
+                <FileText className="h-5 w-5 text-primary" />
+                Resumo Financeiro
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              <div className="flex justify-between">
+              <span className="text-muted-foreground">Valor Final de Venda</span>
+              <span className="font-mono font-bold text-primary">{formatCurrency(Math.max(0, property.sale_value - (simulation_params.discount || 0)))}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Pró-Soluto Real</span>
+                <span className="font-mono font-bold">{formatCurrency(summary.proSolutoReal)}</span>
+              </div>
+              <Separator />
+              <div className="flex justify-between">
+                 <span className="text-muted-foreground">Teto Mensal Ideal ({commitmentPercentage}%)</span>
+                 <span className="font-mono">{formatCurrency(monthlyIncomeCeiling)}</span>
+              </div>
+              {hasResidualBalance && (
+                <div className="flex justify-between text-destructive">
+                  <span>Saldo Residual</span>
+                  <span className="font-mono font-bold">{formatCurrency(residualBalance)}</span>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* Disclaimers */}
+      <Card className="bg-muted/50">
+        <CardContent className="py-4 space-y-2">
+          <p className="text-sm text-muted-foreground">
+            ⚠️ <strong>Valores estimativos</strong> - sujeitos à aprovação e medições da Caixa.
+          </p>
+          <p className="text-sm text-muted-foreground">
+            ⚠️ <strong>Taxa de evolução de obra</strong> - varia conforme liberação do banco.
+          </p>
+          <p className="text-sm text-muted-foreground">
+            ⚠️ <strong>Este documento não possui vínculo contratual</strong> - trata-se apenas de uma 
+            intenção/proposta de compra para fins de simulação.
+          </p>
+        </CardContent>
+      </Card>
+
+      {/* Save action is handled by the WizardNavigation "Salvar" button via actionsRef */}
+    </div>
+  );
+}

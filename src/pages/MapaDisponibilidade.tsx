@@ -1,0 +1,182 @@
+import { useMemo, useState } from 'react';
+import { useEmpreendimentos, useMapaDisponibilidade, useUnidadeValores } from '@/hooks/useMapaDisponibilidade';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { BlocoGrid } from '@/components/mapa/BlocoGrid';
+import { UnidadeModal } from '@/components/mapa/UnidadeModal';
+import { ImportarValoresDialog } from '@/components/mapa/ImportarValoresDialog';
+import { Upload, Loader2, AlertCircle } from 'lucide-react';
+import { STATUS_LABEL, type MapaUnidade } from '@/types/mapa';
+import { useAuth } from '@/contexts/AuthContext';
+import { supabase } from '@/integrations/supabase/client';
+import { useQueryClient } from '@tanstack/react-query';
+
+export default function MapaDisponibilidade() {
+  const { isAdmin, isGerente } = useAuth() as any;
+  const canManage = isAdmin || isGerente;
+  const qc = useQueryClient();
+
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [unidadeAtiva, setUnidadeAtiva] = useState<MapaUnidade | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
+
+  const { data: empreendimentos = [] } = useEmpreendimentos();
+  const { data: mapa, isLoading, error } = useMapaDisponibilidade(selectedId);
+  const { data: valores = {} } = useUnidadeValores(selectedId);
+
+  const empAtual = useMemo(
+    () => empreendimentos.find((e) => e.id_empreendimento === selectedId),
+    [empreendimentos, selectedId]
+  );
+
+  const empNome = mapa?.nome || empAtual?.nome || selectedId || '';
+
+  // Registra localmente apenas após mapa carregar com sucesso
+  const handleRegistrarLocal = async (id: string, nome: string) => {
+    if (!canManage) return;
+    if (empreendimentos.some((e) => e.id_empreendimento === id)) return;
+    const { error } = await (supabase as any).from('empreendimentos_mapa').upsert({ id_empreendimento: id, nome });
+    if (!error) qc.invalidateQueries({ queryKey: ['empreendimentos-mapa'] });
+  };
+
+  useMemo(() => {
+    if (mapa && selectedId && mapa.nome) handleRegistrarLocal(selectedId, mapa.nome);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mapa?.nome, selectedId]);
+
+  const errMsg = error
+    ? isEdgeFunctionError(error)
+      ? 'A função de integração com o CVCRM não está acessível. Verifique se a Edge Function cv-crm-mapa está publicada no Supabase.'
+      : `Falha ao carregar o mapa: ${(error as any).message ?? 'erro desconhecido'}`
+    : null;
+
+  return (
+    <div className="p-6 space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold">Mapa de Disponibilidade</h1>
+        <p className="text-sm text-muted-foreground">
+          Visualize as unidades dos empreendimentos integrados ao CVCRM e inicie simulações.
+        </p>
+      </div>
+
+      <Card>
+        <CardContent className="p-4">
+          <div className="space-y-1 max-w-sm">
+            <label className="text-xs uppercase text-muted-foreground">Empreendimento</label>
+            <Select value={selectedId ?? ''} onValueChange={(v) => setSelectedId(v || null)}>
+              <SelectTrigger><SelectValue placeholder="Selecione um empreendimento..." /></SelectTrigger>
+              <SelectContent>
+                {empreendimentos.map((e) => (
+                  <SelectItem key={e.id_empreendimento} value={e.id_empreendimento}>
+                    {e.nome} {e.cidade ? `· ${e.cidade}` : ''}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </CardContent>
+      </Card>
+
+      {!selectedId && (
+        <p className="text-sm text-muted-foreground">Selecione um empreendimento para carregar o mapa.</p>
+      )}
+
+      {selectedId && isLoading && (
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin" /> Carregando mapa...
+        </div>
+      )}
+
+      {errMsg && (
+        <Card className="border-amber-400/60 bg-amber-50 dark:bg-amber-950/20">
+          <CardContent className="p-4 flex gap-3">
+            <AlertCircle className="h-5 w-5 text-amber-600 flex-shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm font-medium text-amber-800 dark:text-amber-400">Não foi possível carregar o mapa</p>
+              <p className="text-sm text-amber-700 dark:text-amber-500 mt-1">{errMsg}</p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {mapa && (
+        <>
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between">
+                <div className="font-semibold text-lg">{empNome}</div>
+                {canManage && (
+                  <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
+                    <Upload className="h-4 w-4 mr-1" /> Importar valores
+                  </Button>
+                )}
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-6 gap-3 mt-3 text-sm">
+                <Stat label="Total"                    value={mapa.totais.total}        color="text-foreground" />
+                <Stat label={STATUS_LABEL.disponivel}  value={mapa.totais.disponivel}   color="text-emerald-600" />
+                <Stat label={STATUS_LABEL.reservada}   value={mapa.totais.reservada}    color="text-amber-600" />
+                <Stat label={STATUS_LABEL.vendida}     value={mapa.totais.vendida}      color="text-rose-600" />
+                <Stat label={STATUS_LABEL.bloqueada}   value={mapa.totais.bloqueada}    color="text-gray-600" />
+                <Stat label={STATUS_LABEL.em_processo} value={mapa.totais.em_processo}  color="text-blue-600" />
+              </div>
+            </CardContent>
+          </Card>
+
+          {mapa.blocos.length === 0 ? (
+            <Card>
+              <CardContent className="p-4 text-sm text-muted-foreground">
+                Nenhuma unidade retornada para este empreendimento.
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="space-y-4">
+              {mapa.blocos.map((b, i) => (
+                <BlocoGrid
+                  key={`${b.fase}-${b.bloco}-${i}`}
+                  bloco={b}
+                  valores={valores}
+                  onSelect={setUnidadeAtiva}
+                />
+              ))}
+            </div>
+          )}
+        </>
+      )}
+
+      {selectedId && mapa && (
+        <ImportarValoresDialog
+          open={importOpen}
+          onClose={() => setImportOpen(false)}
+          idEmpreendimento={selectedId}
+          unidadesValidas={new Set(
+            mapa.blocos.flatMap((b) => b.unidades.map((u) => `${u.bloco}::${u.unidade}`))
+          )}
+        />
+      )}
+
+      <UnidadeModal
+        open={!!unidadeAtiva}
+        onClose={() => setUnidadeAtiva(null)}
+        unidade={unidadeAtiva}
+        empreendimentoId={selectedId ?? ''}
+        empreendimentoNome={empNome}
+        valorRow={unidadeAtiva ? (valores[`${unidadeAtiva.bloco}::${unidadeAtiva.unidade}`] ?? null) : null}
+      />
+    </div>
+  );
+}
+
+function isEdgeFunctionError(error: unknown): boolean {
+  const msg = String((error as any)?.message ?? '').toLowerCase();
+  return msg.includes('non-2xx') || msg.includes('edge function') || msg.includes('function not found');
+}
+
+function Stat({ label, value, color }: { label: string; value: number; color: string }) {
+  return (
+    <div>
+      <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{label}</div>
+      <div className={`text-xl font-bold ${color}`}>{value ?? 0}</div>
+    </div>
+  );
+}

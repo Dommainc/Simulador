@@ -15,9 +15,17 @@ function generateId(): string {
   return Math.random().toString(36).substring(2, 15) + Date.now().toString(36);
 }
 
+function getFirstDayNextMonth(): string {
+  const now = new Date();
+  const firstOfNext = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  const y = firstOfNext.getFullYear();
+  const m = String(firstOfNext.getMonth() + 1).padStart(2, '0');
+  return `${y}-${m}-01`;
+}
+
 const defaultSimulationParams: SimulationParams = {
   entry_term_months: 60,
-  simulation_start_date: new Date().toISOString().split('T')[0],
+  simulation_start_date: getFirstDayNextMonth(),
   construction_months: 20,
   construction_rate: 0.009,
   entry_bands: [

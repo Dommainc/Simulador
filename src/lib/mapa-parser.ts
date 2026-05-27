@@ -33,20 +33,31 @@ export function parseMapa(raw: any, idEmpreendimento: string): MapaEmpreendiment
     const bloco = String(item.bloco ?? item.idbloco ?? 'Bloco').trim();
     const key   = `${fase}||${bloco}`;
 
+    // Tenta extrair número de qualquer campo — retorna undefined se nulo/zero
+    const toNum = (v: any) => {
+      if (v == null || v === '' || v === 0) return undefined;
+      const n = parseFloat(String(v).replace(',', '.'));
+      return isNaN(n) || n <= 0 ? undefined : n;
+    };
+    const toStr = (v: any) => {
+      const s = String(v ?? '').trim();
+      return s && s !== '0' ? s : undefined;
+    };
+
     const unidade: MapaUnidade = {
       id:      item.idunidade,
       unidade: String(item.unidade ?? item.idunidade_int ?? item.idunidade ?? '').trim(),
       bloco,
       fase,
       status:  normStatus(item.situacao ?? item.status),
-      // Área não vem neste endpoint — virá de cadastro manual
-      area_total:     undefined,
-      area_privativa: undefined,
-      area_comum:     undefined,
-      fracao_ideal:   undefined,
-      vagas:          undefined,
-      tipo:           undefined,
-      descricao:      undefined,
+      // Tenta todas as variações de nomes de campo que o CVCRM pode retornar
+      area_total:     toNum(item.area_total     ?? item.areaTotal     ?? item.area         ?? item.area_util      ?? item.areaUtil      ?? item.metragem),
+      area_privativa: toNum(item.area_privativa ?? item.areaPrivativa ?? item.area_priv    ?? item.areaPriv       ?? item.area_interna  ?? item.areaInterna),
+      area_comum:     toNum(item.area_comum     ?? item.areaComum     ?? item.area_externa ?? item.areaExterna),
+      fracao_ideal:   toNum(item.fracao_ideal   ?? item.fracaoIdeal   ?? item.fracao),
+      vagas:          toNum(item.vagas          ?? item.vaga          ?? item.garagem      ?? item.qtd_vagas      ?? item.qtdVagas      ?? item.num_vagas     ?? item.numVagas),
+      tipo:           toStr(item.tipo           ?? item.tipologia     ?? item.tipo_imovel  ?? item.tipoImovel     ?? item.tipo_unidade  ?? item.tipoUnidade   ?? item.planta ?? item.modelo),
+      descricao:      toStr(item.descricao      ?? item.observacao    ?? item.obs),
       raw:            item,
     };
 

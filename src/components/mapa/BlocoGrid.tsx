@@ -5,9 +5,10 @@ interface Props {
   bloco: MapaBloco;
   valores: ValoresMap;
   onSelect: (u: MapaUnidade) => void;
+  hideBloqueada?: boolean;
 }
 
-export function BlocoGrid({ bloco, valores, onSelect }: Props) {
+export function BlocoGrid({ bloco, valores, onSelect, hideBloqueada = false }: Props) {
   const totals = bloco.unidades.reduce(
     (acc, u) => { acc[u.status] = (acc[u.status] ?? 0) + 1; acc.total++; return acc; },
     { total: 0 } as Record<string, number>
@@ -21,8 +22,10 @@ export function BlocoGrid({ bloco, valores, onSelect }: Props) {
           Total: <b>{totals.total}</b> ·
           {' '}<span className="text-emerald-600">Disp. {totals.disponivel ?? 0}</span> ·
           {' '}<span className="text-amber-600">Res. {totals.reservada ?? 0}</span> ·
-          {' '}<span className="text-rose-600">Vend. {totals.vendida ?? 0}</span> ·
-          {' '}<span className="text-gray-600">Bloq. {totals.bloqueada ?? 0}</span>
+          {' '}<span className="text-rose-600">Vend. {totals.vendida ?? 0}</span>
+          {!hideBloqueada && (
+            <>{' '}· <span className="text-gray-600">Bloq. {totals.bloqueada ?? 0}</span></>
+          )}
         </div>
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-1 p-2">

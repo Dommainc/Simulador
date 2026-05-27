@@ -23,6 +23,9 @@ interface Props {
 const fmtBRL = (v?: number | null) =>
   v == null ? '—' : v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
+const fmtM2 = (v?: number | null) =>
+  v == null ? '—' : `${v.toLocaleString('pt-BR')} m²`;
+
 export function UnidadeModal({ open, onClose, unidade, empreendimentoId, empreendimentoNome, valorRow }: Props) {
   const navigate = useNavigate();
   const { isAdmin, user } = useAuth() as any;
@@ -30,23 +33,35 @@ export function UnidadeModal({ open, onClose, unidade, empreendimentoId, empreen
   const qc = useQueryClient();
 
   const [editing, setEditing] = useState(false);
-  const [valVenda, setValVenda] = useState<string>('');
-  const [valAvaliacao, setValAvaliacao] = useState<string>('');
+  const [valVenda, setValVenda]         = useState('');
+  const [valAvaliacao, setValAvaliacao] = useState('');
+  const [valAreaTotal, setValAreaTotal] = useState('');
+  const [valAreaPriv, setValAreaPriv]   = useState('');
+  const [valVagas, setValVagas]         = useState('');
+  const [valTipo, setValTipo]           = useState('');
   const [saving, setSaving] = useState(false);
 
   if (!unidade) return null;
 
   const isDisponivel = unidade.status === 'disponivel';
 
+  // Área e vagas vêm do valorRow (banco local), fallback para o que vier do CVCRM
+  const areaTotal    = valorRow?.area_total     ?? unidade.area_total;
+  const areaPriv     = valorRow?.area_privativa ?? unidade.area_privativa;
+  const vagas        = valorRow?.vagas          ?? unidade.vagas;
+  const tipo         = valorRow?.tipo           ?? unidade.tipo;
+
   const handleOpenEdit = () => {
-    setValVenda(valorRow?.valor_venda != null ? String(valorRow.valor_venda) : '');
+    setValVenda(valorRow?.valor_venda       != null ? String(valorRow.valor_venda)       : '');
     setValAvaliacao(valorRow?.valor_avaliacao != null ? String(valorRow.valor_avaliacao) : '');
+    setValAreaTotal(areaTotal != null ? String(areaTotal) : '');
+    setValAreaPriv(areaPriv   != null ? String(areaPriv)  : '');
+    setValVagas(vagas         != null ? String(vagas)     : '');
+    setValTipo(tipo           ?? '');
     setEditing(true);
   };
 
-  const handleCancelEdit = () => {
-    setEditing(false);
-  };
+  const handleCancelEdit = () => setEditing(false);
 
   const handleIniciarSimulacao = () => {
     navigate('/dashboard/nova-simulacao', {
@@ -55,11 +70,11 @@ export function UnidadeModal({ open, onClose, unidade, empreendimentoId, empreen
         loadSimulation: {
           _fromMapa: true,
           property: {
-            block:           unidade.bloco,
-            unit:            unidade.unidade,
+            block:               unidade.bloco,
+            unit:                unidade.unidade,
             empreendimento_name: empreendimentoNome,
-            sale_value:      valorRow?.valor_venda      ?? 0,
-            appraisal_value: valorRow?.valor_avaliacao  ?? 0,
+            sale_value:          valorRow?.valor_venda     ?? 0,
+            appraisal_value:     valorRow?.valor_avaliacao ?? 0,
           },
         },
       },
@@ -67,6 +82,7 @@ export function UnidadeModal({ open, onClose, unidade, empreendimentoId, empreen
   };
 
   const parseNum = (s: string) => {
+    if (!s.trim()) return null;
     const n = parseFloat(s.replace(/\./g, '').replace(',', '.'));
     return isNaN(n) || n < 0 ? null : n;
   };
@@ -76,9 +92,15 @@ export function UnidadeModal({ open, onClose, unidade, empreendimentoId, empreen
     try {
       const venda     = parseNum(valVenda);
       const avaliacao = parseNum(valAvaliacao);
+      const aTotal    = parseNum(valAreaTotal);
+      const aPriv     = parseNum(valAreaPriv);
+      const nVagas    = parseNum(valVagas);
 
-      if (valVenda && venda === null) { toast.error('Valor de venda inválido'); return; }
+      if (valVenda     && venda     === null) { toast.error('Valor de venda inválido');     return; }
       if (valAvaliacao && avaliacao === null) { toast.error('Valor de avaliação inválido'); return; }
+      if (valAreaTotal && aTotal    === null) { toast.error('Área total inválida');          return; }
+      if (valAreaPriv  && aPriv     === null) { toast.error('Área privativa inválida');      return; }
+      if (valVagas     && nVagas    === null) { toast.error('Número de vagas inválido');     return; }
 
       const { error } = await (supabase as any).from('unidade_valores').upsert(
         {
@@ -87,13 +109,15 @@ export function UnidadeModal({ open, onClose, unidade, empreendimentoId, empreen
           unidade:           unidade.unidade,
           valor_venda:       venda,
           valor_avaliacao:   avaliacao,
-          atualizado_em:     new Date().toISOString(),
-          atualizado_por:    user?.id,
+          area_total:        aTotal,
+          area_privativa:    aPriv,
+          vagas:             nVagas,
+          tipo:              valTipo.trim() || null,
         },
         { onConflict: 'id_empreendimento,bloco,unidade' }
       );
       if (error) throw error;
-      toast.success('Valores atualizados');
+      toast.success('Informações atualizadas');
       setEditing(false);
       qc.invalidateQueries({ queryKey: ['unidade-valores', empreendimentoId] });
     } catch (e: any) {
@@ -111,7 +135,7 @@ export function UnidadeModal({ open, onClose, unidade, empreendimentoId, empreen
         </DialogHeader>
 
         <Button className="w-full" disabled={!isDisponivel} onClick={handleIniciarSimulacao}>
-          INICIAR UMA NOVA SIMULAÇÃO
+          INICIAR SIMULAÇÃO
         </Button>
         {!isDisponivel && (
           <p className="text-xs text-muted-foreground -mt-2">
@@ -119,7 +143,7 @@ export function UnidadeModal({ open, onClose, unidade, empreendimentoId, empreen
           </p>
         )}
 
-        {/* Dados do empreendimento */}
+        {/* Dados da unidade */}
         <div className="grid grid-cols-2 gap-4 text-sm">
           <div>
             <div className="text-xs uppercase text-muted-foreground">Empreendimento</div>
@@ -137,49 +161,19 @@ export function UnidadeModal({ open, onClose, unidade, empreendimentoId, empreen
             <div className="text-xs uppercase text-muted-foreground">Status</div>
             <div>{STATUS_LABEL[unidade.status]}</div>
           </div>
-          <div>
-            <div className="text-xs uppercase text-muted-foreground">Área Total</div>
-            <div>{unidade.area_total ? `${unidade.area_total} m²` : '—'}</div>
-          </div>
-          <div>
-            <div className="text-xs uppercase text-muted-foreground">Área Privativa</div>
-            <div>{unidade.area_privativa ? `${unidade.area_privativa} m²` : '—'}</div>
-          </div>
-          <div>
-            <div className="text-xs uppercase text-muted-foreground">Vagas</div>
-            <div>{unidade.vagas ?? '—'}</div>
-          </div>
-          <div>
-            <div className="text-xs uppercase text-muted-foreground">Tipo</div>
-            <div>{unidade.tipo ?? '—'}</div>
-          </div>
-          {unidade.descricao && (
-            <div className="col-span-2">
-              <div className="text-xs uppercase text-muted-foreground">Descrição</div>
-              <div className="text-xs">{unidade.descricao}</div>
-            </div>
-          )}
         </div>
 
-        {/* Valores */}
+        {/* Valores + edição */}
         <div className="border-t pt-3 space-y-3">
           {editing ? (
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
                 <Label className="text-xs uppercase text-muted-foreground">Valor de Venda</Label>
-                <Input
-                  value={valVenda}
-                  onChange={(e) => setValVenda(e.target.value)}
-                  placeholder="Ex: 250000"
-                />
+                <Input value={valVenda} onChange={(e) => setValVenda(e.target.value)} placeholder="Ex: 250000" />
               </div>
               <div className="space-y-1">
                 <Label className="text-xs uppercase text-muted-foreground">Valor de Avaliação</Label>
-                <Input
-                  value={valAvaliacao}
-                  onChange={(e) => setValAvaliacao(e.target.value)}
-                  placeholder="Ex: 240000"
-                />
+                <Input value={valAvaliacao} onChange={(e) => setValAvaliacao(e.target.value)} placeholder="Ex: 240000" />
               </div>
               <div className="col-span-2 flex justify-end gap-2">
                 <Button variant="ghost" size="sm" onClick={handleCancelEdit}>Cancelar</Button>
@@ -200,7 +194,7 @@ export function UnidadeModal({ open, onClose, unidade, empreendimentoId, empreen
               </div>
               {canEdit && (
                 <div className="col-span-2 flex justify-end">
-                  <Button variant="outline" size="sm" onClick={handleOpenEdit}>Editar valores</Button>
+                  <Button variant="outline" size="sm" onClick={handleOpenEdit}>Editar informações</Button>
                 </div>
               )}
             </div>

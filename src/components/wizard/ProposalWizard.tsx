@@ -16,6 +16,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useAutoSave } from '@/hooks/useAutoSave';
 import { calculateProSolutoSummary } from '@/lib/proSolutoCalculations';
 import { formatCurrency } from '@/lib/calculations';
+import { Home } from 'lucide-react';
 
 function calculateProSolutoRealFromState(proposal: ProposalData): number {
   const summary = calculateProSolutoSummary(
@@ -104,7 +105,7 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
 
     if (currentStep === 'clients') {
       if (clients.length === 0) {
-        toast({ variant: 'destructive', title: 'Validação', description: 'Adicione ao menos um cliente.' });
+        toast({ variant: 'destructive', title: 'Validação', description: 'Adicione ao menos um cliente.', duration: 5000 });
         return false;
       }
       for (let i = 0; i < clients.length; i++) {
@@ -129,6 +130,7 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
             variant: 'destructive',
             title: `Cliente ${i + 1}: campos obrigatórios`,
             description: `Preencha: ${missing.join(', ')}`,
+            duration: 5000,
           });
           return false;
         }
@@ -143,7 +145,7 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
       if (!intermediary.manager_name?.trim()) missing.push('Gerente');
       if (!intermediary.cca_company_id && !intermediary.cca_company_name?.trim()) missing.push('CCA Responsável');
       if (missing.length > 0) {
-        toast({ variant: 'destructive', title: 'Validação', description: `Preencha: ${missing.join(', ')}` });
+        toast({ variant: 'destructive', title: 'Validação', description: `Preencha: ${missing.join(', ')}`, duration: 5000 });
         return false;
       }
     }
@@ -154,15 +156,15 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
       if (!property.block?.trim()) missing.push('Bloco / Torre');
       if (!property.unit?.trim()) missing.push('Unidade');
       if (!property.sale_value || property.sale_value <= 0) {
-        toast({ variant: 'destructive', title: 'Validação', description: 'O valor de Venda deve ser maior que R$ 0,00' });
+        toast({ variant: 'destructive', title: 'Validação', description: 'O valor de Venda deve ser maior que R$ 0,00', duration: 5000 });
         return false;
       }
       if (!property.appraisal_value || property.appraisal_value <= 0) {
-        toast({ variant: 'destructive', title: 'Validação', description: 'O valor de Avaliação deve ser maior que R$ 0,00' });
+        toast({ variant: 'destructive', title: 'Validação', description: 'O valor de Avaliação deve ser maior que R$ 0,00', duration: 5000 });
         return false;
       }
       if (missing.length > 0) {
-        toast({ variant: 'destructive', title: 'Validação', description: `Preencha: ${missing.join(', ')}` });
+        toast({ variant: 'destructive', title: 'Validação', description: `Preencha: ${missing.join(', ')}`, duration: 5000 });
         return false;
       }
     }
@@ -173,7 +175,7 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
       if (!approval_letter.first_installment || approval_letter.first_installment <= 0) missing.push('Primeira Prestação');
       if (!approval_letter.approval_observation?.trim()) missing.push('Observação da Aprovação');
       if (missing.length > 0) {
-        toast({ variant: 'destructive', title: 'Validação', description: `Preencha: ${missing.join(', ')}` });
+        toast({ variant: 'destructive', title: 'Validação', description: `Preencha: ${missing.join(', ')}`, duration: 5000 });
         return false;
       }
     }
@@ -181,7 +183,7 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
     if (currentStep === 'simulation') {
       const missing: string[] = [];
       if (!simulation_params.entry_ato || simulation_params.entry_ato < 1000) {
-        toast({ variant: 'destructive', title: 'Validação', description: 'O valor mínimo de Ato permitido é R$ 1.000,00' });
+        toast({ variant: 'destructive', title: 'Validação', description: 'O valor mínimo de Ato permitido é R$ 1.000,00', duration: 5000 });
         return false;
       }
       if (!simulation_params.payment_day) missing.push('Data do Vencimento da Parcela');
@@ -191,7 +193,7 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
         if (!simulation_params.guarantor_email?.trim()) missing.push('E-mail do Fiador');
       }
       if (missing.length > 0) {
-        toast({ variant: 'destructive', title: 'Validação', description: `Preencha: ${missing.join(', ')}` });
+        toast({ variant: 'destructive', title: 'Validação', description: `Preencha: ${missing.join(', ')}`, duration: 5000 });
         return false;
       }
     }
@@ -207,6 +209,7 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
           variant: 'destructive',
           title: 'Saldo pendente',
           description: `Distribua todo o saldo antes de avançar. Saldo restante: ${formatCurrencySimple(remaining)}`,
+          duration: 5000,
         });
         return false;
       }
@@ -244,10 +247,23 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
     }
   };
 
+  const { property } = state.proposal;
+  const fromMapa = (property as any)?._fromMapa;
+  const mapaBlock = property?.block;
+  const mapaUnit  = property?.unit;
+
   return (
     <div className="flex flex-col h-full">
-      <div className="border-b bg-card px-6 py-4">
+      <div className="border-b bg-card px-6 py-4 relative">
         <WizardStepper completedSteps={completedSteps} />
+        {fromMapa && mapaBlock && mapaUnit && (
+          <div className="absolute right-6 top-1/2 -translate-y-1/2 flex items-center gap-1.5 rounded-full bg-primary/10 border border-primary/20 px-3 py-1.5 text-xs font-medium text-primary select-none">
+            <Home className="h-3.5 w-3.5 shrink-0" />
+            <span>{mapaBlock}</span>
+            <span className="text-primary/40">·</span>
+            <span>Unid. {mapaUnit}</span>
+          </div>
+        )}
       </div>
       
       <div className="flex-1 overflow-auto p-6">

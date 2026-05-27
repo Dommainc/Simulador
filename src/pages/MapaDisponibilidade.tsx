@@ -6,14 +6,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { BlocoGrid } from '@/components/mapa/BlocoGrid';
 import { UnidadeModal } from '@/components/mapa/UnidadeModal';
 import { ImportarValoresDialog } from '@/components/mapa/ImportarValoresDialog';
-import { Upload, Loader2, AlertCircle } from 'lucide-react';
+import { Upload, Loader2, AlertCircle, FileDown } from 'lucide-react';
 import { STATUS_LABEL, type MapaUnidade } from '@/types/mapa';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import { useQueryClient } from '@tanstack/react-query';
+import { exportMapaValoresPdf } from '@/lib/mapaValoresPdf';
 
 export default function MapaDisponibilidade() {
-  const { isAdmin, isGerente } = useAuth() as any;
+  const { isAdmin, isGerente, isCorretor } = useAuth() as any;
   const canManage = isAdmin || isGerente;
   const qc = useQueryClient();
 
@@ -22,8 +23,28 @@ export default function MapaDisponibilidade() {
   const [importOpen, setImportOpen] = useState(false);
 
   const { data: empreendimentos = [] } = useEmpreendimentos();
-  const { data: mapa, isLoading, error } = useMapaDisponibilidade(selectedId);
+  const { data: mapaRaw, isLoading, error } = useMapaDisponibilidade(selectedId);
   const { data: valores = {} } = useUnidadeValores(selectedId);
+
+  // Para corretores (não admin e não gerente): bloqueada → vendida
+  const isOnlyCorretor = !isAdmin && !isGerente;
+  const mapa = useMemo(() => {
+    if (!mapaRaw || !isOnlyCorretor) return mapaRaw;
+    return {
+      ...mapaRaw,
+      blocos: mapaRaw.blocos.map((b) => ({
+        ...b,
+        unidades: b.unidades.map((u) =>
+          u.status === 'bloqueada' ? { ...u, status: 'vendida' as const } : u
+        ),
+      })),
+      totais: {
+        ...mapaRaw.totais,
+        vendida:   mapaRaw.totais.vendida   + mapaRaw.totais.bloqueada,
+        bloqueada: 0,
+      },
+    };
+  }, [mapaRaw, isOnlyCorretor]);
 
   const empAtual = useMemo(
     () => empreendimentos.find((e) => e.id_empreendimento === selectedId),
@@ -107,9 +128,24 @@ export default function MapaDisponibilidade() {
               <div className="flex items-center justify-between">
                 <div className="font-semibold text-lg">{empNome}</div>
                 {canManage && (
-                  <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
-                    <Upload className="h-4 w-4 mr-1" /> Importar valores
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={Object.keys(valores).length === 0}
+                      onClick={() => {
+                        const allUnidades = (mapaRaw?.blocos ?? []).flatMap((b) =>
+                          b.unidades.map((u) => ({ bloco: b.nome, unidade: u.unidade }))
+                        );
+                        exportMapaValoresPdf(empNome, allUnidades, valores);
+                      }}
+                    >
+                      <FileDown className="h-4 w-4 mr-1" /> Exportar PDF
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
+                      <Upload className="h-4 w-4 mr-1" /> Importar valores
+                    </Button>
+                  </div>
                 )}
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-6 gap-3 mt-3 text-sm">
@@ -117,7 +153,9 @@ export default function MapaDisponibilidade() {
                 <Stat label={STATUS_LABEL.disponivel}  value={mapa.totais.disponivel}   color="text-emerald-600" />
                 <Stat label={STATUS_LABEL.reservada}   value={mapa.totais.reservada}    color="text-amber-600" />
                 <Stat label={STATUS_LABEL.vendida}     value={mapa.totais.vendida}      color="text-rose-600" />
-                <Stat label={STATUS_LABEL.bloqueada}   value={mapa.totais.bloqueada}    color="text-gray-600" />
+                {!isOnlyCorretor && (
+                  <Stat label={STATUS_LABEL.bloqueada} value={mapa.totais.bloqueada}    color="text-gray-600" />
+                )}
                 <Stat label={STATUS_LABEL.em_processo} value={mapa.totais.em_processo}  color="text-blue-600" />
               </div>
             </CardContent>
@@ -137,6 +175,7 @@ export default function MapaDisponibilidade() {
                   bloco={b}
                   valores={valores}
                   onSelect={setUnidadeAtiva}
+                  hideBloqueada={isOnlyCorretor}
                 />
               ))}
             </div>
@@ -149,9 +188,7 @@ export default function MapaDisponibilidade() {
           open={importOpen}
           onClose={() => setImportOpen(false)}
           idEmpreendimento={selectedId}
-          unidadesValidas={new Set(
-            mapa.blocos.flatMap((b) => b.unidades.map((u) => `${u.bloco}::${u.unidade}`))
-          )}
+          unidades={mapa.blocos.flatMap((b) => b.unidades.map((u) => ({ bloco: u.bloco, unidade: u.unidade })))}
         />
       )}
 

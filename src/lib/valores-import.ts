@@ -4,6 +4,11 @@ export interface LinhaImport {
   bloco: string;
   unidade: string;
   valor_venda: number;
+  valor_avaliacao?: number | null;
+  area_total?: number | null;
+  area_privativa?: number | null;
+  vagas?: number | null;
+  tipo?: string | null;
 }
 
 export interface ResultadoImport {
@@ -24,6 +29,27 @@ const HEADER_ALIASES: Record<string, string> = {
   valor_venda: 'valor_venda',
   preco: 'valor_venda',
   price: 'valor_venda',
+  valor_avaliacao: 'valor_avaliacao',
+  'valor_avaliação': 'valor_avaliacao',
+  avaliacao: 'valor_avaliacao',
+  'avaliação': 'valor_avaliacao',
+  appraisal: 'valor_avaliacao',
+  appraisal_value: 'valor_avaliacao',
+  area_total: 'area_total',
+  'área total': 'area_total',
+  area: 'area_total',
+  'área': 'area_total',
+  metragem: 'area_total',
+  area_privativa: 'area_privativa',
+  'área privativa': 'area_privativa',
+  area_priv: 'area_privativa',
+  vagas: 'vagas',
+  garagem: 'vagas',
+  vaga: 'vagas',
+  tipo: 'tipo',
+  tipologia: 'tipo',
+  planta: 'tipo',
+  modelo: 'tipo',
 };
 
 function parseValor(v: any): number | null {
@@ -89,27 +115,35 @@ export function validarLinhas(rows: Record<string, any>[]): ResultadoImport {
     const bloco = String(r.bloco ?? '').trim();
     const unidade = String(r.unidade ?? '').trim();
     const valor = parseValor(r.valor_venda);
+    const avaliacao = parseValor(r.valor_avaliacao);
     if (!bloco || !unidade) {
       invalidas.push({ linha: idx + 2, motivo: 'bloco/unidade ausentes', raw });
       return;
     }
+    // Linha vazia (template baixado mas não preenchido) — ignora silenciosamente
+    if (valor == null && avaliacao == null) return;
     if (valor == null || valor < 0) {
-      invalidas.push({ linha: idx + 2, motivo: 'valor inválido', raw });
+      invalidas.push({ linha: idx + 2, motivo: 'valor_venda inválido ou ausente', raw });
       return;
     }
-    validas.push({ bloco, unidade, valor_venda: valor });
+    const areaTotal    = parseValor(r.area_total);
+    const areaPriv     = parseValor(r.area_privativa);
+    const nVagas       = parseValor(r.vagas);
+    const tipoVal      = r.tipo ? String(r.tipo).trim() || null : null;
+    validas.push({ bloco, unidade, valor_venda: valor, valor_avaliacao: avaliacao, area_total: areaTotal, area_privativa: areaPriv, vagas: nVagas, tipo: tipoVal });
   });
   return { validas, invalidas };
 }
 
+/** Template genérico (sem unidades do mapa) */
 export function gerarTemplate(format: 'csv' | 'xlsx') {
-  const headers = ['bloco', 'unidade', 'valor_venda'];
+  const headers = ['bloco', 'unidade', 'valor_venda', 'valor_avaliacao'];
   const sample = [
-    { bloco: 'BL 01', unidade: '101', valor_venda: 250000 },
-    { bloco: 'BL 01', unidade: '102', valor_venda: 265000 },
+    { bloco: 'BL 01', unidade: '101', valor_venda: 250000, valor_avaliacao: 240000 },
+    { bloco: 'BL 01', unidade: '102', valor_venda: 265000, valor_avaliacao: 255000 },
   ];
   if (format === 'csv') {
-    const csv = [headers.join(','), ...sample.map((r) => `${r.bloco},${r.unidade},${r.valor_venda}`)].join('\n');
+    const csv = [headers.join(','), ...sample.map((r) => `${r.bloco},${r.unidade},${r.valor_venda},${r.valor_avaliacao}`)].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
     download(blob, 'template-valores.csv');
   } else {
@@ -119,6 +153,39 @@ export function gerarTemplate(format: 'csv' | 'xlsx') {
     const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
     const blob = new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     download(blob, 'template-valores.xlsx');
+  }
+}
+
+/** Template pré-preenchido com os blocos/unidades exatos do mapa (do CVCRM) */
+export function gerarTemplateDoMapa(
+  unidades: { bloco: string; unidade: string }[],
+  format: 'csv' | 'xlsx'
+) {
+  const headers = ['bloco', 'unidade', 'valor_venda', 'valor_avaliacao', 'area_total', 'area_privativa', 'vagas', 'tipo'];
+  const rows = unidades.map((u) => ({
+    bloco: u.bloco,
+    unidade: u.unidade,
+    valor_venda: '',
+    valor_avaliacao: '',
+    area_total: '',
+    area_privativa: '',
+    vagas: '',
+    tipo: '',
+  }));
+  if (format === 'csv') {
+    const csv = [
+      headers.join(','),
+      ...rows.map((r) => `${r.bloco},${r.unidade},,,,,,`),
+    ].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    download(blob, 'template-valores-mapa.csv');
+  } else {
+    const ws = XLSX.utils.json_to_sheet(rows, { header: headers });
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'valores');
+    const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+    const blob = new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    download(blob, 'template-valores-mapa.xlsx');
   }
 }
 

@@ -1,0 +1,282 @@
+import { useEffect, useState, useCallback } from 'react';
+import { useAuth } from '@/contexts/AuthContext';
+import { supabase } from '@/integrations/supabase/client';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Textarea } from '@/components/ui/textarea';
+import { Label } from '@/components/ui/label';
+import { Loader2, ClipboardCheck, Eye, CheckCircle2, XCircle } from 'lucide-react';
+import { format } from 'date-fns';
+import { ptBR } from 'date-fns/locale';
+import { useToast } from '@/hooks/use-toast';
+import { generatePaymentFlowPdf } from '@/lib/pdfGenerator';
+
+interface SimulacaoPendente {
+  id: string;
+  created_at: string;
+  cliente_nome: string;
+  empreendimento: string | null;
+  valor_venda: number | null;
+  dados_completos: any;
+  user_id: string;
+}
+
+const formatCurrency = (v: number | null) =>
+  v == null
+    ? '—'
+    : new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
+
+const Aprovacoes = () => {
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const [simulacoes, setSimulacoes] = useState<SimulacaoPendente[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  // Approve dialog
+  const [approveTarget, setApproveTarget] = useState<string | null>(null);
+
+  // Reject dialog
+  const [rejectTarget, setRejectTarget] = useState<string | null>(null);
+  const [motivoRejeicao, setMotivoRejeicao] = useState('');
+  const [rejectLoading, setRejectLoading] = useState(false);
+
+  const fetchSimulacoes = useCallback(async () => {
+    try {
+      const { data, error } = await supabase
+        .from('simulacoes')
+        .select('id, created_at, cliente_nome, empreendimento, valor_venda, dados_completos, user_id')
+        .eq('status', 'aguardando_aprovacao')
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+      setSimulacoes((data as SimulacaoPendente[]) || []);
+    } catch {
+      toast({ title: 'Erro ao carregar', description: 'Não foi possível carregar as simulações pendentes.', variant: 'destructive', duration: 5000 });
+    } finally {
+      setIsLoading(false);
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    fetchSimulacoes();
+  }, [fetchSimulacoes]);
+
+  const handleRevisar = (sim: SimulacaoPendente) => {
+    if (!sim.dados_completos) {
+      toast({ title: 'Sem dados', description: 'Esta simulação não possui dados para gerar prévia.', variant: 'destructive', duration: 5000 });
+      return;
+    }
+    generatePaymentFlowPdf(sim.dados_completos, true);
+  };
+
+  const handleAprovar = async (id: string) => {
+    try {
+      const { error } = await supabase
+        .from('simulacoes')
+        .update({ status: 'aprovada', aprovado_por: user?.id, aprovado_em: new Date().toISOString() })
+        .eq('id', id);
+      if (error) throw error;
+      setSimulacoes((prev) => prev.filter((s) => s.id !== id));
+      toast({ title: 'Simulação aprovada', description: 'A simulação foi aprovada com sucesso.' });
+    } catch {
+      toast({ title: 'Erro ao aprovar', description: 'Não foi possível aprovar a simulação.', variant: 'destructive', duration: 5000 });
+    } finally {
+      setApproveTarget(null);
+    }
+  };
+
+  const handleRejeitar = async () => {
+    if (!rejectTarget) return;
+    if (!motivoRejeicao.trim()) {
+      toast({ title: 'Motivo obrigatório', description: 'Informe o motivo da rejeição.', variant: 'destructive', duration: 5000 });
+      return;
+    }
+    setRejectLoading(true);
+    try {
+      const { error } = await supabase
+        .from('simulacoes')
+        .update({ status: 'rejeitada', motivo_rejeicao: motivoRejeicao.trim() })
+        .eq('id', rejectTarget);
+      if (error) throw error;
+      setSimulacoes((prev) => prev.filter((s) => s.id !== rejectTarget));
+      toast({ title: 'Simulação rejeitada', description: 'A simulação foi rejeitada.' });
+    } catch {
+      toast({ title: 'Erro ao rejeitar', description: 'Não foi possível rejeitar a simulação.', variant: 'destructive', duration: 5000 });
+    } finally {
+      setRejectLoading(false);
+      setRejectTarget(null);
+      setMotivoRejeicao('');
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center h-[calc(100vh-4rem)]">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-4 lg:p-6 space-y-6">
+      {/* Header */}
+      <div>
+        <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
+          <ClipboardCheck className="h-6 w-6 text-primary" />
+          Aprovações
+        </h1>
+        <p className="text-muted-foreground text-sm mt-1">
+          Simulações aguardando sua aprovação
+        </p>
+      </div>
+
+      {simulacoes.length === 0 ? (
+        <div className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-border bg-muted/30 py-20 px-6 text-center">
+          <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10 mb-5">
+            <ClipboardCheck className="h-7 w-7 text-primary" />
+          </div>
+          <h3 className="font-semibold text-lg text-foreground">Nenhuma simulação pendente</h3>
+          <p className="text-muted-foreground text-sm mt-2">
+            Não há simulações aguardando aprovação no momento.
+          </p>
+        </div>
+      ) : (
+        <div className="rounded-xl border border-border overflow-hidden">
+          <Table>
+            <TableHeader>
+              <TableRow className="bg-muted/50">
+                <TableHead>Cliente</TableHead>
+                <TableHead>Empreendimento</TableHead>
+                <TableHead className="text-right">Valor</TableHead>
+                <TableHead>Enviado em</TableHead>
+                <TableHead className="text-right">Ações</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {simulacoes.map((sim) => (
+                <TableRow key={sim.id}>
+                  <TableCell className="font-medium">{sim.cliente_nome}</TableCell>
+                  <TableCell>{sim.empreendimento || '—'}</TableCell>
+                  <TableCell className="text-right">{formatCurrency(sim.valor_venda)}</TableCell>
+                  <TableCell>
+                    {format(new Date(sim.created_at), 'dd/MM/yyyy', { locale: ptBR })}
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex items-center justify-end gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleRevisar(sim)}
+                        title="Baixar prévia com marca d'água"
+                      >
+                        <Eye className="h-3.5 w-3.5 mr-1" />
+                        Revisar
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="default"
+                        onClick={() => setApproveTarget(sim.id)}
+                        className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5 mr-1" />
+                        Aprovar
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="destructive"
+                        onClick={() => { setRejectTarget(sim.id); setMotivoRejeicao(''); }}
+                      >
+                        <XCircle className="h-3.5 w-3.5 mr-1" />
+                        Rejeitar
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+
+      {/* Approve Confirmation Dialog */}
+      <AlertDialog open={!!approveTarget} onOpenChange={(o) => !o && setApproveTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Confirmar aprovação</AlertDialogTitle>
+            <AlertDialogDescription>
+              Ao aprovar, o corretor poderá baixar a versão oficial desta simulação. Deseja continuar?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-emerald-600 hover:bg-emerald-700"
+              onClick={() => approveTarget && handleAprovar(approveTarget)}
+            >
+              Aprovar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Reject Dialog */}
+      <Dialog open={!!rejectTarget} onOpenChange={(o) => !o && setRejectTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Rejeitar simulação</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2 py-2">
+            <Label htmlFor="motivo">Motivo da rejeição <span className="text-destructive">*</span></Label>
+            <Textarea
+              id="motivo"
+              placeholder="Descreva o motivo da rejeição..."
+              maxLength={500}
+              value={motivoRejeicao}
+              onChange={(e) => setMotivoRejeicao(e.target.value)}
+              rows={4}
+            />
+            <p className="text-xs text-muted-foreground text-right">{motivoRejeicao.length}/500</p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRejectTarget(null)}>Cancelar</Button>
+            <Button
+              variant="destructive"
+              disabled={!motivoRejeicao.trim() || rejectLoading}
+              onClick={handleRejeitar}
+            >
+              {rejectLoading && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              Rejeitar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+};
+
+export default Aprovacoes;

@@ -5,6 +5,11 @@ const DEFAULT_ALLOWED_ORIGINS = [
   "https://simuladordomma.lovable.app",
   "https://688c47e7-7f73-4f84-a18f-5ec19c14cfca.lovableproject.com",
   "https://id-preview--688c47e7-7f73-4f84-a18f-5ec19c14cfca.lovable.app",
+  "http://localhost:5173",
+  "http://localhost:5174",
+  "http://localhost:5175",
+  "http://localhost:3000",
+  "http://localhost:4200",
 ];
 
 const ALLOWED_ORIGINS = Array.from(
@@ -19,7 +24,8 @@ function isLovablePreviewOrigin(origin: string) {
   return /^https:\/\/[a-z0-9-]+\.lovable(app|project\.com)$/i.test(origin);
 }
 function isAllowedOrigin(origin: string) {
-  if (!origin) return true;
+  // Sem origin = Electron app ou chamada server-side → permitir
+  if (!origin || origin === "null") return true;
   return ALLOWED_ORIGINS.includes(origin) || isLovablePreviewOrigin(origin);
 }
 function getCorsHeaders(origin: string) {
@@ -121,6 +127,12 @@ serve(async (req) => {
 
     const baseUrl = `${DOMAIN}/api/v1/comercial/mapadisponibilidade/${encodeURIComponent(key)}`;
     const dados = await fetchAllPages(baseUrl, EMAIL, TOKEN);
+
+    // Log dos campos disponíveis no primeiro item para diagnóstico
+    if (dados.length > 0) {
+      console.log("[cv-crm-mapa] campos disponíveis no item:", Object.keys(dados[0]).join(", "));
+      console.log("[cv-crm-mapa] amostra item[0]:", JSON.stringify(dados[0]));
+    }
 
     const result = { dados };
     cache.set(key, { at: Date.now(), data: result });

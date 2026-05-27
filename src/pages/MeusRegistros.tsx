@@ -23,7 +23,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { Loader2, Eye, FileText, PlusCircle, Trash2, PenLine, Copy, FileDown, Search, DollarSign, CheckCircle2, Clock, Filter, Building } from 'lucide-react';
+import { Loader2, Eye, FileText, PlusCircle, Trash2, PenLine, Copy, FileDown, Search, DollarSign, CheckCircle2, Clock, Filter, Building, Map, Send } from 'lucide-react';
 import { format } from 'date-fns';
 import { calculateTotalFamilyIncome } from '@/lib/calculations';
 import { ptBR } from 'date-fns/locale';
@@ -38,6 +38,8 @@ interface SimulacaoRecord {
   valor_venda: number | null;
   pro_soluto_final: number | null;
   dados_completos: any;
+  status: string;
+  motivo_rejeicao: string | null;
 }
 
 const avatarPalette = [
@@ -58,7 +60,8 @@ const getInitials = (name: string) =>
   name.split(' ').slice(0, 2).map(n => n[0]).join('').toUpperCase();
 
 const MeusRegistros = () => {
-  const { user } = useAuth();
+  const { user, isAdmin, isGerente } = useAuth();
+  const canCreateSimulation = isGerente || isAdmin;
   const navigate = useNavigate();
   const { toast } = useToast();
   const [simulacoes, setSimulacoes] = useState<SimulacaoRecord[]>([]);
@@ -71,7 +74,7 @@ const MeusRegistros = () => {
     try {
       const { data, error } = await supabase
         .from('simulacoes')
-        .select('id, created_at, cliente_nome, empreendimento, valor_venda, pro_soluto_final, dados_completos')
+        .select('id, created_at, cliente_nome, empreendimento, valor_venda, pro_soluto_final, dados_completos, status, motivo_rejeicao')
         .eq('user_id', user?.id)
         .order('created_at', { ascending: false });
 
@@ -126,35 +129,55 @@ const MeusRegistros = () => {
     navigate('/dashboard/nova-simulacao', { state: { loadSimulation, simulationId: simulacao.id } });
   };
 
-  const handleDownloadPdf = (simulacao: SimulacaoRecord) => {
+  const buildPdfData = (simulacao: SimulacaoRecord) => {
     const d = simulacao.dados_completos;
-    if (!d) {
-      toast({ title: 'PDF indisponível', description: 'Esta simulação não possui dados completos.', variant: 'destructive' });
+    if (!d) return null;
+    return {
+      clients: d.clients || [],
+      property: d.property || {},
+      intermediary: d.intermediary || {},
+      summary: d.summary || {},
+      flow: d.flow || [],
+      simulationDate: d.simulation_params?.simulation_start_date || '',
+      constructionMonths: d.simulation_params?.construction_months || 24,
+      entryTermMonths: d.simulation_params?.entry_term_months || 60,
+      monthlyIncomeCeiling: d.monthlyIncomeCeiling || 0,
+      commitmentPercentage: d.commitmentPercentage || 30,
+      totalFamilyIncome: d.totalFamilyIncome || d.totalIncome || calculateTotalFamilyIncome(d.clients || []),
+      hasResidualBalance: d.hasResidualBalance || false,
+      residualBalance: d.residualBalance || 0,
+      hasGuarantor: d.simulation_params?.has_guarantor || false,
+      guarantorName: d.simulation_params?.guarantor_name || '',
+      guarantorEmail: d.simulation_params?.guarantor_email || '',
+      modalidade: d.simulation_params?.modalidade || '',
+      simulationId: simulacao.id,
+    };
+  };
+
+  const handleDownloadPdf = (simulacao: SimulacaoRecord, isWatermark = false) => {
+    const pdfData = buildPdfData(simulacao);
+    if (!pdfData) {
+      toast({ title: 'PDF indisponível', description: 'Esta simulação não possui dados completos.', variant: 'destructive', duration: 5000 });
       return;
     }
     try {
-      generatePaymentFlowPdf({
-        clients: d.clients || [],
-        property: d.property || {},
-        intermediary: d.intermediary || {},
-        summary: d.summary || {},
-        flow: d.flow || [],
-        simulationDate: d.simulation_params?.simulation_start_date || '',
-        constructionMonths: d.simulation_params?.construction_months || 24,
-        entryTermMonths: d.simulation_params?.entry_term_months || 60,
-        monthlyIncomeCeiling: d.monthlyIncomeCeiling || 0,
-        commitmentPercentage: d.commitmentPercentage || 30,
-        totalFamilyIncome: d.totalFamilyIncome || d.totalIncome || calculateTotalFamilyIncome(d.clients || []),
-        hasResidualBalance: d.hasResidualBalance || false,
-        residualBalance: d.residualBalance || 0,
-        hasGuarantor: d.simulation_params?.has_guarantor || false,
-        guarantorName: d.simulation_params?.guarantor_name || '',
-        guarantorEmail: d.simulation_params?.guarantor_email || '',
-        modalidade: d.simulation_params?.modalidade || '',
-        simulationId: simulacao.id,
-      });
+      generatePaymentFlowPdf(pdfData, isWatermark);
     } catch {
-      toast({ title: 'Erro ao gerar PDF', description: 'Não foi possível gerar o PDF desta simulação.', variant: 'destructive' });
+      toast({ title: 'Erro ao gerar PDF', description: 'Não foi possível gerar o PDF desta simulação.', variant: 'destructive', duration: 5000 });
+    }
+  };
+
+  const handleEnviarAprovacao = async (simulacao: SimulacaoRecord) => {
+    try {
+      const { error } = await supabase
+        .from('simulacoes')
+        .update({ status: 'aguardando_aprovacao' })
+        .eq('id', simulacao.id);
+      if (error) throw error;
+      setSimulacoes((prev) => prev.map((s) => s.id === simulacao.id ? { ...s, status: 'aguardando_aprovacao' } : s));
+      toast({ title: 'Enviado para aprovação', description: 'A simulação foi enviada para aprovação.' });
+    } catch {
+      toast({ title: 'Erro', description: 'Não foi possível enviar para aprovação.', variant: 'destructive', duration: 5000 });
     }
   };
 
@@ -213,10 +236,12 @@ const MeusRegistros = () => {
           <h1 className="text-2xl font-bold text-foreground">Meus Registros</h1>
           <p className="text-muted-foreground text-sm">Gerencie e acompanhe suas simulações de pagamento</p>
         </div>
-        <Button onClick={() => navigate('/dashboard/nova-simulacao')}>
-          <PlusCircle className="mr-2 h-4 w-4" />
-          Nova Simulação
-        </Button>
+        {canCreateSimulation && (
+          <Button onClick={() => navigate('/dashboard/nova-simulacao')}>
+            <PlusCircle className="mr-2 h-4 w-4" />
+            Nova Simulação
+          </Button>
+        )}
       </div>
 
       {simulacoes.length === 0 ? (
@@ -231,10 +256,17 @@ const MeusRegistros = () => {
               Você ainda não criou nenhuma simulação. Comece agora e gere sua primeira proposta de pagamento MCMV.
             </p>
           </div>
-          <Button className="mt-6" onClick={() => navigate('/dashboard/nova-simulacao')}>
-            <PlusCircle className="mr-2 h-4 w-4" />
-            Criar Primeira Simulação
-          </Button>
+          {canCreateSimulation ? (
+            <Button className="mt-6" onClick={() => navigate('/dashboard/nova-simulacao')}>
+              <PlusCircle className="mr-2 h-4 w-4" />
+              Criar Primeira Simulação
+            </Button>
+          ) : (
+            <Button className="mt-6" variant="outline" onClick={() => navigate('/dashboard/mapa-disponibilidade')}>
+              <Map className="mr-2 h-4 w-4" />
+              Ir para o Mapa
+            </Button>
+          )}
         </div>
       ) : (
         <>
@@ -322,6 +354,7 @@ const MeusRegistros = () => {
                   <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">Empreendimento</TableHead>
                   <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground text-right">Valor de Venda</TableHead>
                   <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground text-right">Pró-Soluto</TableHead>
+                  <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">Status</TableHead>
                   <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">Data</TableHead>
                   <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground text-right">Ações</TableHead>
                 </TableRow>
@@ -372,6 +405,15 @@ const MeusRegistros = () => {
                         <span className="font-mono text-sm tabular-nums">{formatCurrencyValue(simulacao.pro_soluto_final)}</span>
                       </TableCell>
                       <TableCell>
+                        {(() => {
+                          const s = simulacao.status || 'rascunho';
+                          if (s === 'aprovada') return <Badge className="bg-emerald-100 text-emerald-700 border-emerald-200">Aprovada</Badge>;
+                          if (s === 'aguardando_aprovacao') return <Badge className="bg-amber-100 text-amber-700 border-amber-200">Aguardando</Badge>;
+                          if (s === 'rejeitada') return <Badge className="bg-red-100 text-red-700 border-red-200" title={simulacao.motivo_rejeicao ?? ''}>Rejeitada</Badge>;
+                          return <Badge variant="outline" className="text-muted-foreground">Rascunho</Badge>;
+                        })()}
+                      </TableCell>
+                      <TableCell>
                         <span className="text-sm text-muted-foreground">
                           {format(new Date(simulacao.created_at), "dd/MM/yyyy", { locale: ptBR })}
                         </span>
@@ -385,13 +427,33 @@ const MeusRegistros = () => {
                           >
                             <Eye className="h-3.5 w-3.5" />
                           </button>
-                          <button
-                            className="records-action-btn"
-                            onClick={() => handleDownloadPdf(simulacao)}
-                            title="Baixar PDF"
-                          >
-                            <FileDown className="h-3.5 w-3.5" />
-                          </button>
+                          {(simulacao.status || 'rascunho') === 'rascunho' && (
+                            <button
+                              className="records-action-btn"
+                              onClick={() => handleEnviarAprovacao(simulacao)}
+                              title="Enviar para Aprovação"
+                            >
+                              <Send className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                          {simulacao.dados_completos && (
+                            <button
+                              className="records-action-btn"
+                              onClick={() => handleDownloadPdf(simulacao, true)}
+                              title="Baixar Prévia (marca d'água)"
+                            >
+                              <FileDown className="h-3.5 w-3.5 opacity-60" />
+                            </button>
+                          )}
+                          {(simulacao.status || 'rascunho') === 'aprovada' && simulacao.dados_completos && (
+                            <button
+                              className="records-action-btn"
+                              onClick={() => handleDownloadPdf(simulacao, false)}
+                              title="Baixar PDF Oficial"
+                            >
+                              <FileDown className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                           <button
                             className="records-action-btn"
                             onClick={() => handleDuplicate(simulacao)}
@@ -399,13 +461,15 @@ const MeusRegistros = () => {
                           >
                             <Copy className="h-3.5 w-3.5" />
                           </button>
-                          <button
-                            className="records-action-btn-del"
-                            onClick={() => setDeleteTarget(simulacao.id)}
-                            title="Excluir"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          {(simulacao.status || 'rascunho') === 'rascunho' && (
+                            <button
+                              className="records-action-btn-del"
+                              onClick={() => setDeleteTarget(simulacao.id)}
+                              title="Excluir"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                         </div>
                       </TableCell>
                     </TableRow>

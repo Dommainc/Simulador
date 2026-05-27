@@ -1049,7 +1049,7 @@ function renderSignaturePage(doc: jsPDF, data: PdfData, logoIconData: string | n
 // ════════════════════════════════════════
 // MAIN EXPORT
 // ════════════════════════════════════════
-export async function generatePaymentFlowPdf(data: PdfData): Promise<void> {
+export async function generatePaymentFlowPdf(data: PdfData, watermark?: boolean): Promise<void> {
   // Preload logo images
   let logoIconData: string | null = null;
   let ativo19Data: string | null = null;
@@ -1090,9 +1090,23 @@ export async function generatePaymentFlowPdf(data: PdfData): Promise<void> {
     addFooter(doc, p, totalPages);
   }
 
+  // Watermark overlay
+  if (watermark) {
+    const PW = doc.internal.pageSize.getWidth();
+    const PH = doc.internal.pageSize.getHeight();
+    for (let i = 1; i <= doc.getNumberOfPages(); i++) {
+      doc.setPage(i);
+      doc.setGState(doc.GState({ opacity: 0.15 }));
+      doc.setTextColor(120, 120, 120);
+      doc.setFontSize(38);
+      doc.text('CÓPIA NÃO OFICIAL', PW / 2, PH / 2, { angle: 45, align: 'center' });
+    }
+  }
+
   // Save
   const clientName = (data.clients.find(c => c.isMainProponent) || data.clients[0])?.full_name?.replace(/\s+/g, '_') || 'cliente';
   const hoje = new Date();
   const fileDate = hoje.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }).split('/').reverse().join('-');
-  doc.save(`proposta_compra_${clientName}_${fileDate}.pdf`);
+  const suffix = watermark ? '_previa' : '';
+  doc.save(`proposta_compra_${clientName}_${fileDate}${suffix}.pdf`);
 }

@@ -3,20 +3,24 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Download, FileUp, Loader2 } from 'lucide-react';
-import { gerarTemplate, lerArquivoValores, validarLinhas, type LinhaImport } from '@/lib/valores-import';
+import { lerArquivoValores, validarLinhas, type LinhaImport } from '@/lib/valores-import';
+import { gerarTemplateDoMapa } from '@/lib/valores-import';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
+interface UnidadeRef { bloco: string; unidade: string; }
+
 interface Props {
   open: boolean;
   onClose: () => void;
   idEmpreendimento: string;
-  unidadesValidas: Set<string>; // chaves "bloco::unidade" vindas do mapa
+  unidades: UnidadeRef[]; // lista completa de unidades do mapa (bloco+unidade reais do CVCRM)
 }
 
-export function ImportarValoresDialog({ open, onClose, idEmpreendimento, unidadesValidas }: Props) {
+export function ImportarValoresDialog({ open, onClose, idEmpreendimento, unidades }: Props) {
+  const unidadesValidas = new Set(unidades.map((u) => `${u.bloco}::${u.unidade}`));
   const inputRef = useRef<HTMLInputElement>(null);
   const { user } = useAuth() as any;
   const qc = useQueryClient();
@@ -63,11 +67,14 @@ export function ImportarValoresDialog({ open, onClose, idEmpreendimento, unidade
     try {
       const payload = validas.map((l) => ({
         id_empreendimento: idEmpreendimento,
-        bloco: l.bloco,
-        unidade: l.unidade,
-        valor_venda: l.valor_venda,
-        atualizado_em: new Date().toISOString(),
-        atualizado_por: user?.id,
+        bloco:           l.bloco,
+        unidade:         l.unidade,
+        valor_venda:     l.valor_venda,
+        valor_avaliacao: l.valor_avaliacao  ?? null,
+        area_total:      l.area_total       ?? null,
+        area_privativa:  l.area_privativa   ?? null,
+        vagas:           l.vagas            ?? null,
+        tipo:            l.tipo             ?? null,
       }));
       // upsert em lotes de 500
       for (let i = 0; i < payload.length; i += 500) {
@@ -94,10 +101,10 @@ export function ImportarValoresDialog({ open, onClose, idEmpreendimento, unidade
         <DialogHeader><DialogTitle>Importar valores em lote</DialogTitle></DialogHeader>
 
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" onClick={() => gerarTemplate('csv')}>
+          <Button variant="outline" size="sm" onClick={() => gerarTemplateDoMapa(unidades, 'csv')}>
             <Download className="h-4 w-4 mr-1" /> Template CSV
           </Button>
-          <Button variant="outline" size="sm" onClick={() => gerarTemplate('xlsx')}>
+          <Button variant="outline" size="sm" onClick={() => gerarTemplateDoMapa(unidades, 'xlsx')}>
             <Download className="h-4 w-4 mr-1" /> Template XLSX
           </Button>
         </div>
@@ -105,7 +112,7 @@ export function ImportarValoresDialog({ open, onClose, idEmpreendimento, unidade
         <Card>
           <CardContent className="p-4 space-y-3">
             <p className="text-sm text-muted-foreground">
-              Aceita <b>.csv</b>, <b>.xlsx</b> ou <b>.xls</b>. Colunas obrigatórias: <code>bloco</code>, <code>unidade</code>, <code>valor_venda</code>.
+              Aceita <b>.csv</b>, <b>.xlsx</b> ou <b>.xls</b>. Colunas obrigatórias: <code>bloco</code>, <code>unidade</code>, <code>valor_venda</code>. Coluna opcional: <code>valor_avaliacao</code>.
             </p>
             <input
               ref={inputRef}
@@ -146,7 +153,7 @@ export function ImportarValoresDialog({ open, onClose, idEmpreendimento, unidade
             <summary className="cursor-pointer text-amber-600">Não encontradas no mapa ({naoEncontradas.length})</summary>
             <ul className="mt-2 space-y-1 max-h-32 overflow-auto">
               {naoEncontradas.slice(0, 50).map((i, idx) => (
-                <li key={idx}>{i.bloco} – {i.unidade}: R$ {i.valor_venda.toLocaleString('pt-BR')}</li>
+                <li key={idx}>{i.bloco} – {i.unidade}: Venda R$ {i.valor_venda.toLocaleString('pt-BR')}{i.valor_avaliacao != null ? ` | Avaliação R$ ${i.valor_avaliacao.toLocaleString('pt-BR')}` : ''}</li>
               ))}
             </ul>
           </details>

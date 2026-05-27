@@ -9,6 +9,7 @@ interface UserProfile {
   full_name: string;
   email: string;
   phone?: string;
+  is_aprovador?: boolean;
 }
 
 interface AuthContextValue {
@@ -24,6 +25,7 @@ interface AuthContextValue {
   isAdmin: boolean;
   isGerente: boolean;
   isCorretor: boolean;
+  isAprovador: boolean;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -33,6 +35,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [role, setRole] = useState<AppRole>('corretor');
+  const [isAprovador, setIsAprovador] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -114,7 +117,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           full_name: profileData.full_name,
           email: profileData.email,
           phone: profileData.phone || undefined,
+          is_aprovador: (profileData as any).is_aprovador ?? false,
         });
+        setIsAprovador((profileData as any).is_aprovador ?? false);
       }
 
       // Fetch role (pick highest privilege if multiple)
@@ -210,6 +215,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isAdmin: role === 'admin',
     isGerente: role === 'gerente' || role === 'admin',
     isCorretor: true, // Everyone can act as corretor
+    isAprovador,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

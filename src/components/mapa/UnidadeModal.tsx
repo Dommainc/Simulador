@@ -9,7 +9,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
 import { STATUS_LABEL, type MapaUnidade } from '@/types/mapa';
-import type { UnidadeValorRow } from '@/hooks/useMapaDisponibilidade';
+import { useUnidadeDetalhes, type UnidadeValorRow } from '@/hooks/useMapaDisponibilidade';
+import { Loader2 } from 'lucide-react';
 
 interface Props {
   open: boolean;
@@ -40,6 +41,11 @@ export function UnidadeModal({ open, onClose, unidade, empreendimentoId, empreen
   const [valVagas, setValVagas]         = useState('');
   const [valTipo, setValTipo]           = useState('');
   const [saving, setSaving] = useState(false);
+
+  const { data: detalhes, isLoading: loadingDetalhes } = useUnidadeDetalhes(
+    empreendimentoId,
+    unidade?.id
+  );
 
   if (!unidade) return null;
 
@@ -161,6 +167,50 @@ export function UnidadeModal({ open, onClose, unidade, empreendimentoId, empreen
             <div className="text-xs uppercase text-muted-foreground">Status</div>
             <div>{STATUS_LABEL[unidade.status]}</div>
           </div>
+        </div>
+
+        {/* Detalhes técnicos do CVCRM */}
+        <div className="border-t pt-3">
+          <p className="text-xs uppercase font-semibold text-muted-foreground mb-2">Características</p>
+          {loadingDetalhes ? (
+            <div className="flex items-center gap-2 text-sm text-muted-foreground py-2">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              Carregando informações...
+            </div>
+          ) : detalhes ? (
+            <div className="grid grid-cols-2 gap-3 text-sm">
+              {detalhes.area_privativa && detalhes.area_privativa !== '' && (
+                <div>
+                  <div className="text-xs uppercase text-muted-foreground">Área Privativa</div>
+                  <div>{detalhes.area_privativa} m²</div>
+                </div>
+              )}
+              {detalhes.area_comum && detalhes.area_comum !== '' && (
+                <div>
+                  <div className="text-xs uppercase text-muted-foreground">Área Comum</div>
+                  <div>{detalhes.area_comum} m²</div>
+                </div>
+              )}
+              {detalhes.area_total && detalhes.area_total !== '' && (
+                <div>
+                  <div className="text-xs uppercase text-muted-foreground">Área Total</div>
+                  <div>{detalhes.area_total} m²</div>
+                </div>
+              )}
+              {detalhes.tipologia && detalhes.tipologia !== '' && (
+                <div>
+                  <div className="text-xs uppercase text-muted-foreground">Tipologia</div>
+                  <div>{detalhes.tipologia}</div>
+                </div>
+              )}
+              {detalhes.vagas_garagem && detalhes.vagas_garagem !== '' && (
+                <div>
+                  <div className="text-xs uppercase text-muted-foreground">Vagas de Garagem</div>
+                  <div>{detalhes.vagas_garagem}</div>
+                </div>
+              )}
+            </div>
+          ) : null}
         </div>
 
         {/* Valores + edição */}

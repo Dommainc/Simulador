@@ -59,6 +59,33 @@ export function useUnidadeValores(idEmpreendimento: string | null) {
   });
 }
 
+export interface UnidadeDetalhes {
+  area_privativa: string;
+  area_comum: string;
+  area_total: string;
+  tipologia: string;
+  vagas_garagem: string;
+}
+
+export function useUnidadeDetalhes(
+  idEmpreendimento: string | null,
+  idUnidade: string | number | null | undefined
+) {
+  return useQuery<UnidadeDetalhes>({
+    queryKey: ['unidade-detalhes', idEmpreendimento, idUnidade],
+    enabled: !!idEmpreendimento && idUnidade != null && idUnidade !== '',
+    staleTime: 5 * 60_000,
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await supabase.functions.invoke('cv-crm-unidade', {
+        body: { idEmpreendimento, idUnidade: String(idUnidade) },
+      });
+      if (error) throw error;
+      return data as UnidadeDetalhes;
+    },
+  });
+}
+
 export interface EmpreendimentoMapaRow {
   id_empreendimento: string;
   nome: string;

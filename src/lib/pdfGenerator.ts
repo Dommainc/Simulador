@@ -6,6 +6,7 @@ import { formatCurrency, formatDate, formatDateFull } from './calculations';
 import logoIconUrl from '@/assets/logo_branca.png';
 import ativo19Url from '@/assets/ativo19.svg';
 import ativo20Url from '@/assets/ativo20.svg';
+import seloAprovadoUrl from '@/assets/selo-aprovado.png';
 
 // === BRAND COLORS (RGB) ===
 const NAVY: [number, number, number] = [3, 77, 152]; // #034D98
@@ -1105,28 +1106,10 @@ export async function generatePaymentFlowPdf(data: PdfData, watermark?: boolean)
   // Selo de aprovação (PDF oficial)
   if (!watermark) {
     doc.setPage(1);
-    const sealX = PW - MARGIN - 38;
-    const sealY = 10;
-    const sealW = 38;
-    const sealH = 18;
-    doc.setGState(doc.GState({ opacity: 1 }));
-    // Fundo verde
-    doc.setFillColor(22, 163, 74); // green-600
-    doc.roundedRect(sealX, sealY, sealW, sealH, 3, 3, 'F');
-    // Borda branca interna
-    doc.setDrawColor(255, 255, 255);
-    doc.setLineWidth(0.4);
-    doc.roundedRect(sealX + 1, sealY + 1, sealW - 2, sealH - 2, 2, 2, 'S');
-    // Ícone ✓
-    doc.setTextColor(255, 255, 255);
-    doc.setFontSize(9);
-    doc.setFont('helvetica', 'bold');
-    doc.text('✓ APROVADO', sealX + sealW / 2, sealY + 7.5, { align: 'center' });
-    // Data de aprovação
-    const hoje = new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
-    doc.setFontSize(6);
-    doc.setFont('helvetica', 'normal');
-    doc.text(hoje, sealX + sealW / 2, sealY + 13, { align: 'center' });
+    const sealSize = 22;
+    const sealX = PW - MARGIN - sealSize;
+    const sealY = 6;
+    doc.addImage(seloAprovadoUrl, 'PNG', sealX, sealY, sealSize, sealSize);
   }
 
   // Save

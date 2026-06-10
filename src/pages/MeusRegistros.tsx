@@ -91,11 +91,10 @@ const MeusRegistros = () => {
       if (error) throw error;
       setSimulacoes(data || []);
 
-      // Busca nomes e imobiliárias dos corretores (apenas para gerente/admin)
+      // Busca nomes dos corretores e imobiliárias (apenas para gerente/admin)
       if ((isGerente || isAdmin) && data && data.length > 0) {
         const uniqueUserIds = [...new Set(data.map((s: any) => s.user_id).filter(Boolean))];
         if (uniqueUserIds.length > 0) {
-          // Nomes
           const { data: profiles } = await supabase
             .from('profiles')
             .select('user_id, full_name')
@@ -105,19 +104,14 @@ const MeusRegistros = () => {
             profiles.forEach((p: any) => { nameMap[p.user_id] = p.full_name || '—'; });
             setCorretorNames(nameMap);
           }
-          // Imobiliárias via team_members → teams
-          const { data: members } = await (supabase as any)
-            .from('team_members')
-            .select('user_id, teams(nome)')
-            .in('user_id', uniqueUserIds);
-          if (members) {
-            const imobMap: Record<string, string> = {};
-            members.forEach((m: any) => {
-              if (m.user_id && m.teams?.nome) imobMap[m.user_id] = m.teams.nome;
-            });
-            setCorretorImob(imobMap);
-          }
         }
+        // Imobiliária vem diretamente do campo intermediary da simulação
+        const imobMap: Record<string, string> = {};
+        data.forEach((s: any) => {
+          const nome = s.dados_completos?.intermediary?.imobiliaria_name;
+          if (s.id && nome) imobMap[s.id] = nome;
+        });
+        setCorretorImob(imobMap);
       }
     } catch (error) {
       if (import.meta.env.DEV) console.error('Error fetching simulacoes:', error);
@@ -443,7 +437,7 @@ const MeusRegistros = () => {
                       {(isGerente || isAdmin) && (
                         <TableCell>
                           <span className="text-sm text-muted-foreground">
-                            {corretorImob[simulacao.user_id] || '—'}
+                            {corretorImob[simulacao.id] || '—'}
                           </span>
                         </TableCell>
                       )}

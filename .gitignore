@@ -31,3 +31,4 @@ dist-ssr
 Claude Skills/
 
 .vercel
+release/

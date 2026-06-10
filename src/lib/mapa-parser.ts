@@ -67,11 +67,17 @@ export function parseMapa(raw: any, idEmpreendimento: string): MapaEmpreendiment
     blocoMap.get(key)!.unidades.push(unidade);
   }
 
-  // Ordena fases e blocos alfabeticamente
+  // Ordena fases e blocos, e unidades numericamente dentro de cada bloco
   const blocos = Array.from(blocoMap.values()).sort((a, b) => {
     const fase = a.fase.localeCompare(b.fase, 'pt-BR', { numeric: true });
     return fase !== 0 ? fase : a.bloco.localeCompare(b.bloco, 'pt-BR', { numeric: true });
   });
+
+  for (const bloco of blocos) {
+    bloco.unidades.sort((a, b) =>
+      a.unidade.localeCompare(b.unidade, 'pt-BR', { numeric: true, sensitivity: 'base' })
+    );
+  }
 
   const totais = blocos.reduce(
     (acc, b) => {

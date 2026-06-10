@@ -116,7 +116,6 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
         if (!c.rg?.trim()) missing.push('RG');
         if (!c.birth_date?.trim()) missing.push('Data de Nascimento');
         if (!c.estado_civil) missing.push('Estado Civil');
-        if (!c.profissao?.trim()) missing.push('Profissão');
         if (!c.cep?.trim()) missing.push('CEP');
         if (!c.phone?.trim()) missing.push('Telefone');
         if (!c.email?.trim()) missing.push('E-mail');

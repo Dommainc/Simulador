@@ -27,6 +27,13 @@ const fmtBRL = (v?: number | null) =>
 const fmtM2 = (v?: number | null) =>
   v == null ? '—' : `${v.toLocaleString('pt-BR')} m²`;
 
+/** Formata string de área vinda do CVCRM (ex: "68.110000") para "68,11 m²" */
+const fmtAreaStr = (s: string) => {
+  const n = parseFloat(s);
+  if (isNaN(n)) return `${s} m²`;
+  return `${n.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} m²`;
+};
+
 export function UnidadeModal({ open, onClose, unidade, empreendimentoId, empreendimentoNome, valorRow }: Props) {
   const navigate = useNavigate();
   const { isAdmin, user } = useAuth() as any;
@@ -46,6 +53,13 @@ export function UnidadeModal({ open, onClose, unidade, empreendimentoId, empreen
     empreendimentoId,
     unidade?.id
   );
+
+  // Debug: log raw CVCRM response to identify correct field names
+  if (detalhes && import.meta.env.DEV) {
+    console.log('[UnidadeModal] detalhes CVCRM:', detalhes);
+    console.log('[UnidadeModal] _raw:', (detalhes as any)._raw);
+    console.log('[UnidadeModal] unidade.id:', unidade?.id);
+  }
 
   if (!unidade) return null;
 
@@ -79,8 +93,9 @@ export function UnidadeModal({ open, onClose, unidade, empreendimentoId, empreen
             block:               unidade.bloco,
             unit:                unidade.unidade,
             empreendimento_name: empreendimentoNome,
-            sale_value:          valorRow?.valor_venda     ?? 0,
-            appraisal_value:     valorRow?.valor_avaliacao ?? 0,
+            sale_value:          valorRow?.valor_venda ?? 0,
+            // Valor de avaliação: prioriza o pré-cadastro do CVCRM; fallback para valor local
+            appraisal_value:     detalhes?.valor_avaliacao ?? valorRow?.valor_avaliacao ?? 0,
           },
         },
       },
@@ -182,19 +197,19 @@ export function UnidadeModal({ open, onClose, unidade, empreendimentoId, empreen
               {detalhes.area_privativa && detalhes.area_privativa !== '' && (
                 <div>
                   <div className="text-xs uppercase text-muted-foreground">Área Privativa</div>
-                  <div>{detalhes.area_privativa} m²</div>
+                  <div>{fmtAreaStr(detalhes.area_privativa)}</div>
                 </div>
               )}
               {detalhes.area_comum && detalhes.area_comum !== '' && (
                 <div>
                   <div className="text-xs uppercase text-muted-foreground">Área Comum</div>
-                  <div>{detalhes.area_comum} m²</div>
+                  <div>{fmtAreaStr(detalhes.area_comum)}</div>
                 </div>
               )}
               {detalhes.area_total && detalhes.area_total !== '' && (
                 <div>
                   <div className="text-xs uppercase text-muted-foreground">Área Total</div>
-                  <div>{detalhes.area_total} m²</div>
+                  <div>{fmtAreaStr(detalhes.area_total)}</div>
                 </div>
               )}
               {detalhes.tipologia && detalhes.tipologia !== '' && (

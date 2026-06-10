@@ -30,7 +30,8 @@ import {
 } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
-import { Loader2, ClipboardCheck, Eye, CheckCircle2, XCircle } from 'lucide-react';
+import { Input } from '@/components/ui/input';
+import { Loader2, ClipboardCheck, Eye, CheckCircle2, XCircle, Search } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { useToast } from '@/hooks/use-toast';
@@ -64,6 +65,10 @@ const Aprovacoes = () => {
   const [rejectTarget, setRejectTarget] = useState<string | null>(null);
   const [motivoRejeicao, setMotivoRejeicao] = useState('');
   const [rejectLoading, setRejectLoading] = useState(false);
+
+  // Filtros
+  const [search, setSearch] = useState('');
+  const [filterEmp, setFilterEmp] = useState('');
 
   const fetchSimulacoes = useCallback(async () => {
     try {
@@ -134,6 +139,16 @@ const Aprovacoes = () => {
     }
   };
 
+  const simulacoesFiltradas = simulacoes.filter((s) => {
+    const q = search.toLowerCase();
+    const matchSearch = !q || s.cliente_nome?.toLowerCase().includes(q);
+    const matchEmp = !filterEmp || (s.empreendimento ?? '').toLowerCase().includes(filterEmp.toLowerCase());
+    return matchSearch && matchEmp;
+  });
+
+  // Lista única de empreendimentos para o select
+  const empreendimentos = Array.from(new Set(simulacoes.map((s) => s.empreendimento).filter(Boolean))) as string[];
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-[calc(100vh-4rem)]">
@@ -155,14 +170,50 @@ const Aprovacoes = () => {
         </p>
       </div>
 
-      {simulacoes.length === 0 ? (
+      {/* Filtros */}
+      <div className="flex flex-wrap gap-3 items-center">
+        <div className="relative flex-1 min-w-[200px]">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Input
+            placeholder="Buscar por cliente..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="pl-9"
+          />
+        </div>
+        <select
+          value={filterEmp}
+          onChange={(e) => setFilterEmp(e.target.value)}
+          className="h-10 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring min-w-[180px]"
+        >
+          <option value="">Todos os empreendimentos</option>
+          {empreendimentos.map((emp) => (
+            <option key={emp} value={emp}>{emp}</option>
+          ))}
+        </select>
+        {(search || filterEmp) && (
+          <button
+            onClick={() => { setSearch(''); setFilterEmp(''); }}
+            className="text-sm text-muted-foreground hover:text-foreground underline"
+          >
+            Limpar filtros
+          </button>
+        )}
+        <span className="text-sm text-muted-foreground ml-auto">
+          {simulacoesFiltradas.length} de {simulacoes.length} simulação(ões)
+        </span>
+      </div>
+
+      {simulacoesFiltradas.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-border bg-muted/30 py-20 px-6 text-center">
           <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10 mb-5">
             <ClipboardCheck className="h-7 w-7 text-primary" />
           </div>
-          <h3 className="font-semibold text-lg text-foreground">Nenhuma simulação pendente</h3>
+          <h3 className="font-semibold text-lg text-foreground">
+            {search || filterEmp ? 'Nenhuma simulação encontrada' : 'Nenhuma simulação pendente'}
+          </h3>
           <p className="text-muted-foreground text-sm mt-2">
-            Não há simulações aguardando aprovação no momento.
+            {search || filterEmp ? 'Tente ajustar os filtros.' : 'Não há simulações aguardando aprovação no momento.'}
           </p>
         </div>
       ) : (
@@ -178,7 +229,7 @@ const Aprovacoes = () => {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {simulacoes.map((sim) => (
+              {simulacoesFiltradas.map((sim) => (
                 <TableRow key={sim.id}>
                   <TableCell className="font-medium">{sim.cliente_nome}</TableCell>
                   <TableCell>{sim.empreendimento || '—'}</TableCell>

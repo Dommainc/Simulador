@@ -132,7 +132,7 @@ export default function MapaDisponibilidade() {
                     <Button
                       variant="outline"
                       size="sm"
-                      disabled={Object.keys(valores).length === 0}
+                      disabled={!mapaRaw || (mapaRaw?.blocos ?? []).flatMap(b => b.unidades).length === 0}
                       onClick={() => {
                         const allUnidades = (mapaRaw?.blocos ?? []).flatMap((b) =>
                           b.unidades.map((u) => ({ bloco: b.nome, unidade: u.unidade }))

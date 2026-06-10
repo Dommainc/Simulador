@@ -97,7 +97,7 @@ const Login = () => {
               <p className="text-[13.5px] leading-relaxed text-slate-400">
                 {isForgotPassword
                   ? 'Insira seu e-mail cadastrado para receber o link de recuperação'
-                  : 'Insira seus dados para acessar a plataforma'}
+                  : 'Insira seus dados para acessar'}
               </p>
             </div>
 
@@ -184,7 +184,8 @@ const Login = () => {
                   {isLoading ? (
                     <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Acessando...</>
                   ) : (
-                    <>Entrar na plataforma <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-0.5" /></>
+                    <>Acessar</>
+
                   )}
                 </Button>
               </form>

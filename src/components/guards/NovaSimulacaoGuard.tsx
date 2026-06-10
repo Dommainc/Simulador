@@ -15,6 +15,7 @@ export function NovaSimulacaoGuard({ children }: Props) {
     isGerente ||
     isAdmin ||
     state?._fromMapa === true ||
+    state?.loadSimulation?._fromMapa === true ||
     state?.simulationId != null;
 
   if (!canAccess) {

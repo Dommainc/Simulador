@@ -193,17 +193,27 @@ export function PropertyStep() {
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">Valor de Avaliação <span className="text-destructive">*</span></CardTitle>
+            <CardTitle className="text-lg flex items-center gap-2">
+              Valor de Avaliação <span className="text-destructive">*</span>
+              {fromMapa && <Lock className="h-3.5 w-3.5 text-muted-foreground" />}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <CurrencyInput
               value={property.appraisal_value || 0}
               maxDigits={8}
-              onChange={(val) => updateField('appraisal_value', val)}
+              onChange={(val) => !fromMapa && updateField('appraisal_value', val)}
+              disabled={fromMapa}
             />
-            <p className="text-xs text-muted-foreground mt-2">
-              Valor de avaliação do banco (se diferente do valor de venda)
-            </p>
+            {fromMapa ? (
+              <p className="text-xs text-muted-foreground mt-2 flex items-center gap-1">
+                <Lock className="h-3 w-3" /> Valor travado — definido pelo mapa de disponibilidade.
+              </p>
+            ) : (
+              <p className="text-xs text-muted-foreground mt-2">
+                Valor de avaliação do banco (se diferente do valor de venda)
+              </p>
+            )}
             {appraisalWarning && (
               <p className="text-xs text-destructive flex items-center gap-1 mt-1">
                 <AlertTriangle className="h-3 w-3" />

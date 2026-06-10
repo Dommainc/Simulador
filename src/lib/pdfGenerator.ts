@@ -293,7 +293,6 @@ function renderPage1(doc: jsPDF, data: PdfData, logoIconData: string | null) {
       ['RG:', client.rg || '—'],
       ['Data de Nascimento:', client.birth_date ? formatDate(client.birth_date) : '—'],
       ['Estado Civil:', client.estado_civil || '—'],
-      ['Profissão:', client.profissao || '—'],
       ['Telefone:', client.phone || '—'],
       ['E-mail:', client.email || '—'],
       ['CEP:', client.cep || '—'],
@@ -1090,7 +1089,7 @@ export async function generatePaymentFlowPdf(data: PdfData, watermark?: boolean)
     addFooter(doc, p, totalPages);
   }
 
-  // Watermark overlay
+  // Watermark overlay (prévia)
   if (watermark) {
     const PW = doc.internal.pageSize.getWidth();
     const PH = doc.internal.pageSize.getHeight();
@@ -1101,6 +1100,33 @@ export async function generatePaymentFlowPdf(data: PdfData, watermark?: boolean)
       doc.setFontSize(38);
       doc.text('CÓPIA NÃO OFICIAL', PW / 2, PH / 2, { angle: 45, align: 'center' });
     }
+  }
+
+  // Selo de aprovação (PDF oficial)
+  if (!watermark) {
+    doc.setPage(1);
+    const sealX = PW - MARGIN - 38;
+    const sealY = 10;
+    const sealW = 38;
+    const sealH = 18;
+    doc.setGState(doc.GState({ opacity: 1 }));
+    // Fundo verde
+    doc.setFillColor(22, 163, 74); // green-600
+    doc.roundedRect(sealX, sealY, sealW, sealH, 3, 3, 'F');
+    // Borda branca interna
+    doc.setDrawColor(255, 255, 255);
+    doc.setLineWidth(0.4);
+    doc.roundedRect(sealX + 1, sealY + 1, sealW - 2, sealH - 2, 2, 2, 'S');
+    // Ícone ✓
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(9);
+    doc.setFont('helvetica', 'bold');
+    doc.text('✓ APROVADO', sealX + sealW / 2, sealY + 7.5, { align: 'center' });
+    // Data de aprovação
+    const hoje = new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+    doc.setFontSize(6);
+    doc.setFont('helvetica', 'normal');
+    doc.text(hoje, sealX + sealW / 2, sealY + 13, { align: 'center' });
   }
 
   // Save

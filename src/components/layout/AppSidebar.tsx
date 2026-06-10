@@ -22,7 +22,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { ClipboardList, PlusCircle, User, LogOut, ChevronUp, ShieldCheck, Users, Map, ClipboardCheck } from 'lucide-react';
-import dommaLogo from '@/assets/simbolo-domma.png';
+import dommaLogo from '@/assets/logo_branca.png';
 
 const menuItems = [
   {
@@ -161,7 +161,7 @@ export function AppSidebar() {
               </>
             )}
 
-            {isAprovador && (
+            {(isAprovador || isGerente || isAdmin) && (
               <>
                 {!collapsed && (
                   <p className="px-3 mb-1 mt-4 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/40">

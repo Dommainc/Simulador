@@ -40,6 +40,7 @@ interface SimulacaoRecord {
   dados_completos: any;
   status: string;
   motivo_rejeicao: string | null;
+  user_id: string;
 }
 
 const avatarPalette = [
@@ -65,28 +66,66 @@ const MeusRegistros = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
   const [simulacoes, setSimulacoes] = useState<SimulacaoRecord[]>([]);
+  const [corretorNames, setCorretorNames] = useState<Record<string, string>>({});
+  const [corretorImob, setCorretorImob] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [filterEmp, setFilterEmp] = useState('');
 
   const fetchSimulacoes = useCallback(async () => {
+    if (!user) return;
     try {
-      const { data, error } = await supabase
+      let query = supabase
         .from('simulacoes')
-        .select('id, created_at, cliente_nome, empreendimento, valor_venda, pro_soluto_final, dados_completos, status, motivo_rejeicao')
-        .eq('user_id', user?.id)
+        .select('id, created_at, cliente_nome, empreendimento, valor_venda, pro_soluto_final, dados_completos, status, motivo_rejeicao, user_id')
         .order('created_at', { ascending: false });
+
+      // Gerente/Admin vê todas as simulações; corretor vê apenas as suas
+      if (!isGerente && !isAdmin) {
+        query = query.eq('user_id', user?.id);
+      }
+
+      const { data, error } = await query;
 
       if (error) throw error;
       setSimulacoes(data || []);
+
+      // Busca nomes e imobiliárias dos corretores (apenas para gerente/admin)
+      if ((isGerente || isAdmin) && data && data.length > 0) {
+        const uniqueUserIds = [...new Set(data.map((s: any) => s.user_id).filter(Boolean))];
+        if (uniqueUserIds.length > 0) {
+          // Nomes
+          const { data: profiles } = await supabase
+            .from('profiles')
+            .select('user_id, full_name')
+            .in('user_id', uniqueUserIds);
+          if (profiles) {
+            const nameMap: Record<string, string> = {};
+            profiles.forEach((p: any) => { nameMap[p.user_id] = p.full_name || '—'; });
+            setCorretorNames(nameMap);
+          }
+          // Imobiliárias via team_members → teams
+          const { data: members } = await (supabase as any)
+            .from('team_members')
+            .select('user_id, teams(nome)')
+            .in('user_id', uniqueUserIds);
+          if (members) {
+            const imobMap: Record<string, string> = {};
+            members.forEach((m: any) => {
+              if (m.user_id && m.teams?.nome) imobMap[m.user_id] = m.teams.nome;
+            });
+            setCorretorImob(imobMap);
+          }
+        }
+      }
     } catch (error) {
       if (import.meta.env.DEV) console.error('Error fetching simulacoes:', error);
       toast({ title: 'Erro ao carregar', description: 'Não foi possível carregar suas simulações.', variant: 'destructive' });
     } finally {
       setIsLoading(false);
     }
-  }, [user, toast]);
+  }, [user, isGerente, isAdmin, toast]);
 
   useEffect(() => {
     if (user) fetchSimulacoes();
@@ -351,6 +390,12 @@ const MeusRegistros = () => {
               <TableHeader>
                 <TableRow className="bg-muted/40">
                   <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">Cliente</TableHead>
+                  {(isGerente || isAdmin) && (
+                    <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">Corretor</TableHead>
+                  )}
+                  {(isGerente || isAdmin) && (
+                    <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">Imobiliária</TableHead>
+                  )}
                   <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">Empreendimento</TableHead>
                   <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground text-right">Valor de Venda</TableHead>
                   <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground text-right">Pró-Soluto</TableHead>
@@ -388,6 +433,20 @@ const MeusRegistros = () => {
                           </div>
                         </div>
                       </TableCell>
+                      {(isGerente || isAdmin) && (
+                        <TableCell>
+                          <span className="text-sm text-foreground">
+                            {corretorNames[simulacao.user_id] || '—'}
+                          </span>
+                        </TableCell>
+                      )}
+                      {(isGerente || isAdmin) && (
+                        <TableCell>
+                          <span className="text-sm text-muted-foreground">
+                            {corretorImob[simulacao.user_id] || '—'}
+                          </span>
+                        </TableCell>
+                      )}
                       <TableCell>
                         {simulacao.empreendimento ? (
                           <span className="emp-pill">
@@ -409,7 +468,14 @@ const MeusRegistros = () => {
                           const s = simulacao.status || 'rascunho';
                           if (s === 'aprovada') return <Badge className="bg-emerald-100 text-emerald-700 border-emerald-200">Aprovada</Badge>;
                           if (s === 'aguardando_aprovacao') return <Badge className="bg-amber-100 text-amber-700 border-amber-200">Aguardando</Badge>;
-                          if (s === 'rejeitada') return <Badge className="bg-red-100 text-red-700 border-red-200" title={simulacao.motivo_rejeicao ?? ''}>Rejeitada</Badge>;
+                          if (s === 'rejeitada') return (
+                            <div className="space-y-1">
+                              <Badge className="bg-red-100 text-red-700 border-red-200">Rejeitada</Badge>
+                              {simulacao.motivo_rejeicao && (
+                                <p className="text-xs text-red-600 max-w-[200px] leading-tight">{simulacao.motivo_rejeicao}</p>
+                              )}
+                            </div>
+                          );
                           return <Badge variant="outline" className="text-muted-foreground">Rascunho</Badge>;
                         })()}
                       </TableCell>

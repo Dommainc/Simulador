@@ -9,8 +9,12 @@ export function useMapaDisponibilidade(idEmpreendimento: string | null) {
     enabled: !!idEmpreendimento,
     staleTime: 60_000,
     queryFn: async () => {
+      const { data: { session } } = await supabase.auth.getSession();
       const { data, error } = await supabase.functions.invoke('cv-crm-mapa', {
         body: { idEmpreendimento },
+        headers: session?.access_token
+          ? { Authorization: `Bearer ${session.access_token}` }
+          : {},
       });
       if (error) throw error;
       return parseMapa(data, idEmpreendimento!);
@@ -65,6 +69,7 @@ export interface UnidadeDetalhes {
   area_total: string;
   tipologia: string;
   vagas_garagem: string;
+  valor_avaliacao: number | null;
 }
 
 export function useUnidadeDetalhes(
@@ -77,8 +82,12 @@ export function useUnidadeDetalhes(
     staleTime: 5 * 60_000,
     retry: false,
     queryFn: async () => {
+      const { data: { session } } = await supabase.auth.getSession();
       const { data, error } = await supabase.functions.invoke('cv-crm-unidade', {
         body: { idEmpreendimento, idUnidade: String(idUnidade) },
+        headers: session?.access_token
+          ? { Authorization: `Bearer ${session.access_token}` }
+          : {},
       });
       if (error) throw error;
       return data as UnidadeDetalhes;

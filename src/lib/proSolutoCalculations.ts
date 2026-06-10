@@ -180,7 +180,7 @@ export function generateIncomeBasedProSolutoFlow(
   const monthData: { date: Date; monthIndex: number; evolutionPercentage: number; constructionFee: number; isWithinEntryTerm: boolean; isDecember: boolean }[] = [];
 
   for (let month = 1; month <= totalMonths; month++) {
-    const targetMonth = startDate.getMonth() + month - 1;
+    const targetMonth = startDate.getMonth() + month; // +1: primeira parcela = 1 mês após a simulação
     const targetYear = startDate.getFullYear() + Math.floor(targetMonth / 12);
     const targetMonthIndex = ((targetMonth % 12) + 12) % 12;
     const currentDate = buildPaymentDate(targetYear, targetMonthIndex, payment_day);
@@ -577,7 +577,7 @@ export function generateProSolutoFlow(
   
   const paymentDay = simulationParams.payment_day || 15;
   for (let month = 1; month <= totalMonths; month++) {
-    const currentDate = new Date(startDate.getFullYear(), startDate.getMonth() + month - 1, paymentDay);
+    const currentDate = new Date(startDate.getFullYear(), startDate.getMonth() + month, paymentDay); // +1: primeira parcela = 1 mês após a simulação
     
     const isWithinEntryTerm = month <= entry_term_months;
     const isConstructionPeriod = month <= construction_months;
@@ -595,7 +595,7 @@ export function generateProSolutoFlow(
     const evolutionPercentage = isConstructionPeriod ? (month / construction_months) * 100 : 100;
     
     let notes = '';
-    if (month === 1) notes = 'Início da simulação';
+    if (month === 1) notes = '1ª parcela';
     if (month === construction_months) notes = 'Previsão de Habite-se';
     if (month === construction_months + 1) notes = 'Taxa de obra encerrada';
     if (month === entry_term_months) notes = 'Última parcela Pró-Soluto';

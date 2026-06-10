@@ -1106,9 +1106,9 @@ export async function generatePaymentFlowPdf(data: PdfData, watermark?: boolean)
   // Selo de aprovação (PDF oficial)
   if (!watermark) {
     doc.setPage(1);
-    const sealSize = 22;
+    const sealSize = 16;
     const sealX = PW - MARGIN - sealSize;
-    const sealY = 18;
+    const sealY = 26;
     doc.addImage(seloAprovadoUrl, 'PNG', sealX, sealY, sealSize, sealSize);
   }
 

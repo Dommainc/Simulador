@@ -1108,7 +1108,7 @@ export async function generatePaymentFlowPdf(data: PdfData, watermark?: boolean)
     doc.setPage(1);
     const sealSize = 22;
     const sealX = PW - MARGIN - sealSize;
-    const sealY = 6;
+    const sealY = 18;
     doc.addImage(seloAprovadoUrl, 'PNG', sealX, sealY, sealSize, sealSize);
   }
 

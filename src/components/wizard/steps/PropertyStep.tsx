@@ -178,9 +178,14 @@ export function PropertyStep() {
             <CardTitle className="text-lg">Valor de Venda <span className="text-destructive">*</span></CardTitle>
           </CardHeader>
           <CardContent>
-            <CurrencyInput value={property.sale_value} maxDigits={8} onChange={(val) => updateField('sale_value', val)} />
+            <CurrencyInput
+              value={property.sale_value}
+              maxDigits={8}
+              onChange={(val) => !fromMapa && updateField('sale_value', val)}
+              disabled={fromMapa}
+            />
             <p className="text-xs text-muted-foreground mt-2">
-              Valor total do imóvel conforme tabela de vendas
+              {fromMapa ? 'Valor definido pelo mapa de disponibilidade' : 'Valor total do imóvel conforme tabela de vendas'}
             </p>
             {saleWarning && (
               <p className="text-xs text-destructive flex items-center gap-1 mt-1">

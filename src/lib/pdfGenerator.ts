@@ -833,7 +833,7 @@ function renderDesistenciaPage(doc: jsPDF, logoIconData: string | null) {
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(...TEXT_DARK);
-  doc.text('Do valor pago por você, serão deduzidos a comissão de corretagem e a pena convencional.', 22, y);
+  doc.text('Do valor pago por você, será deduzida a comissão de corretagem efetivamente paga + 50% do saldo remanescente', 22, y);
   y += 10;
 
   // Pena Convencional

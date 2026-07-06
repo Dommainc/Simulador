@@ -216,28 +216,6 @@ export function CalculationsStep() {
             {empreendimento && ` - ${empreendimento.name}`}
           </p>
         </div>
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <div>
-                <Button 
-                  onClick={handleDownloadPdf} 
-                  className="gap-2"
-                  disabled={!canExportPdf}
-                >
-                  <FileDown className="h-4 w-4" />
-                  Baixar Fluxo em PDF
-                  {!canExportPdf && <Lock className="h-3 w-3 ml-1" />}
-                </Button>
-              </div>
-            </TooltipTrigger>
-            {!canExportPdf && (
-              <TooltipContent side="bottom" className="max-w-xs">
-                <p>{pdfDisabledReason}</p>
-              </TooltipContent>
-            )}
-          </Tooltip>
-        </TooltipProvider>
       </div>
 
       {/* Income Ceiling Card - Primary Highlight */}

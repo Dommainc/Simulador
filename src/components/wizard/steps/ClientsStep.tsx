@@ -55,7 +55,7 @@ function formatCEP(val: string): string {
 }
 
 function formatRG(val: string): string {
-  return val.replace(/\D/g, '').slice(0, 9);
+  return val.replace(/\D/g, '').slice(0, 11);
 }
 
 function sanitizeName(val: string): string {
@@ -471,13 +471,13 @@ export function ClientsStep() {
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
-                      <Label htmlFor={`rg-${index}`}>RG <span className="text-destructive">*</span></Label>
+                      <Label htmlFor={`rg-${index}`}>RG / CNH <span className="text-destructive">*</span></Label>
                       <Input
                         id={`rg-${index}`}
                         value={client.rg || ''}
                         onChange={(e) => updateClient(index, 'rg', formatRG(e.target.value))}
-                        placeholder="Número do RG (máx. 9 dígitos)"
-                        maxLength={9}
+                        placeholder="Número do RG ou CNH (máx. 11 dígitos)"
+                        maxLength={11}
                         inputMode="numeric"
                       />
                     </div>

@@ -336,13 +336,13 @@ export function SimulationStep() {
               </p>
             </div>
             <div className="space-y-2">
-              <Label>Prazo de parcelas Pró-soluto (meses) - Máx 50</Label>
+              <Label>Prazo de parcelas Pró-soluto (meses) - Máx 52</Label>
               <div className="flex items-center gap-4">
                 <Slider
-                  value={[Math.min(simulation_params.entry_term_months, 50)]}
+                  value={[Math.min(simulation_params.entry_term_months, 52)]}
                   onValueChange={([val]) => updateParams({ entry_term_months: val })}
                   min={1}
-                  max={50}
+                  max={52}
                   step={1}
                   className="flex-1"
                 />

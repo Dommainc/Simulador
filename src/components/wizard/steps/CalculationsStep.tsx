@@ -593,6 +593,9 @@ export function CalculationsStep() {
                       const totalValue = displayProSoluto + displayTaxaObra;
                       const rowCommitment = totalIncome > 0 ? (totalValue / totalIncome) * 100 : 0;
                       const isOverCeiling = rowCommitment > commitmentPercentage;
+                      // Sinaliza em vermelho sempre que o mês estoura o teto de renda,
+                      // independente do modo (automático ou manual)
+                      const showRed = isOverCeiling || row.isConstructionFeeOverLimit;
 
                       // Obs text - use row.notes from calculation as fallback
                       let obsText = '';
@@ -607,11 +610,9 @@ export function CalculationsStep() {
                           key={row.month}
                           className={`h-12 ${
                             row.isFinancingInstallmentMonth
-                              ? 'border-l-2 border-blue-400'
-                              : row.isConstructionFeeOverLimit
+                              ? `border-l-2 border-blue-400 ${showRed ? 'text-destructive font-medium' : ''}`
+                              : showRed
                               ? 'bg-destructive/20 text-destructive'
-                              : isOverCeiling && isManualMode
-                              ? 'bg-warning/20'
                               : ''
                           }`}
                           style={row.isFinancingInstallmentMonth ? { backgroundColor: '#DBEAFE' } : undefined}
@@ -647,7 +648,7 @@ export function CalculationsStep() {
                           </td>
                           <td className="text-right font-mono">
                             <Badge 
-                              variant={isOverCeiling && !row.isHighEvolutionPhase ? 'destructive' : 'outline'}
+                              variant={isOverCeiling ? 'destructive' : 'outline'}
                               className="text-xs"
                             >
                               {formatPercentage(rowCommitment, 1)}

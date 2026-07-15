@@ -247,6 +247,7 @@ export function ApprovalStep() {
                 <SelectItem value="Cliente Condicionado – Comprometimento de Renda">Cliente Condicionado – Comprometimento de Renda</SelectItem>
                 <SelectItem value="Cliente Condicionado – Bacen (Dívida no Banco Central)">Cliente Condicionado – Bacen (Dívida no Banco Central)</SelectItem>
                 <SelectItem value="Cliente Condicionado – Imposto de Renda Futuro">Cliente Condicionado – Imposto de Renda Futuro</SelectItem>
+                <SelectItem value="Cliente com Restrição">Cliente com Restrição</SelectItem>
               </SelectContent>
             </Select>
             <p className="text-xs text-muted-foreground">

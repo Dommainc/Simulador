@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
@@ -61,7 +61,7 @@ const getInitials = (name: string) =>
   name.split(' ').slice(0, 2).map(n => n[0]).join('').toUpperCase();
 
 const MeusRegistros = () => {
-  const { user, isAdmin, isGerente } = useAuth();
+  const { user, isAdmin, isGerente, isLoading: isAuthLoading } = useAuth();
   const canCreateSimulation = isGerente || isAdmin;
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -72,22 +72,53 @@ const MeusRegistros = () => {
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [filterEmp, setFilterEmp] = useState('');
+  // Descarta respostas de requisições antigas (o papel do usuário carrega de forma
+  // assíncrona e dispara um segundo fetch; sem isso a resposta antiga pode chegar por último)
+  const requestSeq = useRef(0);
+
+  /** Ids dos usuários cujas simulações o gerente pode ver: ele mesmo + corretores do seu time */
+  const fetchTeamUserIds = useCallback(async (gerenteId: string): Promise<string[]> => {
+    const { data: myTeams } = await (supabase as any)
+      .from('team_members')
+      .select('team_id')
+      .eq('user_id', gerenteId)
+      .eq('role', 'gerente');
+
+    const teamIds = (myTeams ?? []).map((t: any) => t.team_id).filter(Boolean);
+    if (teamIds.length === 0) return [gerenteId];
+
+    const { data: members } = await (supabase as any)
+      .from('team_members')
+      .select('user_id')
+      .in('team_id', teamIds);
+
+    const ids = (members ?? []).map((m: any) => m.user_id).filter(Boolean);
+    return [...new Set([gerenteId, ...ids])];
+  }, []);
 
   const fetchSimulacoes = useCallback(async () => {
     if (!user) return;
+    const seq = ++requestSeq.current;
     try {
       let query = supabase
         .from('simulacoes')
         .select('id, created_at, cliente_nome, empreendimento, valor_venda, pro_soluto_final, dados_completos, status, motivo_rejeicao, user_id')
         .order('created_at', { ascending: false });
 
-      // Gerente/Admin vê todas as simulações; corretor vê apenas as suas
-      if (!isGerente && !isAdmin) {
-        query = query.eq('user_id', user?.id);
+      if (isAdmin) {
+        // Admin vê todas as simulações
+      } else if (isGerente) {
+        // Gerente vê as próprias e as dos corretores vinculados ao seu time
+        const allowedIds = await fetchTeamUserIds(user.id);
+        if (seq !== requestSeq.current) return;
+        query = query.in('user_id', allowedIds);
+      } else {
+        // Corretor vê apenas as suas
+        query = query.eq('user_id', user.id);
       }
 
       const { data, error } = await query;
-
+      if (seq !== requestSeq.current) return; // resposta obsoleta — ignora
       if (error) throw error;
       setSimulacoes(data || []);
 
@@ -99,6 +130,7 @@ const MeusRegistros = () => {
             .from('profiles')
             .select('user_id, full_name')
             .in('user_id', uniqueUserIds);
+          if (seq !== requestSeq.current) return;
           if (profiles) {
             const nameMap: Record<string, string> = {};
             profiles.forEach((p: any) => { nameMap[p.user_id] = p.full_name || '—'; });
@@ -114,16 +146,19 @@ const MeusRegistros = () => {
         setCorretorImob(imobMap);
       }
     } catch (error) {
+      if (seq !== requestSeq.current) return;
       if (import.meta.env.DEV) console.error('Error fetching simulacoes:', error);
       toast({ title: 'Erro ao carregar', description: 'Não foi possível carregar suas simulações.', variant: 'destructive' });
     } finally {
-      setIsLoading(false);
+      if (seq === requestSeq.current) setIsLoading(false);
     }
-  }, [user, isGerente, isAdmin, toast]);
+  }, [user, isGerente, isAdmin, fetchTeamUserIds, toast]);
 
   useEffect(() => {
-    if (user) fetchSimulacoes();
-  }, [user, fetchSimulacoes]);
+    // Só busca depois que o papel do usuário terminou de carregar,
+    // senão a primeira consulta sai com o papel padrão (corretor)
+    if (user && !isAuthLoading) fetchSimulacoes();
+  }, [user, isAuthLoading, fetchSimulacoes]);
 
   const handleDelete = async (id: string) => {
     try {

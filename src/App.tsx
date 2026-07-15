@@ -6,6 +6,7 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { AdminRoute } from "@/components/guards/AdminRoute";
+import { AprovadorRoute } from "@/components/guards/AprovadorRoute";
 import { NovaSimulacaoGuard } from "@/components/guards/NovaSimulacaoGuard";
 import Login from "./pages/Login";
 import ResetPassword from "./pages/ResetPassword";
@@ -40,7 +41,7 @@ const App = () => (
               <Route path="admin" element={<AdminRoute><AdminPanel /></AdminRoute>} />
               <Route path="meu-time" element={<GerenteMeuTime />} />
               <Route path="mapa-disponibilidade" element={<MapaDisponibilidade />} />
-              <Route path="aprovacoes" element={<Aprovacoes />} />
+              <Route path="aprovacoes" element={<AprovadorRoute><Aprovacoes /></AprovadorRoute>} />
             </Route>
             
             {/* Redirect root to dashboard */}

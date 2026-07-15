@@ -161,7 +161,7 @@ export function AppSidebar() {
               </>
             )}
 
-            {(isAprovador || isGerente || isAdmin) && (
+            {isAprovador && (
               <>
                 {!collapsed && (
                   <p className="px-3 mb-1 mt-4 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/40">

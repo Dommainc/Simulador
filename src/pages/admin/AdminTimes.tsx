@@ -229,16 +229,16 @@ export default function AdminTimes() {
       {/* Stats */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
         {[
-          { label: 'Times ativos', value: teams.length, icon: <Users className="h-5 w-5 text-primary" /> },
-          { label: 'Corretores', value: totalCorretores, icon: <Users className="h-5 w-5 text-blue-500" /> },
-          { label: 'Simulações', value: totalSims, icon: <BarChart3 className="h-5 w-5 text-green-500" /> },
+          { label: 'Times ativos', value: teams.length, icon: <Users className="h-4 w-4" />, color: 'text-primary bg-primary/10' },
+          { label: 'Corretores', value: totalCorretores, icon: <Users className="h-4 w-4" />, color: 'text-blue-600 bg-blue-100' },
+          { label: 'Simulações totais', value: totalSims, icon: <BarChart3 className="h-4 w-4" />, color: 'text-emerald-600 bg-emerald-100' },
         ].map(s => (
           <Card key={s.label}>
-            <CardContent className="flex items-center gap-4 p-4">
-              <div className="rounded-lg bg-muted p-2">{s.icon}</div>
+            <CardContent className="flex items-center gap-3 p-4">
+              <div className={`flex h-10 w-10 items-center justify-center rounded-xl flex-shrink-0 ${s.color}`}>{s.icon}</div>
               <div>
-                <p className="text-sm text-muted-foreground">{s.label}</p>
-                <p className="text-2xl font-bold">{s.value}</p>
+                <p className="text-xs text-muted-foreground">{s.label}</p>
+                <p className="text-2xl font-bold leading-tight">{s.value}</p>
               </div>
             </CardContent>
           </Card>
@@ -276,24 +276,29 @@ export default function AdminTimes() {
           const isOpen = expandedTeam === team.id;
 
           return (
-            <Card key={team.id}>
+            <Card key={team.id} className="overflow-hidden">
               {/* Linha principal */}
               <CardContent className="p-4 flex flex-col md:flex-row md:items-center gap-4">
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <h3 className="font-semibold text-lg">{team.nome}</h3>
-                    <Badge variant="secondary">{corretores.length} corretor(es)</Badge>
+                <div className="flex items-center gap-3 flex-1 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0 text-primary font-bold text-sm">
+                    {team.nome.charAt(0).toUpperCase()}
                   </div>
-                  {gerente && (
-                    <p className="text-sm text-muted-foreground mt-1">
-                      Gerente: {gerente.profile.full_name}
-                    </p>
-                  )}
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="font-semibold text-base">{team.nome}</h3>
+                      <Badge variant="secondary" className="text-xs">{corretores.length} corretor(es)</Badge>
+                    </div>
+                    {gerente && (
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        Gerente: <span className="font-medium text-foreground">{gerente.profile.full_name}</span>
+                      </p>
+                    )}
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-6 text-center">
+                <div className="flex items-center gap-5 text-center">
                   <div>
-                    <p className="text-lg font-bold">{totalSimsTime}</p>
+                    <p className="text-lg font-bold text-primary">{totalSimsTime}</p>
                     <p className="text-xs text-muted-foreground">Simulações</p>
                   </div>
                   <div>

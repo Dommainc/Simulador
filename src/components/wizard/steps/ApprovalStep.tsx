@@ -1,16 +1,31 @@
 import { useProposal } from '@/contexts/ProposalContext';
+import { useCVCRMLock } from '@/contexts/CVCRMLockContext';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { CurrencyInput } from '@/components/ui/currency-input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { FileCheck, BadgeDollarSign, Landmark, ClipboardCheck } from 'lucide-react';
+import { FileCheck, BadgeDollarSign, Landmark, ClipboardCheck, Lock } from 'lucide-react';
 import { formatCurrency } from '@/lib/calculations';
+import { toast } from '@/hooks/use-toast';
 
 const MAX_CURRENCY_8_DIGITS = 99999999;
 
 export function ApprovalStep() {
   const { state, dispatch } = useProposal();
   const { approval_letter } = state.proposal;
+  const { isLocked } = useCVCRMLock();
+
+  const lockedFinanced = isLocked('approval.financed_value');
+  const lockedInstallment = isLocked('approval.first_installment');
+
+  const handleLockedClick = (fieldLabel: string) => {
+    toast({
+      title: 'Campo bloqueado',
+      description: `"${fieldLabel}" foi preenchido automaticamente pelo CV CRM e não pode ser alterado.`,
+      variant: 'destructive',
+      duration: 5000,
+    });
+  };
 
   const updateField = (field: string, value: any) => {
     // Clamp currency fields to 8 digits
@@ -67,20 +82,66 @@ export function ApprovalStep() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-2">
-              <Label>Valor Financiado <span className="text-destructive">*</span></Label>
-              <CurrencyInput
-                value={approval_letter.financed_value}
-                maxDigits={8}
-                onChange={(val) => updateField('financed_value', val)}
-              />
+              <Label className="flex items-center gap-1">
+                Valor Financiado <span className="text-destructive">*</span>
+                {lockedFinanced && <Lock className="h-3 w-3 text-muted-foreground ml-1" />}
+              </Label>
+              {lockedFinanced ? (
+                <div
+                  className="relative group cursor-not-allowed"
+                  onClick={() => handleLockedClick('Valor Financiado')}
+                >
+                  <div className="relative pointer-events-none">
+                    <CurrencyInput
+                      value={approval_letter.financed_value}
+                      maxDigits={8}
+                      onChange={() => {}}
+                      className="bg-muted/50 text-muted-foreground border-dashed pr-8"
+                    />
+                  </div>
+                  <Lock className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
+                  <span className="absolute -top-5 right-0 text-[10px] text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap">
+                    Preenchido pelo CV CRM
+                  </span>
+                </div>
+              ) : (
+                <CurrencyInput
+                  value={approval_letter.financed_value}
+                  maxDigits={8}
+                  onChange={(val) => updateField('financed_value', val)}
+                />
+              )}
             </div>
             <div className="space-y-2">
-              <Label>Primeira Prestação (estimada) <span className="text-destructive">*</span></Label>
-              <CurrencyInput
-                value={approval_letter.first_installment}
-                maxDigits={8}
-                onChange={(val) => updateField('first_installment', val)}
-              />
+              <Label className="flex items-center gap-1">
+                Primeira Prestação (estimada) <span className="text-destructive">*</span>
+                {lockedInstallment && <Lock className="h-3 w-3 text-muted-foreground ml-1" />}
+              </Label>
+              {lockedInstallment ? (
+                <div
+                  className="relative group cursor-not-allowed"
+                  onClick={() => handleLockedClick('Primeira Prestação')}
+                >
+                  <div className="relative pointer-events-none">
+                    <CurrencyInput
+                      value={approval_letter.first_installment}
+                      maxDigits={8}
+                      onChange={() => {}}
+                      className="bg-muted/50 text-muted-foreground border-dashed pr-8"
+                    />
+                  </div>
+                  <Lock className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
+                  <span className="absolute -top-5 right-0 text-[10px] text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap">
+                    Preenchido pelo CV CRM
+                  </span>
+                </div>
+              ) : (
+                <CurrencyInput
+                  value={approval_letter.first_installment}
+                  maxDigits={8}
+                  onChange={(val) => updateField('first_installment', val)}
+                />
+              )}
               <p className="text-xs text-muted-foreground">
                 Valor usado para calcular a Taxa de Evolução de Obra
               </p>
@@ -186,6 +247,7 @@ export function ApprovalStep() {
                 <SelectItem value="Cliente Condicionado – Comprometimento de Renda">Cliente Condicionado – Comprometimento de Renda</SelectItem>
                 <SelectItem value="Cliente Condicionado – Bacen (Dívida no Banco Central)">Cliente Condicionado – Bacen (Dívida no Banco Central)</SelectItem>
                 <SelectItem value="Cliente Condicionado – Imposto de Renda Futuro">Cliente Condicionado – Imposto de Renda Futuro</SelectItem>
+                <SelectItem value="Cliente com Restrição">Cliente com Restrição</SelectItem>
               </SelectContent>
             </Select>
             <p className="text-xs text-muted-foreground">

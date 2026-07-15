@@ -22,8 +22,10 @@ import {
   RotateCcw,
   Loader2,
   Check,
+  CheckCircle2,
   Lock,
   AlertTriangle,
+  Send,
 } from 'lucide-react';
 import {
   calculateProSolutoSummary,
@@ -55,6 +57,23 @@ export function SummaryStep({ actionsRef, initialSimulationId }: SummaryStepProp
   const [isSaving, setIsSaving] = useState(false);
   const [savedSimulationId, setSavedSimulationId] = useState<string | null>(initialSimulationId || null);
   const [justSaved, setJustSaved] = useState(false);
+  const [isSendingApproval, setIsSendingApproval] = useState(false);
+  const [sentForApproval, setSentForApproval] = useState(false);
+
+  // Inicializa sentForApproval a partir do status salvo no banco
+  useEffect(() => {
+    if (!initialSimulationId) return;
+    supabase
+      .from('simulacoes')
+      .select('status')
+      .eq('id', initialSimulationId)
+      .single()
+      .then(({ data }) => {
+        if (data && ['aguardando_aprovacao', 'aprovada', 'rejeitada'].includes(data.status)) {
+          setSentForApproval(true);
+        }
+      });
+  }, [initialSimulationId]);
 
   const totalIncome = useMemo(() => calculateTotalFamilyIncome(clients), [clients]);
 
@@ -144,7 +163,7 @@ export function SummaryStep({ actionsRef, initialSimulationId }: SummaryStepProp
         bank: approval_letter.bank,
         amortizationSystem: approval_letter.amortization_system,
         approvalObservation: approval_letter.approval_observation,
-      });
+      }, true);
       toast({
         title: 'PDF gerado com sucesso!',
         description: 'O arquivo foi baixado automaticamente.',
@@ -247,6 +266,27 @@ export function SummaryStep({ actionsRef, initialSimulationId }: SummaryStepProp
     };
   });
 
+  const handleEnviarAprovacao = async () => {
+    if (!savedSimulationId) {
+      toast({ title: 'Salve primeiro', description: 'Salve a simulação antes de enviá-la para aprovação.', variant: 'destructive' });
+      return;
+    }
+    setIsSendingApproval(true);
+    try {
+      const { error } = await supabase
+        .from('simulacoes')
+        .update({ status: 'aguardando_aprovacao' })
+        .eq('id', savedSimulationId);
+      if (error) throw error;
+      setSentForApproval(true);
+      toast({ title: 'Enviado para aprovação!', description: 'A simulação foi enviada e aguarda revisão.' });
+    } catch {
+      toast({ title: 'Erro', description: 'Não foi possível enviar para aprovação.', variant: 'destructive' });
+    } finally {
+      setIsSendingApproval(false);
+    }
+  };
+
   const handleNewSimulation = () => {
     dispatch({ type: 'RESET_PROPOSAL' });
     // Clear autosaved draft so the recovery banner doesn't reappear
@@ -290,7 +330,7 @@ export function SummaryStep({ actionsRef, initialSimulationId }: SummaryStepProp
                 <div>
                   <Button variant="outline" onClick={handleDownloadPdf} className="gap-2" disabled={!canExportPdf}>
                     <Download className="h-4 w-4" />
-                    Gerar PDF
+                    Prévia (marca d'água)
                     {!canExportPdf && <Lock className="h-3 w-3 ml-1" />}
                   </Button>
                 </div>
@@ -302,10 +342,27 @@ export function SummaryStep({ actionsRef, initialSimulationId }: SummaryStepProp
               )}
             </Tooltip>
           </TooltipProvider>
-          <Button variant="outline" onClick={handleNewSimulation} className="gap-2">
-            <RotateCcw className="h-4 w-4" />
-            Nova Simulação
-          </Button>
+          {sentForApproval ? (
+            <Button
+              variant="default"
+              className="gap-2 bg-emerald-600 text-white cursor-default opacity-90"
+              disabled
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              Enviado para Aprovação
+            </Button>
+          ) : (
+            <Button
+              variant="default"
+              className="gap-2 bg-amber-500 hover:bg-amber-600 text-white"
+              disabled={isSendingApproval || !savedSimulationId}
+              onClick={handleEnviarAprovacao}
+              title={!savedSimulationId ? 'Salve a simulação antes de enviar para aprovação' : ''}
+            >
+              {isSendingApproval ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+              Enviar para Aprovação
+            </Button>
+          )}
         </div>
       </div>
 
@@ -393,18 +450,6 @@ export function SummaryStep({ actionsRef, initialSimulationId }: SummaryStepProp
                       const yearStr = dateObj.getFullYear().toString();
 
                       if (yearStr !== lastYear) {
-                        if (lastYear && yearTotals[lastYear]) {
-                          elements.push(
-                            <tr key={`subtotal-${lastYear}`} style={{ backgroundColor: '#034D98' }}>
-                              <td className="text-white font-bold"></td>
-                              <td className="text-white font-bold"></td>
-                              <td className="text-white font-bold"></td>
-                              <td className="text-white font-bold"></td>
-                              <td className="text-right text-white font-bold font-mono">Total {formatCurrency(yearTotals[lastYear].total)}</td>
-                              <td className="text-white font-bold"></td>
-                            </tr>
-                          );
-                        }
                         lastYear = yearStr;
                          elements.push(
                             <tr key={`year-${yearStr}`}>
@@ -450,31 +495,6 @@ export function SummaryStep({ actionsRef, initialSimulationId }: SummaryStepProp
                       );
                     });
 
-                    // Last year subtotal
-                    if (lastYear && yearTotals[lastYear]) {
-                      elements.push(
-                        <tr key={`subtotal-${lastYear}`} style={{ backgroundColor: '#034D98' }}>
-                          <td className="text-white font-bold"></td>
-                          <td className="text-white font-bold"></td>
-                          <td className="text-white font-bold"></td>
-                          <td className="text-white font-bold"></td>
-                          <td className="text-right text-white font-bold font-mono">Total {formatCurrency(yearTotals[lastYear].total)}</td>
-                          <td className="text-white font-bold"></td>
-                        </tr>
-                      );
-                    }
-
-                    // Grand total
-                    elements.push(
-                      <tr key="grand-total" style={{ backgroundColor: '#034D98' }}>
-                        <td className="text-white font-bold text-center">Total Geral</td>
-                        <td className="text-white font-bold"></td>
-                        <td className="text-center text-white font-bold font-mono">{formatCurrency(grandProSoluto)}</td>
-                        <td className="text-center text-white font-bold font-mono">{formatCurrency(grandTaxaObra)}</td>
-                        <td className="text-right text-white font-bold font-mono">{formatCurrency(grandTotal)}</td>
-                        <td className="text-white font-bold"></td>
-                      </tr>
-                    );
 
                     return elements;
                   })()}

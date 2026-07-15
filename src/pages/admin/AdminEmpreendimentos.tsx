@@ -1,15 +1,16 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, PlusCircle, Save, Building, Trash2, Zap, X, Plus } from 'lucide-react';
+import { Loader2, PlusCircle, Save, Building, Trash2, Zap, X, Plus, TrendingUp } from 'lucide-react';
 import { getUserFriendlyError } from '@/lib/errorHandler';
 
 interface DbEmpreendimento {
@@ -32,24 +33,38 @@ const MONTH_NAMES = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
   'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
 ];
+const MONTH_SHORT = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 
-/** Calendar always starts in January of the year from start_date */
 function formatMonthLabel(monthIndex: number, startDate: string | null): string {
   if (!startDate) return `Mês ${monthIndex + 1}`;
   const d = new Date(startDate + 'T12:00:00');
-  const year = d.getFullYear();
-  // Calendar always starts in January regardless of start_date month
-  const totalMonth = monthIndex; // 0 = January
+  const rawYear = d.getFullYear();
+  const year = rawYear >= 2000 ? rawYear : new Date().getFullYear();
+  const totalMonth = monthIndex;
   const displayYear = year + Math.floor(totalMonth / 12);
   const displayMonth = ((totalMonth % 12) + 12) % 12;
   return `${MONTH_NAMES[displayMonth]} ${displayYear}`;
 }
 
-/** Returns the 0-based month offset where construction starts (e.g. March = 2) */
-function getConstructionStartOffset(startDate: string | null): number {
-  if (!startDate) return 0;
+function formatMonthShort(monthIndex: number, startDate: string | null): { short: string; year: number } {
+  if (!startDate) return { short: `M${monthIndex + 1}`, year: 0 };
   const d = new Date(startDate + 'T12:00:00');
-  return d.getMonth(); // 0=Jan, 1=Feb, ...
+  const rawYear = d.getFullYear();
+  const year = rawYear >= 2000 ? rawYear : new Date().getFullYear();
+  const displayYear = year + Math.floor(monthIndex / 12);
+  const displayMonth = ((monthIndex % 12) + 12) % 12;
+  return { short: MONTH_SHORT[displayMonth], year: displayYear };
+}
+
+/** Group evolution entries by year */
+function groupByYear(evolution: EvolutionEntry[], startDate: string | null) {
+  const map = new Map<number, EvolutionEntry[]>();
+  for (const e of evolution) {
+    const { year } = formatMonthShort(e.month_index, startDate);
+    if (!map.has(year)) map.set(year, []);
+    map.get(year)!.push(e);
+  }
+  return Array.from(map.entries()).sort((a, b) => a[0] - b[0]);
 }
 
 function getStatus(evolution: EvolutionEntry[]): EmpStatus {
@@ -84,10 +99,6 @@ export default function AdminEmpreendimentos() {
   const [newMonths, setNewMonths] = useState(24);
   const [newStartDate, setNewStartDate] = useState('2026-01-01');
   const [deleteTarget, setDeleteTarget] = useState<DbEmpreendimento | null>(null);
-  const [fillFrom, setFillFrom] = useState(0);
-  const [fillTo, setFillTo] = useState(100);
-  const [fillOver, setFillOver] = useState(24);
-  const [fillStartMonth, setFillStartMonth] = useState(1);
 
   const fetchEmpreendimentos = useCallback(async () => {
     try {
@@ -128,11 +139,8 @@ export default function AdminEmpreendimentos() {
           entries.push({ month_index: i, percentage: found ? Number(found.percentage) : 0 });
         }
         setEvolution(entries);
-        setFillOver(entries.length);
       } else {
-        const entries: EvolutionEntry[] = Array.from({ length: 24 }, (_, i) => ({ month_index: i, percentage: 0 }));
-        setEvolution(entries);
-        setFillOver(24);
+        setEvolution(Array.from({ length: 24 }, (_, i) => ({ month_index: i, percentage: 0 })));
       }
     } finally {
       setIsLoadingEvolution(false);
@@ -146,19 +154,6 @@ export default function AdminEmpreendimentos() {
   const handleLinear = () => {
     const n = evolution.length;
     setEvolution(evolution.map((e, i) => ({ ...e, percentage: parseFloat(((i + 1) / n * 100).toFixed(2)) })));
-  };
-
-  const handleFillRange = () => {
-    const startIdx = Math.max(0, fillStartMonth - 1);
-    const endIdx = Math.min(startIdx + fillOver, evolution.length);
-    const n = endIdx - startIdx;
-    if (n <= 0) return;
-    const step = n > 1 ? (fillTo - fillFrom) / (n - 1) : 0;
-    setEvolution(prev => prev.map((e, i) => {
-      if (i < startIdx || i >= endIdx) return e;
-      const localIdx = i - startIdx;
-      return { ...e, percentage: parseFloat((fillFrom + step * localIdx).toFixed(2)) };
-    }));
   };
 
   const handleClear = () => {
@@ -233,6 +228,7 @@ export default function AdminEmpreendimentos() {
   const filledCount = evolution.filter(e => e.percentage > 0).length;
   const constructionMonths = getConstructionMonths(evolution);
   const progressStatus = getStatus(evolution);
+  const yearGroups = groupByYear(evolution, selectedEmp?.start_date || null);
 
   if (isLoading) return (
     <div className="flex justify-center py-12">
@@ -244,12 +240,9 @@ export default function AdminEmpreendimentos() {
     <div className="space-y-4">
       {/* Page header */}
       <div className="flex items-center justify-between">
-        <div>
-          <p className="text-sm text-muted-foreground">
-            {empreendimentos.length} empreendimento(s) cadastrado(s)
-          </p>
-        </div>
-
+        <p className="text-sm text-muted-foreground">
+          {empreendimentos.length} empreendimento(s) cadastrado(s)
+        </p>
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogTrigger asChild>
             <Button className="gap-2">
@@ -272,16 +265,40 @@ export default function AdminEmpreendimentos() {
               </div>
               <div className="space-y-2">
                 <Label>Mês de Início da Obra</Label>
-                <Input
-                  type="month"
-                  value={newStartDate ? newStartDate.slice(0, 7) : `${new Date().getFullYear()}-01`}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    if (val) {
-                      setNewStartDate(`${val}-01`);
-                    }
-                  }}
-                />
+                <div className="flex gap-2">
+                  <Select
+                    value={newStartDate ? String(parseInt(newStartDate.slice(5, 7))) : '1'}
+                    onValueChange={(mes) => {
+                      const ano = newStartDate ? newStartDate.slice(0, 4) : String(new Date().getFullYear());
+                      setNewStartDate(`${ano}-${mes.padStart(2, '0')}-01`);
+                    }}
+                  >
+                    <SelectTrigger className="flex-1">
+                      <SelectValue placeholder="Mês" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {MONTH_NAMES.map((m, i) => (
+                        <SelectItem key={i + 1} value={String(i + 1)}>{m}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Select
+                    value={newStartDate ? newStartDate.slice(0, 4) : String(new Date().getFullYear())}
+                    onValueChange={(ano) => {
+                      const mes = newStartDate ? newStartDate.slice(5, 7) : '01';
+                      setNewStartDate(`${ano}-${mes}-01`);
+                    }}
+                  >
+                    <SelectTrigger className="w-24">
+                      <SelectValue placeholder="Ano" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Array.from({ length: new Date().getFullYear() - 2020 + 11 }, (_, i) => 2020 + i).map(y => (
+                        <SelectItem key={y} value={String(y)}>{y}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
               <div className="space-y-2">
                 <Label>Meses de obra</Label>
@@ -298,207 +315,269 @@ export default function AdminEmpreendimentos() {
 
         {/* Lista */}
         <Card className="lg:col-span-1">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-lg">
-              <Building className="h-5 w-5 text-primary" />
-              Empreendimentos
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-0">
+          <div className="px-4 py-3 border-b flex items-center gap-2">
+            <Building className="h-4 w-4 text-primary" />
+            <span className="font-semibold text-sm">Empreendimentos</span>
+            <Badge variant="secondary" className="ml-auto text-xs">{empreendimentos.length}</Badge>
+          </div>
+          <div className="divide-y">
             {empreendimentos.length === 0 ? (
-              <p className="p-4 text-sm text-muted-foreground text-center">Nenhum empreendimento cadastrado</p>
+              <p className="p-6 text-sm text-muted-foreground text-center">Nenhum empreendimento cadastrado</p>
             ) : (
-              <div className="divide-y">
-                {empreendimentos.map(emp => {
-                  const evol = evolutionMap[emp.id] || [];
-                  const status = getStatus(evol);
-                  const maxP = getMaxPct(evol);
-                  return (
-                    <div
-                      key={emp.id}
-                      className={`flex items-center justify-between px-4 py-3 cursor-pointer transition-colors hover:bg-muted/50 ${
-                        selectedId === emp.id ? 'bg-primary/10 border-l-2 border-primary' : ''
-                      }`}
-                      onClick={() => fetchEvolution(emp.id)}
-                    >
-                      <div className="flex items-center gap-3">
-                        <Building className="h-4 w-4 text-muted-foreground" />
-                        <div>
-                          <p className="font-medium text-sm">{emp.name}</p>
-                          <div className="flex items-center gap-2 mt-0.5">
-                            {status === 'done' && <Badge variant="default" className="text-[10px] px-1.5 py-0">Completo</Badge>}
+              empreendimentos.map(emp => {
+                const evol = evolutionMap[emp.id] || [];
+                const status = getStatus(evol);
+                const maxP = getMaxPct(evol);
+                const isSelected = selectedId === emp.id;
+                return (
+                  <div
+                    key={emp.id}
+                    className={`cursor-pointer transition-colors ${isSelected ? 'bg-primary/5 border-l-2 border-primary' : 'hover:bg-muted/40'}`}
+                    onClick={() => fetchEvolution(emp.id)}
+                  >
+                    <div className="flex items-center justify-between px-4 py-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className={`flex-shrink-0 w-8 h-8 rounded-lg flex items-center justify-center text-xs ${status === 'done' ? 'bg-emerald-100 text-emerald-700' : status === 'partial' ? 'bg-amber-100 text-amber-700' : 'bg-muted text-muted-foreground'}`}>
+                          <Building className="h-3.5 w-3.5" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="font-medium text-sm truncate">{emp.name}</p>
+                          <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                            {status === 'done' && <Badge className="text-[10px] px-1.5 py-0 bg-emerald-100 text-emerald-700 border-0">Completo</Badge>}
                             {status === 'partial' && <Badge variant="secondary" className="text-[10px] px-1.5 py-0">{maxP.toFixed(0)}%</Badge>}
                             {status === 'empty' && <Badge variant="outline" className="text-[10px] px-1.5 py-0">Vazio</Badge>}
                             <span className="text-[10px] text-muted-foreground">{evol.length || '—'} meses</span>
                           </div>
                         </div>
                       </div>
-                      <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={(ev) => { ev.stopPropagation(); setDeleteTarget(emp); }}>
-                        <Trash2 className="h-4 w-4" />
+                      <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive flex-shrink-0 h-7 w-7 p-0"
+                        onClick={(ev) => { ev.stopPropagation(); setDeleteTarget(emp); }}>
+                        <Trash2 className="h-3.5 w-3.5" />
                       </Button>
                     </div>
-                  );
-                })}
-              </div>
+                    {/* Mini curva no item selecionado */}
+                    {isSelected && evol.length > 0 && (
+                      <div className="px-4 pb-3">
+                        <div className="flex items-flex-end gap-0.5 h-7 bg-primary/5 rounded-md px-2 py-1 overflow-hidden">
+                          {evol.map((e, i) => (
+                            <div
+                              key={i}
+                              className={`flex-1 rounded-sm min-w-0 ${e.percentage >= 100 ? 'bg-emerald-500' : 'bg-primary/60'}`}
+                              style={{ height: `${Math.min((e.percentage / Math.max(maxP, 1)) * 100, 100)}%` }}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })
             )}
-          </CardContent>
+          </div>
         </Card>
 
         {/* Editor */}
-        <Card className="lg:col-span-2">
+        <Card className="lg:col-span-2 overflow-hidden">
           {!selectedId ? (
-            <CardContent className="flex flex-col items-center justify-center py-16 text-center">
-              <Building className="h-12 w-12 text-muted-foreground/40 mb-4" />
-              <p className="text-muted-foreground">Selecione um empreendimento para editar o cronograma</p>
+            <CardContent className="flex flex-col items-center justify-center py-20 text-center">
+              <div className="w-14 h-14 rounded-2xl bg-muted flex items-center justify-center mb-4">
+                <Building className="h-7 w-7 text-muted-foreground/40" />
+              </div>
+              <p className="font-medium text-muted-foreground">Selecione um empreendimento</p>
+              <p className="text-sm text-muted-foreground/60 mt-1">para editar o cronograma de obra</p>
             </CardContent>
           ) : isLoadingEvolution ? (
-            <CardContent className="flex justify-center py-16">
+            <CardContent className="flex justify-center py-20">
               <Loader2 className="h-6 w-6 animate-spin text-primary" />
             </CardContent>
           ) : (
             <>
-              {/* Editor header */}
-              <CardHeader>
-                <div className="flex items-center justify-between">
+              {/* Header com gradiente */}
+              <div className="bg-gradient-to-r from-[#1e3a5f] to-[#2563eb] p-5 text-white">
+                <div className="flex items-start justify-between gap-4">
                   <div>
-                    <CardTitle className="text-lg">{selectedEmp?.name}</CardTitle>
-                    <p className="text-xs text-muted-foreground mt-1">{evolution.length} meses no cronograma</p>
-                    <div className="flex items-center gap-2 mt-2">
-                      <Label className="text-xs text-muted-foreground whitespace-nowrap">Mês de início da obra:</Label>
-                      <Input
-                        type="month"
-                        value={selectedEmp?.start_date ? selectedEmp.start_date.slice(0, 7) : `${new Date().getFullYear()}-01`}
-                        onChange={async (e) => {
-                          const val = e.target.value;
-                          if (!val) return;
-                          const startDate = `${val}-01`;
-                          const newOffset = parseInt(val.split('-')[1]) - 1;
-                          setEvolution(prev => {
-                            // Find where actual data starts (first non-zero value)
-                            const firstNonZero = prev.findIndex(e => e.percentage > 0);
-                            const dataStart = firstNonZero >= 0 ? firstNonZero : 0;
-                            const values = prev.slice(dataStart).map(entry => entry.percentage);
-                            return prev.map((entry, i) => {
-                              if (i < newOffset) return { ...entry, percentage: 0 };
-                              const valueIdx = i - newOffset;
-                              return { ...entry, percentage: valueIdx < values.length ? values[valueIdx] : 0 };
-                            });
-                          });
-                          await supabase.from('empreendimentos').update({ start_date: startDate } as any).eq('id', selectedId!);
-                          await fetchEmpreendimentos();
-                        }}
-                        className="h-7 w-36 text-xs"
-                      />
-                    </div>
+                    <h2 className="text-xl font-bold leading-tight">{selectedEmp?.name}</h2>
+                    <p className="text-sm text-white/60 mt-0.5">{evolution.length} meses no cronograma</p>
                   </div>
-                  <div className="flex gap-2">
-                    <Button variant="outline" size="sm" onClick={handleLinear} className="gap-1">
-                      <Zap className="h-3 w-3" />
-                      Linear
+                  <div className="flex gap-2 flex-shrink-0">
+                    <Button variant="outline" size="sm" onClick={handleLinear}
+                      className="bg-white/10 border-white/30 text-white hover:bg-white/20 hover:text-white h-8 gap-1.5">
+                      <Zap className="h-3 w-3" /> Linear
                     </Button>
-                    <Button variant="outline" size="sm" onClick={handleClear} className="gap-1">
-                      <X className="h-3 w-3" />
-                      Limpar
+                    <Button variant="outline" size="sm" onClick={handleClear}
+                      className="bg-white/10 border-white/30 text-white hover:bg-white/20 hover:text-white h-8 gap-1.5">
+                      <X className="h-3 w-3" /> Limpar
                     </Button>
-                    <Button onClick={handleSaveEvolution} disabled={isSaving} className="gap-2" size="sm">
-                      {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                    <Button onClick={handleSaveEvolution} disabled={isSaving} size="sm"
+                      className="bg-white text-[#1e3a5f] hover:bg-white/90 h-8 gap-1.5 font-semibold">
+                      {isSaving ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
                       Salvar
                     </Button>
                   </div>
                 </div>
-              </CardHeader>
 
-              <CardContent className="space-y-4">
-                {/* Progress bar */}
-                <div className="space-y-2">
-                  <div className="flex justify-between text-xs">
-                    <span className="text-muted-foreground">Evolução cadastrada</span>
-                    <span className="font-medium">{maxPct.toFixed(1)}%</span>
+                {/* Stats + início da obra */}
+                <div className="flex items-center gap-6 mt-4 flex-wrap">
+                  <div>
+                    <div className="text-lg font-bold">{evolution.length}</div>
+                    <div className="text-[10px] text-white/60 uppercase tracking-wide">Meses</div>
                   </div>
-                  <div className="h-2 bg-muted rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-primary rounded-full transition-all duration-300"
-                      style={{ width: `${Math.min(maxPct, 100)}%` }}
-                    />
+                  <div>
+                    <div className="text-lg font-bold">{filledCount}</div>
+                    <div className="text-[10px] text-white/60 uppercase tracking-wide">Preenchidos</div>
                   </div>
-                  <div className="flex gap-4 text-[11px] text-muted-foreground">
-                    <span>Meses preenchidos: {filledCount}</span>
-                    <span>Meses de obra: {constructionMonths}</span>
-                    <span>
-                      Status:{' '}
-                      <span className="font-medium">
-                        {progressStatus === 'done' ? '✅ Completo' : progressStatus === 'partial' ? '⚠️ Incompleto' : '⬜ Vazio'}
-                      </span>
-                    </span>
+                  <div>
+                    <div className={`text-lg font-bold ${maxPct >= 100 ? 'text-emerald-300' : 'text-amber-300'}`}>{maxPct.toFixed(1)}%</div>
+                    <div className="text-[10px] text-white/60 uppercase tracking-wide">Pico</div>
                   </div>
+                  <div>
+                    <div className="text-sm font-semibold">
+                      {progressStatus === 'done'
+                        ? <span className="text-emerald-300">✅ Completo</span>
+                        : progressStatus === 'partial'
+                        ? <span className="text-amber-300">⚠️ Incompleto</span>
+                        : <span className="text-white/60">⬜ Vazio</span>}
+                    </div>
+                    <div className="text-[10px] text-white/60 uppercase tracking-wide">Status</div>
+                  </div>
+                  {(() => {
+                    const curYear = new Date().getFullYear();
+                    const rawYear = selectedEmp?.start_date ? parseInt(selectedEmp.start_date.slice(0, 4)) : curYear;
+                    const safeYear = rawYear >= 2000 ? rawYear : curYear;
+                    const rawMonth = selectedEmp?.start_date ? parseInt(selectedEmp.start_date.slice(5, 7)) : 1;
+                    const safeMonth = rawMonth >= 1 && rawMonth <= 12 ? rawMonth : 1;
+                    const yearStr = String(safeYear);
+                    const monthStr = String(safeMonth);
+                    const years = Array.from({ length: curYear - 2020 + 11 }, (_, i) => 2020 + i);
+
+                    const handleChange = async (newMes: string, newAno: string) => {
+                      const startDate = `${newAno}-${newMes.padStart(2, '0')}-01`;
+                      const offset = parseInt(newMes) - 1;
+                      setEvolution(prev => {
+                        const firstNonZero = prev.findIndex(e => e.percentage > 0);
+                        const dataStart = firstNonZero >= 0 ? firstNonZero : 0;
+                        const values = prev.slice(dataStart).map(entry => entry.percentage);
+                        return prev.map((entry, i) => {
+                          if (i < offset) return { ...entry, percentage: 0 };
+                          const vi = i - offset;
+                          return { ...entry, percentage: vi < values.length ? values[vi] : 0 };
+                        });
+                      });
+                      await supabase.from('empreendimentos').update({ start_date: startDate } as any).eq('id', selectedId!);
+                      await fetchEmpreendimentos();
+                    };
+
+                    return (
+                      <div className="ml-auto flex items-center gap-2">
+                        <span className="text-xs text-white/70">Início:</span>
+                        <Select value={monthStr} onValueChange={(m) => handleChange(m, yearStr)}>
+                          <SelectTrigger className="h-7 w-28 text-xs bg-white/15 border-white/25 text-white hover:bg-white/20 focus:ring-white/30 [&>span]:text-white [&_svg]:text-white/70">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {MONTH_NAMES.map((m, i) => (
+                              <SelectItem key={i + 1} value={String(i + 1)} className="text-xs">{m}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <Select value={yearStr} onValueChange={(a) => handleChange(monthStr, a)}>
+                          <SelectTrigger className="h-7 w-20 text-xs bg-white/15 border-white/25 text-white hover:bg-white/20 focus:ring-white/30 [&>span]:text-white [&_svg]:text-white/70">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {years.map(y => (
+                              <SelectItem key={y} value={String(y)} className="text-xs">{y}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    );
+                  })()}
                 </div>
+              </div>
 
-                {/* Toolbar */}
-                <div className="flex flex-wrap items-center gap-2 text-xs bg-muted/50 rounded-lg p-2">
-                  <span className="text-muted-foreground">A partir do mês</span>
-                  <Input type="number" value={fillStartMonth} min={1} max={evolution.length} onChange={(e) => setFillStartMonth(parseInt(e.target.value) || 1)} className="h-7 w-14 text-xs text-center px-1" />
-                  <span className="text-muted-foreground">preencher de</span>
-                  <Input type="number" value={fillFrom} onChange={(e) => setFillFrom(parseFloat(e.target.value) || 0)} className="h-7 w-14 text-xs text-center px-1" />
-                  <span className="text-muted-foreground">até</span>
-                  <Input type="number" value={fillTo} onChange={(e) => setFillTo(parseFloat(e.target.value) || 100)} className="h-7 w-14 text-xs text-center px-1" />
-                  <span className="text-muted-foreground">em</span>
-                  <Input type="number" value={fillOver} onChange={(e) => setFillOver(parseInt(e.target.value) || evolution.length)} className="h-7 w-14 text-xs text-center px-1" />
-                  <span className="text-muted-foreground">meses</span>
-                  <Button variant="secondary" size="sm" className="h-7 text-xs" onClick={handleFillRange}>Aplicar</Button>
-                  <div className="flex gap-1 ml-auto">
-                    <Button variant="outline" size="sm" className="h-7 text-xs gap-1" onClick={addMonth} disabled={evolution.length >= MAX_MONTHS}>
-                      <Plus className="h-3 w-3" />
-                      Adicionar mês
-                    </Button>
-                    {evolution.length > 1 && (
-                      <Button variant="outline" size="sm" className="h-7 text-xs gap-1 text-destructive hover:text-destructive" onClick={removeLastMonth}>
-                        <X className="h-3 w-3" />
-                        Remover último
-                      </Button>
-                    )}
-                  </div>
+              {/* Toolbar */}
+              <div className="flex justify-end gap-2 px-4 py-2 border-b bg-muted/30">
+                <Button variant="outline" size="sm" className="h-7 text-xs gap-1" onClick={addMonth} disabled={evolution.length >= MAX_MONTHS}>
+                  <Plus className="h-3 w-3" /> Adicionar mês
+                </Button>
+                {evolution.length > 1 && (
+                  <Button variant="outline" size="sm" className="h-7 text-xs gap-1 text-destructive hover:text-destructive" onClick={removeLastMonth}>
+                    <X className="h-3 w-3" /> Remover último
+                  </Button>
+                )}
+              </div>
+
+              {/* Grid de meses agrupados por ano */}
+              <ScrollArea className="h-[400px]">
+                <div className="p-4 space-y-5">
+                  {yearGroups.map(([year, entries]) => (
+                    <div key={year}>
+                      {/* Separador de ano */}
+                      <div className="flex items-center gap-3 mb-3">
+                        <span className="text-xs font-bold uppercase tracking-widest text-muted-foreground">{year}</span>
+                        <div className="flex-1 h-px bg-border" />
+                        <span className="text-[10px] text-muted-foreground">
+                          {formatMonthShort(entries[0].month_index, selectedEmp?.start_date || null).short} →{' '}
+                          {formatMonthShort(entries[entries.length - 1].month_index, selectedEmp?.start_date || null).short}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2">
+                        {entries.map(entry => {
+                          const isComplete = entry.percentage >= 100;
+                          const isHigh = entry.percentage >= 80 && entry.percentage < 100;
+                          return (
+                            <div
+                              key={entry.month_index}
+                              className={`rounded-lg border p-2.5 text-center transition-all focus-within:ring-2 focus-within:ring-primary/30 ${
+                                isComplete
+                                  ? 'border-emerald-200 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/30'
+                                  : isHigh
+                                  ? 'border-blue-200 bg-blue-50 dark:border-blue-800 dark:bg-blue-950/30'
+                                  : 'border-border bg-muted/20 hover:border-muted-foreground/30'
+                              }`}
+                            >
+                              <p className={`text-[9px] font-semibold uppercase tracking-wider mb-1.5 ${
+                                isComplete ? 'text-emerald-600' : isHigh ? 'text-blue-600' : 'text-muted-foreground'
+                              }`}>
+                                {formatMonthShort(entry.month_index, selectedEmp?.start_date || null).short}
+                              </p>
+                              <input
+                                type="number"
+                                min="0"
+                                max="200"
+                                step="0.1"
+                                value={entry.percentage}
+                                onChange={(e) => updateEvolution(entry.month_index, parseFloat(e.target.value) || 0)}
+                                className={`w-full border-none bg-transparent text-sm font-bold text-center outline-none ${
+                                  isComplete ? 'text-emerald-700' : isHigh ? 'text-blue-700' : 'text-foreground'
+                                }`}
+                              />
+                              <p className="text-[9px] text-muted-foreground">%</p>
+                              {/* Mini barra */}
+                              <div className="h-1 rounded-full bg-muted mt-1.5 overflow-hidden">
+                                <div
+                                  className={`h-full rounded-full transition-all ${isComplete ? 'bg-emerald-500' : isHigh ? 'bg-blue-500' : 'bg-primary/50'}`}
+                                  style={{ width: `${Math.min(entry.percentage, 100)}%` }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
                 </div>
+              </ScrollArea>
 
-                {/* Grid de meses */}
-                <ScrollArea className="h-[400px]">
-                  <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2">
-                    {evolution.map(entry => {
-                      return (
-                        <div
-                          key={entry.month_index}
-                          className={`rounded-lg border p-2 text-center transition-colors ${
-                            entry.percentage >= 100
-                              ? 'border-green-200 bg-green-50'
-                              : 'border-border bg-muted/30'
-                          } focus-within:border-primary`}
-                        >
-                          <p className={`text-[10px] font-medium mb-1 ${
-                            entry.percentage >= 100
-                              ? 'text-green-600'
-                              : 'text-muted-foreground'
-                          }`}>
-                            {formatMonthLabel(entry.month_index, selectedEmp?.start_date || null)}
-                          </p>
-                          <input
-                            type="number"
-                            min="0"
-                            max="200"
-                            step="0.1"
-                            value={entry.percentage}
-                            onChange={(e) => updateEvolution(entry.month_index, parseFloat(e.target.value) || 0)}
-                            className={`w-full border-none bg-transparent text-sm font-semibold text-center outline-none ${
-                              entry.percentage >= 100
-                                ? 'text-green-700'
-                                : 'text-foreground'
-                            }`}
-                          />
-                          <p className="text-[10px] text-muted-foreground">%</p>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </ScrollArea>
-              </CardContent>
+              {/* Footer */}
+              <div className="px-4 py-2.5 border-t bg-muted/20 flex items-center justify-between text-xs text-muted-foreground">
+                <span>{filledCount} meses preenchidos · Meses de obra: {constructionMonths}</span>
+                <div className="flex items-center gap-1">
+                  <TrendingUp className="h-3 w-3" />
+                  <span>Pico: {maxPct.toFixed(1)}%</span>
+                </div>
+              </div>
             </>
           )}
         </Card>

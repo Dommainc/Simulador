@@ -180,7 +180,7 @@ export function generateIncomeBasedProSolutoFlow(
   const monthData: { date: Date; monthIndex: number; evolutionPercentage: number; constructionFee: number; isWithinEntryTerm: boolean; isDecember: boolean }[] = [];
 
   for (let month = 1; month <= totalMonths; month++) {
-    const targetMonth = startDate.getMonth() + month - 1;
+    const targetMonth = startDate.getMonth() + month; // +1: primeira parcela = 1 mês após a simulação
     const targetYear = startDate.getFullYear() + Math.floor(targetMonth / 12);
     const targetMonthIndex = ((targetMonth % 12) + 12) % 12;
     const currentDate = buildPaymentDate(targetYear, targetMonthIndex, payment_day);
@@ -192,8 +192,8 @@ export function generateIncomeBasedProSolutoFlow(
 
     let constructionFee = 0;
     const isWithinConstructionPeriod = month >= construction_start_month;
-    if (isWithinConstructionPeriod && evolutionPercentage > 0 && evolutionPercentage !== 100 && summary.financedValue > 0) {
-      constructionFee = (summary.financedValue * (evolutionPercentage / 100)) * monthlyInterestRate * SAFETY_BUFFER;
+    if (isWithinConstructionPeriod && evolutionPercentage > 0 && evolutionPercentage !== 100 && summary.firstInstallment > 0) {
+      constructionFee = summary.firstInstallment * (evolutionPercentage / 100) + 50;
     }
 
     monthData.push({
@@ -313,10 +313,12 @@ export function generateIncomeBasedProSolutoFlow(
     else if (tier === 2) payment = Math.min(tier2Value, maxAllowed);
     else if (tier === 3) payment = Math.min(tier3Value, maxAllowed);
     else payment = Math.min(postConstructionValue, maxAllowed); // tier 4 post-construction
-    
-    // Enforce minimum
+
+    // Piso mínimo garantido: todo mês dentro do prazo recebe ao menos o mínimo, mesmo
+    // que a taxa de obra já consuma todo o teto de renda. Sem isso a parcela zerava e o
+    // pró-soluto ficava interrompido, voltando meses depois.
     if (payment < MINIMUM_PRO_SOLUTO) {
-      payment = Math.min(MINIMUM_PRO_SOLUTO, maxAllowed);
+      payment = MINIMUM_PRO_SOLUTO;
     }
     
     regularPayments.push(payment);
@@ -479,9 +481,11 @@ export function generateIncomeBasedProSolutoFlow(
     if (md.isWithinEntryTerm && remainingProSoluto > 0) {
       proSolutoPayment = Math.min(scaledPayments[month - 1] || 0, remainingProSoluto);
       
+      // Piso mínimo garantido — mantém as parcelas contínuas mesmo nos meses em que a
+      // taxa de obra sozinha já ultrapassa o teto de renda (esses meses ficam sinalizados
+      // em vermelho na etapa de Cálculos).
       if (proSolutoPayment < MINIMUM_PRO_SOLUTO && remainingProSoluto >= MINIMUM_PRO_SOLUTO) {
-        const maxAllowed = Math.max(0, monthlyIncomeCeiling - md.constructionFee);
-        proSolutoPayment = Math.min(MINIMUM_PRO_SOLUTO, maxAllowed, remainingProSoluto);
+        proSolutoPayment = Math.min(MINIMUM_PRO_SOLUTO, remainingProSoluto);
       }
       
       // Last month adjustment
@@ -577,7 +581,7 @@ export function generateProSolutoFlow(
   
   const paymentDay = simulationParams.payment_day || 15;
   for (let month = 1; month <= totalMonths; month++) {
-    const currentDate = new Date(startDate.getFullYear(), startDate.getMonth() + month - 1, paymentDay);
+    const currentDate = new Date(startDate.getFullYear(), startDate.getMonth() + month, paymentDay); // +1: primeira parcela = 1 mês após a simulação
     
     const isWithinEntryTerm = month <= entry_term_months;
     const isConstructionPeriod = month <= construction_months;
@@ -595,7 +599,7 @@ export function generateProSolutoFlow(
     const evolutionPercentage = isConstructionPeriod ? (month / construction_months) * 100 : 100;
     
     let notes = '';
-    if (month === 1) notes = 'Início da simulação';
+    if (month === 1) notes = '1ª parcela';
     if (month === construction_months) notes = 'Previsão de Habite-se';
     if (month === construction_months + 1) notes = 'Taxa de obra encerrada';
     if (month === entry_term_months) notes = 'Última parcela Pró-Soluto';

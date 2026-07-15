@@ -6,6 +6,7 @@ import { formatCurrency, formatDate, formatDateFull } from './calculations';
 import logoIconUrl from '@/assets/logo_branca.png';
 import ativo19Url from '@/assets/ativo19.svg';
 import ativo20Url from '@/assets/ativo20.svg';
+import seloAprovadoUrl from '@/assets/selo-aprovado.png';
 
 // === BRAND COLORS (RGB) ===
 const NAVY: [number, number, number] = [3, 77, 152]; // #034D98
@@ -293,7 +294,6 @@ function renderPage1(doc: jsPDF, data: PdfData, logoIconData: string | null) {
       ['RG:', client.rg || '—'],
       ['Data de Nascimento:', client.birth_date ? formatDate(client.birth_date) : '—'],
       ['Estado Civil:', client.estado_civil || '—'],
-      ['Profissão:', client.profissao || '—'],
       ['Telefone:', client.phone || '—'],
       ['E-mail:', client.email || '—'],
       ['CEP:', client.cep || '—'],
@@ -833,7 +833,7 @@ function renderDesistenciaPage(doc: jsPDF, logoIconData: string | null) {
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(...TEXT_DARK);
-  doc.text('Do valor pago por você, serão deduzidos a comissão de corretagem e a pena convencional.', 22, y);
+  doc.text('Do valor pago por você, será deduzida a comissão de corretagem efetivamente paga + 50% do saldo remanescente', 22, y);
   y += 10;
 
   // Pena Convencional
@@ -1049,7 +1049,7 @@ function renderSignaturePage(doc: jsPDF, data: PdfData, logoIconData: string | n
 // ════════════════════════════════════════
 // MAIN EXPORT
 // ════════════════════════════════════════
-export async function generatePaymentFlowPdf(data: PdfData): Promise<void> {
+export async function generatePaymentFlowPdf(data: PdfData, watermark?: boolean): Promise<void> {
   // Preload logo images
   let logoIconData: string | null = null;
   let ativo19Data: string | null = null;
@@ -1090,9 +1090,32 @@ export async function generatePaymentFlowPdf(data: PdfData): Promise<void> {
     addFooter(doc, p, totalPages);
   }
 
+  // Watermark overlay (prévia)
+  if (watermark) {
+    const PW = doc.internal.pageSize.getWidth();
+    const PH = doc.internal.pageSize.getHeight();
+    for (let i = 1; i <= doc.getNumberOfPages(); i++) {
+      doc.setPage(i);
+      doc.setGState(doc.GState({ opacity: 0.15 }));
+      doc.setTextColor(120, 120, 120);
+      doc.setFontSize(38);
+      doc.text('CÓPIA NÃO OFICIAL', PW / 2, PH / 2, { angle: 45, align: 'center' });
+    }
+  }
+
+  // Selo de aprovação (PDF oficial)
+  if (!watermark) {
+    doc.setPage(1);
+    const sealSize = 16;
+    const sealX = PW - MARGIN - sealSize;
+    const sealY = 26;
+    doc.addImage(seloAprovadoUrl, 'PNG', sealX, sealY, sealSize, sealSize);
+  }
+
   // Save
   const clientName = (data.clients.find(c => c.isMainProponent) || data.clients[0])?.full_name?.replace(/\s+/g, '_') || 'cliente';
   const hoje = new Date();
   const fileDate = hoje.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }).split('/').reverse().join('-');
-  doc.save(`proposta_compra_${clientName}_${fileDate}.pdf`);
+  const suffix = watermark ? '_previa' : '';
+  doc.save(`proposta_compra_${clientName}_${fileDate}${suffix}.pdf`);
 }

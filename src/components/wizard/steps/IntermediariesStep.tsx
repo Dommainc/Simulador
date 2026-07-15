@@ -104,7 +104,8 @@ export function IntermediariesStep() {
               <Input
                 id="coordinator"
                 value={intermediary.coordinator_name || ''}
-                onChange={(e) => updateField('coordinator_name', e.target.value)}
+                onChange={(e) => updateField('coordinator_name', e.target.value.replace(/[0-9]/g, ''))}
+                onKeyDown={(e) => { if (/^[0-9]$/.test(e.key)) e.preventDefault(); }}
                 placeholder="Nome do coordenador"
               />
             </div>
@@ -125,7 +126,8 @@ export function IntermediariesStep() {
               <Input
                 id="manager"
                 value={intermediary.manager_name || ''}
-                onChange={(e) => updateField('manager_name', e.target.value)}
+                onChange={(e) => updateField('manager_name', e.target.value.replace(/[0-9]/g, ''))}
+                onKeyDown={(e) => { if (/^[0-9]$/.test(e.key)) e.preventDefault(); }}
                 placeholder="Nome do gerente"
               />
             </div>

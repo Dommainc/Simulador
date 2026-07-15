@@ -2,3 +2,6 @@ project_id = "zqhpzajznrvfxurakcyx"
 
 [functions.cv-crm-lookup]
 verify_jwt = false
+
+[functions.cv-crm-mapa]
+verify_jwt = false

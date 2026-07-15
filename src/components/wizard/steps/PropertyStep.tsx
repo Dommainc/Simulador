@@ -10,7 +10,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Building, MapPin, Home, AlertTriangle } from 'lucide-react';
+import { Building, MapPin, Home, AlertTriangle, Lock } from 'lucide-react';
 import { formatCurrency } from '@/lib/calculations';
 import { useEmpreendimentoData } from '@/hooks/useEmpreendimentoData';
 
@@ -57,6 +57,7 @@ export function PropertyStep() {
     }
   };
 
+  const fromMapa = (property as any)?._fromMapa === true;
   const saleWarning = property.sale_value > MAX_PROPERTY_VALUE;
   const appraisalWarning = (property.appraisal_value || 0) > MAX_PROPERTY_VALUE;
 
@@ -134,24 +135,40 @@ export function PropertyStep() {
           <CardContent className="space-y-4">
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label htmlFor="block">Bloco / Torre <span className="text-destructive">*</span></Label>
+                <Label htmlFor="block" className="flex items-center gap-1">
+                  Bloco / Torre <span className="text-destructive">*</span>
+                  {fromMapa && <Lock className="h-3 w-3 text-muted-foreground ml-1" />}
+                </Label>
                 <Input
                   id="block"
                   value={property.block || ''}
-                  onChange={(e) => updateField('block', e.target.value)}
+                  onChange={(e) => !fromMapa && updateField('block', e.target.value)}
                   placeholder="Ex: Bloco A"
+                  readOnly={fromMapa}
+                  className={fromMapa ? 'bg-muted text-muted-foreground cursor-not-allowed' : ''}
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="unit">Unidade / Apartamento <span className="text-destructive">*</span></Label>
+                <Label htmlFor="unit" className="flex items-center gap-1">
+                  Unidade / Apartamento <span className="text-destructive">*</span>
+                  {fromMapa && <Lock className="h-3 w-3 text-muted-foreground ml-1" />}
+                </Label>
                 <Input
                   id="unit"
                   value={property.unit || ''}
-                  onChange={(e) => updateField('unit', e.target.value)}
+                  onChange={(e) => !fromMapa && updateField('unit', e.target.value)}
                   placeholder="Ex: 101"
+                  readOnly={fromMapa}
+                  className={fromMapa ? 'bg-muted text-muted-foreground cursor-not-allowed' : ''}
                 />
               </div>
             </div>
+            {fromMapa && (
+              <p className="text-xs text-muted-foreground flex items-center gap-1">
+                <Lock className="h-3 w-3" />
+                Bloco e unidade travados — selecionados pelo mapa de disponibilidade.
+              </p>
+            )}
           </CardContent>
         </Card>
 
@@ -161,9 +178,14 @@ export function PropertyStep() {
             <CardTitle className="text-lg">Valor de Venda <span className="text-destructive">*</span></CardTitle>
           </CardHeader>
           <CardContent>
-            <CurrencyInput value={property.sale_value} maxDigits={8} onChange={(val) => updateField('sale_value', val)} />
+            <CurrencyInput
+              value={property.sale_value}
+              maxDigits={8}
+              onChange={(val) => !fromMapa && updateField('sale_value', val)}
+              disabled={fromMapa}
+            />
             <p className="text-xs text-muted-foreground mt-2">
-              Valor total do imóvel conforme tabela de vendas
+              {fromMapa ? 'Valor definido pelo mapa de disponibilidade' : 'Valor total do imóvel conforme tabela de vendas'}
             </p>
             {saleWarning && (
               <p className="text-xs text-destructive flex items-center gap-1 mt-1">
@@ -176,17 +198,27 @@ export function PropertyStep() {
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">Valor de Avaliação <span className="text-destructive">*</span></CardTitle>
+            <CardTitle className="text-lg flex items-center gap-2">
+              Valor de Avaliação <span className="text-destructive">*</span>
+              {fromMapa && <Lock className="h-3.5 w-3.5 text-muted-foreground" />}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <CurrencyInput
               value={property.appraisal_value || 0}
               maxDigits={8}
-              onChange={(val) => updateField('appraisal_value', val)}
+              onChange={(val) => !fromMapa && updateField('appraisal_value', val)}
+              disabled={fromMapa}
             />
-            <p className="text-xs text-muted-foreground mt-2">
-              Valor de avaliação do banco (se diferente do valor de venda)
-            </p>
+            {fromMapa ? (
+              <p className="text-xs text-muted-foreground mt-2 flex items-center gap-1">
+                <Lock className="h-3 w-3" /> Valor travado — definido pelo mapa de disponibilidade.
+              </p>
+            ) : (
+              <p className="text-xs text-muted-foreground mt-2">
+                Valor de avaliação do banco (se diferente do valor de venda)
+              </p>
+            )}
             {appraisalWarning && (
               <p className="text-xs text-destructive flex items-center gap-1 mt-1">
                 <AlertTriangle className="h-3 w-3" />

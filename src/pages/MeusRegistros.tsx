@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
@@ -23,7 +23,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { Loader2, Eye, FileText, PlusCircle, Trash2, PenLine, Copy, FileDown, Search, DollarSign, CheckCircle2, Clock, Filter, Building } from 'lucide-react';
+import { Loader2, Eye, FileText, PlusCircle, Trash2, PenLine, Copy, FileDown, Search, DollarSign, CheckCircle2, Clock, Filter, Building, Map, Send } from 'lucide-react';
 import { format } from 'date-fns';
 import { calculateTotalFamilyIncome } from '@/lib/calculations';
 import { ptBR } from 'date-fns/locale';
@@ -38,6 +38,9 @@ interface SimulacaoRecord {
   valor_venda: number | null;
   pro_soluto_final: number | null;
   dados_completos: any;
+  status: string;
+  motivo_rejeicao: string | null;
+  user_id: string;
 }
 
 const avatarPalette = [
@@ -58,36 +61,104 @@ const getInitials = (name: string) =>
   name.split(' ').slice(0, 2).map(n => n[0]).join('').toUpperCase();
 
 const MeusRegistros = () => {
-  const { user } = useAuth();
+  const { user, isAdmin, isGerente, isLoading: isAuthLoading } = useAuth();
+  const canCreateSimulation = isGerente || isAdmin;
   const navigate = useNavigate();
   const { toast } = useToast();
   const [simulacoes, setSimulacoes] = useState<SimulacaoRecord[]>([]);
+  const [corretorNames, setCorretorNames] = useState<Record<string, string>>({});
+  const [corretorImob, setCorretorImob] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [filterEmp, setFilterEmp] = useState('');
+  // Descarta respostas de requisições antigas (o papel do usuário carrega de forma
+  // assíncrona e dispara um segundo fetch; sem isso a resposta antiga pode chegar por último)
+  const requestSeq = useRef(0);
+
+  /** Ids dos usuários cujas simulações o gerente pode ver: ele mesmo + corretores do seu time */
+  const fetchTeamUserIds = useCallback(async (gerenteId: string): Promise<string[]> => {
+    const { data: myTeams } = await (supabase as any)
+      .from('team_members')
+      .select('team_id')
+      .eq('user_id', gerenteId)
+      .eq('role', 'gerente');
+
+    const teamIds = (myTeams ?? []).map((t: any) => t.team_id).filter(Boolean);
+    if (teamIds.length === 0) return [gerenteId];
+
+    const { data: members } = await (supabase as any)
+      .from('team_members')
+      .select('user_id')
+      .in('team_id', teamIds);
+
+    const ids = (members ?? []).map((m: any) => m.user_id).filter(Boolean);
+    return [...new Set([gerenteId, ...ids])];
+  }, []);
 
   const fetchSimulacoes = useCallback(async () => {
+    if (!user) return;
+    const seq = ++requestSeq.current;
     try {
-      const { data, error } = await supabase
+      let query = supabase
         .from('simulacoes')
-        .select('id, created_at, cliente_nome, empreendimento, valor_venda, pro_soluto_final, dados_completos')
-        .eq('user_id', user?.id)
+        .select('id, created_at, cliente_nome, empreendimento, valor_venda, pro_soluto_final, dados_completos, status, motivo_rejeicao, user_id')
         .order('created_at', { ascending: false });
 
+      if (isAdmin) {
+        // Admin vê todas as simulações
+      } else if (isGerente) {
+        // Gerente vê as próprias e as dos corretores vinculados ao seu time
+        const allowedIds = await fetchTeamUserIds(user.id);
+        if (seq !== requestSeq.current) return;
+        query = query.in('user_id', allowedIds);
+      } else {
+        // Corretor vê apenas as suas
+        query = query.eq('user_id', user.id);
+      }
+
+      const { data, error } = await query;
+      if (seq !== requestSeq.current) return; // resposta obsoleta — ignora
       if (error) throw error;
       setSimulacoes(data || []);
+
+      // Busca nomes dos corretores e imobiliárias (apenas para gerente/admin)
+      if ((isGerente || isAdmin) && data && data.length > 0) {
+        const uniqueUserIds = [...new Set(data.map((s: any) => s.user_id).filter(Boolean))];
+        if (uniqueUserIds.length > 0) {
+          const { data: profiles } = await supabase
+            .from('profiles')
+            .select('user_id, full_name')
+            .in('user_id', uniqueUserIds);
+          if (seq !== requestSeq.current) return;
+          if (profiles) {
+            const nameMap: Record<string, string> = {};
+            profiles.forEach((p: any) => { nameMap[p.user_id] = p.full_name || '—'; });
+            setCorretorNames(nameMap);
+          }
+        }
+        // Imobiliária vem diretamente do campo intermediary da simulação
+        const imobMap: Record<string, string> = {};
+        data.forEach((s: any) => {
+          const nome = s.dados_completos?.intermediary?.imobiliaria_name;
+          if (s.id && nome) imobMap[s.id] = nome;
+        });
+        setCorretorImob(imobMap);
+      }
     } catch (error) {
+      if (seq !== requestSeq.current) return;
       if (import.meta.env.DEV) console.error('Error fetching simulacoes:', error);
       toast({ title: 'Erro ao carregar', description: 'Não foi possível carregar suas simulações.', variant: 'destructive' });
     } finally {
-      setIsLoading(false);
+      if (seq === requestSeq.current) setIsLoading(false);
     }
-  }, [user, toast]);
+  }, [user, isGerente, isAdmin, fetchTeamUserIds, toast]);
 
   useEffect(() => {
-    if (user) fetchSimulacoes();
-  }, [user, fetchSimulacoes]);
+    // Só busca depois que o papel do usuário terminou de carregar,
+    // senão a primeira consulta sai com o papel padrão (corretor)
+    if (user && !isAuthLoading) fetchSimulacoes();
+  }, [user, isAuthLoading, fetchSimulacoes]);
 
   const handleDelete = async (id: string) => {
     try {
@@ -126,35 +197,55 @@ const MeusRegistros = () => {
     navigate('/dashboard/nova-simulacao', { state: { loadSimulation, simulationId: simulacao.id } });
   };
 
-  const handleDownloadPdf = (simulacao: SimulacaoRecord) => {
+  const buildPdfData = (simulacao: SimulacaoRecord) => {
     const d = simulacao.dados_completos;
-    if (!d) {
-      toast({ title: 'PDF indisponível', description: 'Esta simulação não possui dados completos.', variant: 'destructive' });
+    if (!d) return null;
+    return {
+      clients: d.clients || [],
+      property: d.property || {},
+      intermediary: d.intermediary || {},
+      summary: d.summary || {},
+      flow: d.flow || [],
+      simulationDate: d.simulation_params?.simulation_start_date || '',
+      constructionMonths: d.simulation_params?.construction_months || 24,
+      entryTermMonths: d.simulation_params?.entry_term_months || 60,
+      monthlyIncomeCeiling: d.monthlyIncomeCeiling || 0,
+      commitmentPercentage: d.commitmentPercentage || 30,
+      totalFamilyIncome: d.totalFamilyIncome || d.totalIncome || calculateTotalFamilyIncome(d.clients || []),
+      hasResidualBalance: d.hasResidualBalance || false,
+      residualBalance: d.residualBalance || 0,
+      hasGuarantor: d.simulation_params?.has_guarantor || false,
+      guarantorName: d.simulation_params?.guarantor_name || '',
+      guarantorEmail: d.simulation_params?.guarantor_email || '',
+      modalidade: d.simulation_params?.modalidade || '',
+      simulationId: simulacao.id,
+    };
+  };
+
+  const handleDownloadPdf = (simulacao: SimulacaoRecord, isWatermark = false) => {
+    const pdfData = buildPdfData(simulacao);
+    if (!pdfData) {
+      toast({ title: 'PDF indisponível', description: 'Esta simulação não possui dados completos.', variant: 'destructive', duration: 5000 });
       return;
     }
     try {
-      generatePaymentFlowPdf({
-        clients: d.clients || [],
-        property: d.property || {},
-        intermediary: d.intermediary || {},
-        summary: d.summary || {},
-        flow: d.flow || [],
-        simulationDate: d.simulation_params?.simulation_start_date || '',
-        constructionMonths: d.simulation_params?.construction_months || 24,
-        entryTermMonths: d.simulation_params?.entry_term_months || 60,
-        monthlyIncomeCeiling: d.monthlyIncomeCeiling || 0,
-        commitmentPercentage: d.commitmentPercentage || 30,
-        totalFamilyIncome: d.totalFamilyIncome || d.totalIncome || calculateTotalFamilyIncome(d.clients || []),
-        hasResidualBalance: d.hasResidualBalance || false,
-        residualBalance: d.residualBalance || 0,
-        hasGuarantor: d.simulation_params?.has_guarantor || false,
-        guarantorName: d.simulation_params?.guarantor_name || '',
-        guarantorEmail: d.simulation_params?.guarantor_email || '',
-        modalidade: d.simulation_params?.modalidade || '',
-        simulationId: simulacao.id,
-      });
+      generatePaymentFlowPdf(pdfData, isWatermark);
     } catch {
-      toast({ title: 'Erro ao gerar PDF', description: 'Não foi possível gerar o PDF desta simulação.', variant: 'destructive' });
+      toast({ title: 'Erro ao gerar PDF', description: 'Não foi possível gerar o PDF desta simulação.', variant: 'destructive', duration: 5000 });
+    }
+  };
+
+  const handleEnviarAprovacao = async (simulacao: SimulacaoRecord) => {
+    try {
+      const { error } = await supabase
+        .from('simulacoes')
+        .update({ status: 'aguardando_aprovacao' })
+        .eq('id', simulacao.id);
+      if (error) throw error;
+      setSimulacoes((prev) => prev.map((s) => s.id === simulacao.id ? { ...s, status: 'aguardando_aprovacao' } : s));
+      toast({ title: 'Enviado para aprovação', description: 'A simulação foi enviada para aprovação.' });
+    } catch {
+      toast({ title: 'Erro', description: 'Não foi possível enviar para aprovação.', variant: 'destructive', duration: 5000 });
     }
   };
 
@@ -213,10 +304,12 @@ const MeusRegistros = () => {
           <h1 className="text-2xl font-bold text-foreground">Meus Registros</h1>
           <p className="text-muted-foreground text-sm">Gerencie e acompanhe suas simulações de pagamento</p>
         </div>
-        <Button onClick={() => navigate('/dashboard/nova-simulacao')}>
-          <PlusCircle className="mr-2 h-4 w-4" />
-          Nova Simulação
-        </Button>
+        {canCreateSimulation && (
+          <Button onClick={() => navigate('/dashboard/nova-simulacao')}>
+            <PlusCircle className="mr-2 h-4 w-4" />
+            Nova Simulação
+          </Button>
+        )}
       </div>
 
       {simulacoes.length === 0 ? (
@@ -231,10 +324,17 @@ const MeusRegistros = () => {
               Você ainda não criou nenhuma simulação. Comece agora e gere sua primeira proposta de pagamento MCMV.
             </p>
           </div>
-          <Button className="mt-6" onClick={() => navigate('/dashboard/nova-simulacao')}>
-            <PlusCircle className="mr-2 h-4 w-4" />
-            Criar Primeira Simulação
-          </Button>
+          {canCreateSimulation ? (
+            <Button className="mt-6" onClick={() => navigate('/dashboard/nova-simulacao')}>
+              <PlusCircle className="mr-2 h-4 w-4" />
+              Criar Primeira Simulação
+            </Button>
+          ) : (
+            <Button className="mt-6" variant="outline" onClick={() => navigate('/dashboard/mapa-disponibilidade')}>
+              <Map className="mr-2 h-4 w-4" />
+              Ir para o Mapa
+            </Button>
+          )}
         </div>
       ) : (
         <>
@@ -319,9 +419,16 @@ const MeusRegistros = () => {
               <TableHeader>
                 <TableRow className="bg-muted/40">
                   <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">Cliente</TableHead>
+                  {(isGerente || isAdmin) && (
+                    <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">Corretor</TableHead>
+                  )}
+                  {(isGerente || isAdmin) && (
+                    <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">Imobiliária</TableHead>
+                  )}
                   <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">Empreendimento</TableHead>
                   <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground text-right">Valor de Venda</TableHead>
                   <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground text-right">Pró-Soluto</TableHead>
+                  <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">Status</TableHead>
                   <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">Data</TableHead>
                   <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground text-right">Ações</TableHead>
                 </TableRow>
@@ -355,6 +462,20 @@ const MeusRegistros = () => {
                           </div>
                         </div>
                       </TableCell>
+                      {(isGerente || isAdmin) && (
+                        <TableCell>
+                          <span className="text-sm text-foreground">
+                            {corretorNames[simulacao.user_id] || '—'}
+                          </span>
+                        </TableCell>
+                      )}
+                      {(isGerente || isAdmin) && (
+                        <TableCell>
+                          <span className="text-sm text-muted-foreground">
+                            {corretorImob[simulacao.id] || '—'}
+                          </span>
+                        </TableCell>
+                      )}
                       <TableCell>
                         {simulacao.empreendimento ? (
                           <span className="emp-pill">
@@ -372,6 +493,22 @@ const MeusRegistros = () => {
                         <span className="font-mono text-sm tabular-nums">{formatCurrencyValue(simulacao.pro_soluto_final)}</span>
                       </TableCell>
                       <TableCell>
+                        {(() => {
+                          const s = simulacao.status || 'rascunho';
+                          if (s === 'aprovada') return <Badge className="bg-emerald-100 text-emerald-700 border-emerald-200">Aprovada</Badge>;
+                          if (s === 'aguardando_aprovacao') return <Badge className="bg-amber-100 text-amber-700 border-amber-200">Aguardando</Badge>;
+                          if (s === 'rejeitada') return (
+                            <div className="space-y-1">
+                              <Badge className="bg-red-100 text-red-700 border-red-200">Rejeitada</Badge>
+                              {simulacao.motivo_rejeicao && (
+                                <p className="text-xs text-red-600 max-w-[200px] leading-tight">{simulacao.motivo_rejeicao}</p>
+                              )}
+                            </div>
+                          );
+                          return <Badge variant="outline" className="text-muted-foreground">Rascunho</Badge>;
+                        })()}
+                      </TableCell>
+                      <TableCell>
                         <span className="text-sm text-muted-foreground">
                           {format(new Date(simulacao.created_at), "dd/MM/yyyy", { locale: ptBR })}
                         </span>
@@ -385,13 +522,33 @@ const MeusRegistros = () => {
                           >
                             <Eye className="h-3.5 w-3.5" />
                           </button>
-                          <button
-                            className="records-action-btn"
-                            onClick={() => handleDownloadPdf(simulacao)}
-                            title="Baixar PDF"
-                          >
-                            <FileDown className="h-3.5 w-3.5" />
-                          </button>
+                          {(simulacao.status || 'rascunho') === 'rascunho' && (
+                            <button
+                              className="records-action-btn"
+                              onClick={() => handleEnviarAprovacao(simulacao)}
+                              title="Enviar para Aprovação"
+                            >
+                              <Send className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                          {simulacao.dados_completos && (
+                            <button
+                              className="records-action-btn"
+                              onClick={() => handleDownloadPdf(simulacao, true)}
+                              title="Baixar Prévia (marca d'água)"
+                            >
+                              <FileDown className="h-3.5 w-3.5 opacity-60" />
+                            </button>
+                          )}
+                          {(simulacao.status || 'rascunho') === 'aprovada' && simulacao.dados_completos && (
+                            <button
+                              className="records-action-btn"
+                              onClick={() => handleDownloadPdf(simulacao, false)}
+                              title="Baixar PDF Oficial"
+                            >
+                              <FileDown className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                           <button
                             className="records-action-btn"
                             onClick={() => handleDuplicate(simulacao)}
@@ -399,13 +556,15 @@ const MeusRegistros = () => {
                           >
                             <Copy className="h-3.5 w-3.5" />
                           </button>
-                          <button
-                            className="records-action-btn-del"
-                            onClick={() => setDeleteTarget(simulacao.id)}
-                            title="Excluir"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          {(simulacao.status || 'rascunho') === 'rascunho' && (
+                            <button
+                              className="records-action-btn-del"
+                              onClick={() => setDeleteTarget(simulacao.id)}
+                              title="Excluir"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                         </div>
                       </TableCell>
                     </TableRow>

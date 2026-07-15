@@ -49,19 +49,16 @@ export function getMonthlyEvolutionDelta(
 }
 
 /**
- * Calculate the construction fee for a specific month using bank financing norms
- * Formula: (financedValue * evolution%) * (annualRate / 12) * safetyBuffer
+ * Calculate the construction fee for a specific month
+ * Formula: firstInstallment * (evolution% / 100) + 50
  */
 export function calculateMonthlyConstructionFee(
   empreendimento: EmpreendimentoData | undefined,
   monthIndex: number,
-  financedValue: number,
-  annualRate: number = 9, // % a.a.
-  safetyBuffer: number = 1.05
+  firstInstallment: number
 ): number {
   const evolutionPercentage = getMonthlyEvolutionPercentage(empreendimento, monthIndex);
-  const monthlyRate = (annualRate / 100) / 12;
-  return (financedValue * (evolutionPercentage / 100)) * monthlyRate * safetyBuffer;
+  return firstInstallment * (evolutionPercentage / 100) + 50;
 }
 
 /**

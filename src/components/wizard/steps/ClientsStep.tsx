@@ -55,7 +55,7 @@ function formatCEP(val: string): string {
 }
 
 function formatRG(val: string): string {
-  return val.replace(/\D/g, '').slice(0, 9);
+  return val.replace(/\D/g, '').slice(0, 11);
 }
 
 function sanitizeName(val: string): string {
@@ -263,8 +263,8 @@ export function ClientsStep() {
     toast({
       title: "Dados preenchidos do CV CRM",
       description: temAssociado
-        ? `Cliente principal e ${resultado.associados.length} associado(s) adicionados automaticamente. Preencha manualmente: RG, CEP, endereço, bairro e profissão.`
-        : "Dados do cliente preenchidos. Preencha manualmente: RG, CEP, endereço, bairro e profissão.",
+        ? `Cliente principal e ${resultado.associados.length} associado(s) adicionados automaticamente. Preencha manualmente: RG, CEP, endereço e bairro.`
+        : "Dados do cliente preenchidos. Preencha manualmente: RG, CEP, endereço e bairro.",
     });
   };
 
@@ -279,9 +279,9 @@ export function ClientsStep() {
             Cadastre os compradores e suas informações de renda
           </p>
         </div>
-        <Button onClick={addClient} className="gap-2">
+        <Button onClick={addClient} className="gap-2" disabled={clients.length >= 6}>
           <Plus className="h-4 w-4" />
-          {clients.length === 0 ? 'Adicionar Cliente' : 'Adicionar Associado'}
+          {clients.length === 0 ? 'Adicionar Cliente' : clients.length >= 6 ? 'Limite atingido (6)' : 'Adicionar Associado'}
         </Button>
       </div>
 
@@ -471,13 +471,13 @@ export function ClientsStep() {
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
-                      <Label htmlFor={`rg-${index}`}>RG <span className="text-destructive">*</span></Label>
+                      <Label htmlFor={`rg-${index}`}>RG / CNH <span className="text-destructive">*</span></Label>
                       <Input
                         id={`rg-${index}`}
                         value={client.rg || ''}
                         onChange={(e) => updateClient(index, 'rg', formatRG(e.target.value))}
-                        placeholder="Número do RG (máx. 9 dígitos)"
-                        maxLength={9}
+                        placeholder="Número do RG ou CNH (máx. 11 dígitos)"
+                        maxLength={11}
                         inputMode="numeric"
                       />
                     </div>
@@ -518,15 +518,6 @@ export function ClientsStep() {
                           </SelectContent>
                         </Select>
                       </LockedSelect>
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor={`profissao-${index}`}>Profissão <span className="text-destructive">*</span></Label>
-                      <Input
-                        id={`profissao-${index}`}
-                        value={client.profissao || ''}
-                        onChange={(e) => updateClient(index, 'profissao', e.target.value)}
-                        placeholder="Ex: Engenheiro, Professor..."
-                      />
                     </div>
                   </div>
 

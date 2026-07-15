@@ -21,8 +21,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { ClipboardList, PlusCircle, User, LogOut, ChevronUp, ShieldCheck, Users } from 'lucide-react';
-import dommaLogo from '@/assets/simbolo-domma.png';
+import { ClipboardList, PlusCircle, User, LogOut, ChevronUp, ShieldCheck, Users, Map, ClipboardCheck } from 'lucide-react';
+import dommaLogo from '@/assets/logo_branca.png';
 
 const menuItems = [
   {
@@ -35,6 +35,11 @@ const menuItems = [
     url: '/dashboard',
     icon: ClipboardList,
   },
+  {
+    title: 'Mapa de Disponibilidade',
+    url: '/dashboard/mapa-disponibilidade',
+    icon: Map,
+  },
 ];
 
 export function AppSidebar() {
@@ -42,7 +47,8 @@ export function AppSidebar() {
   const collapsed = state === 'collapsed';
   const location = useLocation();
   const navigate = useNavigate();
-  const { profile, signOut, isAdmin, isGerente } = useAuth();
+  const { profile, signOut, isAdmin, isGerente, isAprovador } = useAuth();
+  const canCreateSimulation = isGerente || isAdmin;
 
   const handleSignOut = async () => {
     await signOut();
@@ -91,7 +97,9 @@ export function AppSidebar() {
               </p>
             )}
             <SidebarMenu>
-              {menuItems.map((item) => {
+              {menuItems.filter((item) =>
+                item.url !== '/dashboard/nova-simulacao' || canCreateSimulation
+              ).map((item) => {
                 const isActive = location.pathname === item.url;
                 return (
                   <SidebarMenuItem key={item.title}>
@@ -146,6 +154,29 @@ export function AppSidebar() {
                         )}
                         <Users className="h-5 w-5 flex-shrink-0" />
                         {!collapsed && <span>Meu Time</span>}
+                      </NavLink>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                </SidebarMenu>
+              </>
+            )}
+
+            {isAprovador && (
+              <>
+                {!collapsed && (
+                  <p className="px-3 mb-1 mt-4 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/40">
+                    Aprovações
+                  </p>
+                )}
+                <SidebarMenu>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton asChild isActive={location.pathname === '/dashboard/aprovacoes'} tooltip="Aprovações">
+                      <NavLink to="/dashboard/aprovacoes" className={`relative flex items-center gap-3 rounded-lg px-3 py-2 transition-colors hover:bg-sidebar-accent ${collapsed ? 'justify-center' : ''}`} activeClassName="bg-sidebar-primary/10 text-sidebar-primary font-medium">
+                        {location.pathname === '/dashboard/aprovacoes' && (
+                          <span className="absolute left-0 top-[7px] bottom-[7px] w-[3px] rounded-r-sm bg-sidebar-primary" />
+                        )}
+                        <ClipboardCheck className="h-5 w-5 flex-shrink-0" />
+                        {!collapsed && <span>Aprovações</span>}
                       </NavLink>
                     </SidebarMenuButton>
                   </SidebarMenuItem>

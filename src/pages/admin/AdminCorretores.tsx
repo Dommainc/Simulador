@@ -285,19 +285,19 @@ export default function AdminCorretores() {
       {/* Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         {[
-          { label: 'Total', value: corretores.length, icon: <Users className="h-4 w-4" /> },
-          { label: 'Ativos', value: ativos, icon: <UserCheck className="h-4 w-4" />, color: 'text-green-600' },
-          { label: 'Bloqueados', value: bloqueados, icon: <UserX className="h-4 w-4" />, color: 'text-red-500' },
-          { label: 'Sem time', value: semTime, icon: <Link2 className="h-4 w-4" />, color: 'text-amber-500' },
+          { label: 'Total', value: corretores.length, icon: <Users className="h-4 w-4" />, color: 'text-primary bg-primary/10' },
+          { label: 'Ativos', value: ativos, icon: <UserCheck className="h-4 w-4" />, color: 'text-emerald-600 bg-emerald-100' },
+          { label: 'Bloqueados', value: bloqueados, icon: <UserX className="h-4 w-4" />, color: 'text-red-500 bg-red-100' },
+          { label: 'Sem time', value: semTime, icon: <Link2 className="h-4 w-4" />, color: 'text-amber-500 bg-amber-100' },
         ].map(s => (
           <Card key={s.label}>
             <CardContent className="flex items-center gap-3 p-4">
-              <div className={`flex h-9 w-9 items-center justify-center rounded-lg bg-muted ${s.color || 'text-muted-foreground'}`}>
+              <div className={`flex h-9 w-9 items-center justify-center rounded-lg flex-shrink-0 ${s.color}`}>
                 {s.icon}
               </div>
               <div>
                 <p className="text-xs text-muted-foreground">{s.label}</p>
-                <p className="text-xl font-bold">{s.value}</p>
+                <p className="text-xl font-bold leading-tight">{s.value}</p>
               </div>
             </CardContent>
           </Card>
@@ -323,14 +323,14 @@ export default function AdminCorretores() {
         <CardContent className="p-0">
           <Table>
             <TableHeader>
-              <TableRow>
-                <TableHead>Nome</TableHead>
-                <TableHead>E-mail</TableHead>
-                <TableHead>Gerente / Time</TableHead>
-                <TableHead>Simulações</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Cadastro</TableHead>
-                <TableHead className="text-right">Ações</TableHead>
+              <TableRow className="bg-muted/40">
+                <TableHead className="font-semibold">Nome</TableHead>
+                <TableHead className="font-semibold">E-mail</TableHead>
+                <TableHead className="font-semibold">Gerente / Time</TableHead>
+                <TableHead className="font-semibold">Simulações</TableHead>
+                <TableHead className="font-semibold">Status</TableHead>
+                <TableHead className="font-semibold">Cadastro</TableHead>
+                <TableHead className="text-right font-semibold">Ações</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -342,9 +342,16 @@ export default function AdminCorretores() {
                 </TableRow>
               )}
               {filtrados.map(corretor => (
-                <TableRow key={corretor.user_id}>
-                  <TableCell className="font-medium">{corretor.full_name}</TableCell>
-                  <TableCell className="text-muted-foreground">{corretor.email}</TableCell>
+                <TableRow key={corretor.user_id} className="hover:bg-muted/30">
+                  <TableCell>
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-xs font-bold text-primary flex-shrink-0">
+                        {corretor.full_name.split(' ').slice(0, 2).map((n: string) => n[0]).join('').toUpperCase()}
+                      </div>
+                      <span className="font-medium">{corretor.full_name}</span>
+                    </div>
+                  </TableCell>
+                  <TableCell className="text-muted-foreground text-sm">{corretor.email}</TableCell>
                   <TableCell>
                     {corretor.team_name ? (
                       <div className="flex flex-col">
@@ -364,7 +371,7 @@ export default function AdminCorretores() {
                     {corretor.is_blocked ? (
                       <Badge variant="destructive" className="text-xs">Bloqueado</Badge>
                     ) : (
-                      <Badge variant="outline" className="text-xs border-green-500/50 text-green-600">Ativo</Badge>
+                      <Badge className="text-xs bg-emerald-100 text-emerald-700 border-0 hover:bg-emerald-100">Ativo</Badge>
                     )}
                   </TableCell>
                   <TableCell className="text-sm">

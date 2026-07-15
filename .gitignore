@@ -32,3 +32,5 @@ Claude Skills/
 
 .vercel
 release/
+deploy_out.txt
+deploy2.log

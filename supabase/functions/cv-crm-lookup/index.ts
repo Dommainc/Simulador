@@ -6,6 +6,7 @@ const DEFAULT_ALLOWED_ORIGINS = [
   "https://688c47e7-7f73-4f84-a18f-5ec19c14cfca.lovableproject.com",
   "https://id-preview--688c47e7-7f73-4f84-a18f-5ec19c14cfca.lovable.app",
   "https://simulador-domma.vercel.app",
+  "https://simulador-pi-seven.vercel.app",
   "http://localhost:5173",
   "http://localhost:8080",
   "http://localhost:8081",
@@ -26,7 +27,9 @@ function isLovablePreviewOrigin(origin: string) {
 }
 
 function isVercelPreviewOrigin(origin: string) {
-  return /^https:\/\/simulador-domma[a-z0-9-]*\.vercel\.app$/i.test(origin);
+  // URLs de deploy do time no Vercel. O sufixo do time nao pode ser registrado
+  // por terceiros, entao o padrao continua restrito.
+  return /^https:\/\/simulador[a-z0-9-]*-dommaincs-projects\.vercel\.app$/i.test(origin);
 }
 
 function isAllowedOrigin(origin: string) {

@@ -474,7 +474,9 @@ function renderFlowPages(doc: jsPDF, data: PdfData, logoIconData: string | null)
       bodyIdx++;
     }
 
-    const displayProSoluto = row.isFinancingInstallmentMonth ? 0 : row.proSolutoPayment;
+    // Nos meses de financiamento a prestação ocupa a coluna Taxa de Obra;
+    // o pró-soluto do mês continua sendo exibido na coluna Entrada.
+    const displayProSoluto = row.proSolutoPayment;
     const displayTaxaObra = row.isFinancingInstallmentMonth ? (row.financingInstallment ?? 0) : row.constructionFee;
     const totalValue = displayProSoluto + displayTaxaObra;
 

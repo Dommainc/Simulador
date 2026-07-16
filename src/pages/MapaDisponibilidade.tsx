@@ -132,10 +132,12 @@ export default function MapaDisponibilidade() {
                     <Button
                       variant="outline"
                       size="sm"
-                      disabled={!mapaRaw || (mapaRaw?.blocos ?? []).flatMap(b => b.unidades).length === 0}
+                      disabled={!mapa || (mapa?.blocos ?? []).flatMap(b => b.unidades).length === 0}
                       onClick={() => {
-                        const allUnidades = (mapaRaw?.blocos ?? []).flatMap((b) =>
-                          b.unidades.map((u) => ({ bloco: b.nome, unidade: u.unidade }))
+                        // Usa `mapa` (e não `mapaRaw`) para o PDF refletir o que o
+                        // usuário vê na tela — corretor não enxerga status bloqueada.
+                        const allUnidades = (mapa?.blocos ?? []).flatMap((b) =>
+                          b.unidades.map((u) => ({ bloco: b.nome, unidade: u.unidade, status: u.status }))
                         );
                         exportMapaValoresPdf(empNome, allUnidades, valores);
                       }}

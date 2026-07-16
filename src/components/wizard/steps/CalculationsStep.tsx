@@ -587,8 +587,9 @@ export function CalculationsStep() {
                       const constructionFeeValue = isManualMode ? (row.manualConstructionFee ?? row.constructionFee) : row.constructionFee;
                       const financingInstallmentValue = row.financingInstallment ?? 0;
 
-                      // Financing goes to Taxa de Obra column, not Entrada
-                      const displayProSoluto = row.isFinancingInstallmentMonth ? 0 : proSolutoValue;
+                      // Nos meses de financiamento a prestação ocupa a coluna Taxa de Obra;
+                      // o pró-soluto do mês continua sendo exibido na coluna Entrada.
+                      const displayProSoluto = proSolutoValue;
                       const displayTaxaObra = row.isFinancingInstallmentMonth ? financingInstallmentValue : constructionFeeValue;
                       const totalValue = displayProSoluto + displayTaxaObra;
                       const rowCommitment = totalIncome > 0 ? (totalValue / totalIncome) * 100 : 0;

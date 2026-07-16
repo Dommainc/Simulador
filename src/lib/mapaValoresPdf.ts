@@ -1,6 +1,7 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import type { ValoresMap } from '@/hooks/useMapaDisponibilidade';
+import { STATUS_LABEL, type UnidadeStatus } from '@/types/mapa';
 import logoIconUrl from '@/assets/logo_branca.png';
 
 const PW = 210; // A4 width mm
@@ -27,15 +28,12 @@ const fmtCurrency = (v: number | null): string => {
  */
 export async function exportMapaValoresPdf(
   empNome: string,
-  allUnidades: { bloco: string; unidade: string }[],
+  allUnidades: { bloco: string; unidade: string; status?: UnidadeStatus }[],
   valores: ValoresMap
 ): Promise<void> {
-  // Filter units that have at least one value
-  const rows = allUnidades.filter((u) => {
-    const key = `${u.bloco}::${u.unidade}`;
-    const v = valores[key];
-    return v && (v.valor_venda != null || v.valor_avaliacao != null);
-  });
+  // Todas as unidades entram no relatório. Valores ainda não cadastrados saem como "—";
+  // filtrá-las esvaziava o PDF em empreendimentos sem valores no banco local.
+  const rows = [...allUnidades];
 
   // Natural sort: by bloco then unidade
   rows.sort((a, b) => {
@@ -88,14 +86,21 @@ export async function exportMapaValoresPdf(
     return [
       u.bloco,
       u.unidade,
+      u.status ? STATUS_LABEL[u.status] : '—',
       fmtCurrency(v?.valor_venda ?? null),
       fmtCurrency(v?.valor_avaliacao ?? null),
     ];
   });
 
+  // Total de unidades, logo abaixo do cabeçalho
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(110, 110, 110);
+  doc.text(`${rows.length} unidade(s)`, MARGIN, 26.5);
+
   autoTable(doc, {
-    startY: 28,
-    head: [['Bloco', 'Unidade', 'Valor de Venda', 'Valor de Avaliação']],
+    startY: 29,
+    head: [['Bloco', 'Unidade', 'Status', 'Valor de Venda', 'Valor de Avaliação']],
     body: tableData,
     margin: { left: MARGIN, right: MARGIN },
     styles: {
@@ -111,10 +116,11 @@ export async function exportMapaValoresPdf(
       fillColor: [245, 247, 252],
     },
     columnStyles: {
-      0: { cellWidth: 30 },
-      1: { cellWidth: 25 },
-      2: { halign: 'right' },
+      0: { cellWidth: 28 },
+      1: { cellWidth: 22 },
+      2: { cellWidth: 26 },
       3: { halign: 'right' },
+      4: { halign: 'right' },
     },
     didDrawPage: (hookData) => {
       const pageNum = (doc as any).internal.getCurrentPageInfo().pageNumber;

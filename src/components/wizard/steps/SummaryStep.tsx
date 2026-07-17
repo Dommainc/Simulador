@@ -432,8 +432,10 @@ export function SummaryStep({ actionsRef, initialSimulationId }: SummaryStepProp
                       const dateObj = new Date(row.date + 'T12:00:00');
                       const yearStr = dateObj.getFullYear().toString();
                       if (!yearTotals[yearStr]) yearTotals[yearStr] = { proSoluto: 0, taxaObra: 0, total: 0 };
-                      const displayProSoluto = row.isFinancingInstallmentMonth ? (row.financingInstallment ?? 0) : row.proSolutoPayment;
-                      const displayTaxaObra = row.isFinancingInstallmentMonth ? 0 : row.constructionFee;
+                      // Entrada sempre mostra o pró-soluto do mês; a prestação de
+                      // financiamento ocupa a coluna Taxa de Obra, sem esconder o pró-soluto.
+                      const displayProSoluto = row.proSolutoPayment;
+                      const displayTaxaObra = row.isFinancingInstallmentMonth ? (row.financingInstallment ?? 0) : row.constructionFee;
                       const totalValue = displayProSoluto + displayTaxaObra;
                       yearTotals[yearStr].proSoluto += displayProSoluto;
                       yearTotals[yearStr].taxaObra += displayTaxaObra;
@@ -461,8 +463,10 @@ export function SummaryStep({ actionsRef, initialSimulationId }: SummaryStepProp
                          );
                       }
 
-                      const displayProSoluto = row.isFinancingInstallmentMonth ? (row.financingInstallment ?? 0) : row.proSolutoPayment;
-                      const displayTaxaObra = row.isFinancingInstallmentMonth ? 0 : row.constructionFee;
+                      // Entrada sempre mostra o pró-soluto do mês; a prestação de
+                      // financiamento ocupa a coluna Taxa de Obra, sem esconder o pró-soluto.
+                      const displayProSoluto = row.proSolutoPayment;
+                      const displayTaxaObra = row.isFinancingInstallmentMonth ? (row.financingInstallment ?? 0) : row.constructionFee;
                       const totalValue = displayProSoluto + displayTaxaObra;
                       let obsText = row.isFinancingInstallmentMonth ? 'Prestação de financiamento' : '';
 

@@ -623,7 +623,7 @@ export function CalculationsStep() {
                             {formatDateFull(row.date)}
                           </td>
                            <td className="text-center">
-                            {isManualMode && !row.isFinancingInstallmentMonth ? (
+                            {isManualMode ? (
                               <CurrencyInput
                                 value={Math.round(proSolutoValue * 100) / 100}
                                 onChange={(val) => updateRow(row.month, 'proSoluto', Math.round(val * 100) / 100)}

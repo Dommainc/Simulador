@@ -104,10 +104,14 @@ export function PropertyStep() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="empreendimento">Selecione o Empreendimento <span className="text-destructive">*</span></Label>
+              <Label htmlFor="empreendimento" className="flex items-center gap-1">
+                Selecione o Empreendimento <span className="text-destructive">*</span>
+                {fromMapa && <Lock className="h-3 w-3 text-muted-foreground ml-1" />}
+              </Label>
               <Select
                 value={property.empreendimento_id || ''}
                 onValueChange={handleEmpreendimentoChange}
+                disabled={fromMapa}
               >
                 <SelectTrigger>
                   <SelectValue placeholder="Selecione um empreendimento" />
@@ -120,6 +124,12 @@ export function PropertyStep() {
                   ))}
                 </SelectContent>
               </Select>
+              {fromMapa && (
+                <p className="text-xs text-muted-foreground flex items-center gap-1">
+                  <Lock className="h-3 w-3" />
+                  Empreendimento travado — selecionado pelo mapa de disponibilidade.
+                </p>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -181,11 +191,10 @@ export function PropertyStep() {
             <CurrencyInput
               value={property.sale_value}
               maxDigits={8}
-              onChange={(val) => !fromMapa && updateField('sale_value', val)}
-              disabled={fromMapa}
+              onChange={(val) => updateField('sale_value', val)}
             />
             <p className="text-xs text-muted-foreground mt-2">
-              {fromMapa ? 'Valor definido pelo mapa de disponibilidade' : 'Valor total do imóvel conforme tabela de vendas'}
+              Valor total do imóvel conforme tabela de vendas
             </p>
             {saleWarning && (
               <p className="text-xs text-destructive flex items-center gap-1 mt-1">

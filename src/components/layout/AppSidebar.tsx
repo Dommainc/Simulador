@@ -73,7 +73,7 @@ export function AppSidebar() {
             <img 
               src={dommaLogo} 
               alt="Domma" 
-              className="object-contain rounded-[10px] shadow-[0_2px_8px_rgba(245,180,58,.3)] transition-all duration-200 h-8 w-8"
+              className="object-contain rounded-[10px] transition-all duration-200 h-8 w-8"
             />
           </div>
           {!collapsed && (

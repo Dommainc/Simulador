@@ -7,6 +7,7 @@ import {
   SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
+  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
@@ -66,7 +67,7 @@ export function AppSidebar() {
 
   return (
     <Sidebar collapsible="icon" className="border-r border-sidebar-border">
-      <SidebarHeader className="border-b border-sidebar-border p-4">
+      <SidebarHeader className="border-b border-sidebar-border p-4 group-data-[collapsible=icon]:p-2">
         <div className={`flex items-center ${collapsed ? 'justify-center' : 'gap-3'}`}>
           <div className="flex-shrink-0">
             <img 
@@ -88,14 +89,12 @@ export function AppSidebar() {
         </div>
       </SidebarHeader>
 
-      <SidebarContent className="p-2">
+      <SidebarContent>
         <SidebarGroup>
           <SidebarGroupContent>
-            {!collapsed && (
-              <p className="px-3 mb-1 mt-2 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/40">
-                Menu
-              </p>
-            )}
+            <SidebarGroupLabel className="px-3 mb-1 mt-2 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/40">
+              Menu
+            </SidebarGroupLabel>
             <SidebarMenu>
               {menuItems.filter((item) =>
                 item.url !== '/dashboard/nova-simulacao' || canCreateSimulation
@@ -116,7 +115,7 @@ export function AppSidebar() {
                           {isActive && (
                             <span className="absolute left-0 top-[7px] bottom-[7px] w-[3px] rounded-r-sm bg-sidebar-primary" />
                           )}
-                          <item.icon className="h-5 w-5 flex-shrink-0" />
+                          <item.icon className="h-5 w-5 flex-shrink-0 group-data-[collapsible=icon]:h-4 group-data-[collapsible=icon]:w-4" />
                           {!collapsed && <span>{item.title}</span>}
                         </button>
                       ) : (
@@ -128,7 +127,7 @@ export function AppSidebar() {
                           {isActive && (
                             <span className="absolute left-0 top-[7px] bottom-[7px] w-[3px] rounded-r-sm bg-sidebar-primary" />
                           )}
-                          <item.icon className="h-5 w-5 flex-shrink-0" />
+                          <item.icon className="h-5 w-5 flex-shrink-0 group-data-[collapsible=icon]:h-4 group-data-[collapsible=icon]:w-4" />
                           {!collapsed && <span>{item.title}</span>}
                         </NavLink>
                       )}
@@ -140,11 +139,9 @@ export function AppSidebar() {
 
             {isGerente && !isAdmin && (
               <>
-                {!collapsed && (
-                  <p className="px-3 mb-1 mt-4 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/40">
-                    Gestão
-                  </p>
-                )}
+                <SidebarGroupLabel className="px-3 mb-1 mt-4 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/40">
+                  Gestão
+                </SidebarGroupLabel>
                 <SidebarMenu>
                   <SidebarMenuItem>
                     <SidebarMenuButton asChild isActive={location.pathname === '/dashboard/meu-time'} tooltip="Meu Time">
@@ -152,7 +149,7 @@ export function AppSidebar() {
                         {location.pathname === '/dashboard/meu-time' && (
                           <span className="absolute left-0 top-[7px] bottom-[7px] w-[3px] rounded-r-sm bg-sidebar-primary" />
                         )}
-                        <Users className="h-5 w-5 flex-shrink-0" />
+                        <Users className="h-5 w-5 flex-shrink-0 group-data-[collapsible=icon]:h-4 group-data-[collapsible=icon]:w-4" />
                         {!collapsed && <span>Meu Time</span>}
                       </NavLink>
                     </SidebarMenuButton>
@@ -163,11 +160,9 @@ export function AppSidebar() {
 
             {isAprovador && (
               <>
-                {!collapsed && (
-                  <p className="px-3 mb-1 mt-4 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/40">
-                    Aprovações
-                  </p>
-                )}
+                <SidebarGroupLabel className="px-3 mb-1 mt-4 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/40">
+                  Aprovações
+                </SidebarGroupLabel>
                 <SidebarMenu>
                   <SidebarMenuItem>
                     <SidebarMenuButton asChild isActive={location.pathname === '/dashboard/aprovacoes'} tooltip="Aprovações">
@@ -175,7 +170,7 @@ export function AppSidebar() {
                         {location.pathname === '/dashboard/aprovacoes' && (
                           <span className="absolute left-0 top-[7px] bottom-[7px] w-[3px] rounded-r-sm bg-sidebar-primary" />
                         )}
-                        <ClipboardCheck className="h-5 w-5 flex-shrink-0" />
+                        <ClipboardCheck className="h-5 w-5 flex-shrink-0 group-data-[collapsible=icon]:h-4 group-data-[collapsible=icon]:w-4" />
                         {!collapsed && <span>Aprovações</span>}
                       </NavLink>
                     </SidebarMenuButton>

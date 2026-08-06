@@ -12,7 +12,26 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Loader2, Search, FileDown, BarChart3, TrendingUp, Users, Building } from 'lucide-react';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Textarea } from '@/components/ui/textarea';
+import { Label } from '@/components/ui/label';
+import { Loader2, Search, FileDown, BarChart3, TrendingUp, Users, Building, CheckCircle2, XCircle, Send } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { generatePaymentFlowPdf } from '@/lib/pdfGenerator';
@@ -28,8 +47,17 @@ interface SimulacaoRow {
   valor_venda: number | null;
   pro_soluto_final: number | null;
   dados_completos: any;
+  status: string;
+  motivo_rejeicao: string | null;
   corretor_nome?: string;
 }
+
+const STATUS_META: Record<string, { label: string; className: string }> = {
+  rascunho:             { label: 'Rascunho',   className: 'bg-muted text-muted-foreground' },
+  aguardando_aprovacao: { label: 'Aguardando', className: 'bg-amber-100 text-amber-800 border-amber-200' },
+  aprovada:             { label: 'Aprovada',   className: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
+  rejeitada:            { label: 'Rejeitada',  className: 'bg-rose-100 text-rose-800 border-rose-200' },
+};
 
 export default function AdminSimulacoes() {
   const { toast } = useToast();
@@ -38,6 +66,70 @@ export default function AdminSimulacoes() {
   const [filterCliente, setFilterCliente] = useState('');
   const [filterEmpreendimento, setFilterEmpreendimento] = useState('');
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [approveTarget, setApproveTarget] = useState<string | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<string | null>(null);
+  const [motivoRejeicao, setMotivoRejeicao] = useState('');
+  const [actionLoading, setActionLoading] = useState(false);
+
+  const patchStatus = (id: string, patch: Partial<SimulacaoRow>) =>
+    setSimulacoes((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)));
+
+  async function handleEnviarAprovacao(id: string) {
+    try {
+      const { error } = await supabase
+        .from('simulacoes')
+        .update({ status: 'aguardando_aprovacao' })
+        .eq('id', id);
+      if (error) throw error;
+      patchStatus(id, { status: 'aguardando_aprovacao' });
+      toast({ title: 'Enviada para aprovação' });
+    } catch {
+      toast({ title: 'Erro', description: 'Não foi possível enviar para aprovação.', variant: 'destructive', duration: 5000 });
+    }
+  }
+
+  async function handleAprovar(id: string) {
+    setActionLoading(true);
+    try {
+      const { error } = await supabase
+        .from('simulacoes')
+        .update({ status: 'aprovada', aprovado_em: new Date().toISOString() } as any)
+        .eq('id', id);
+      if (error) throw error;
+      patchStatus(id, { status: 'aprovada' });
+      toast({ title: 'Simulação aprovada', description: 'O PDF oficial já pode ser gerado.' });
+    } catch {
+      toast({ title: 'Erro ao aprovar', description: 'Não foi possível aprovar a simulação.', variant: 'destructive', duration: 5000 });
+    } finally {
+      setActionLoading(false);
+      setApproveTarget(null);
+    }
+  }
+
+  async function handleRejeitar() {
+    if (!rejectTarget) return;
+    if (!motivoRejeicao.trim()) {
+      toast({ title: 'Motivo obrigatório', description: 'Informe o motivo da rejeição.', variant: 'destructive', duration: 5000 });
+      return;
+    }
+    setActionLoading(true);
+    try {
+      const motivo = motivoRejeicao.trim();
+      const { error } = await supabase
+        .from('simulacoes')
+        .update({ status: 'rejeitada', motivo_rejeicao: motivo })
+        .eq('id', rejectTarget);
+      if (error) throw error;
+      patchStatus(rejectTarget, { status: 'rejeitada', motivo_rejeicao: motivo });
+      toast({ title: 'Simulação rejeitada', description: 'O motivo foi registrado.' });
+    } catch {
+      toast({ title: 'Erro ao rejeitar', description: 'Não foi possível rejeitar a simulação.', variant: 'destructive', duration: 5000 });
+    } finally {
+      setActionLoading(false);
+      setRejectTarget(null);
+      setMotivoRejeicao('');
+    }
+  }
 
   useEffect(() => {
     fetchSimulacoes();
@@ -47,7 +139,7 @@ export default function AdminSimulacoes() {
     try {
       const { data: sims } = await supabase
         .from('simulacoes')
-        .select('id, created_at, user_id, cliente_nome, empreendimento, valor_venda, pro_soluto_final, dados_completos')
+        .select('id, created_at, user_id, cliente_nome, empreendimento, valor_venda, pro_soluto_final, dados_completos, status, motivo_rejeicao')
         .order('created_at', { ascending: false });
 
       const { data: profiles } = await supabase
@@ -208,14 +300,15 @@ export default function AdminSimulacoes() {
                 <TableHead className="font-semibold">Empreendimento</TableHead>
                 <TableHead className="text-right font-semibold">Valor de Venda</TableHead>
                 <TableHead className="text-right font-semibold">Pró-Soluto</TableHead>
+                <TableHead className="font-semibold">Status</TableHead>
                 <TableHead className="font-semibold">Data</TableHead>
-                <TableHead className="w-12"></TableHead>
+                <TableHead className="text-right font-semibold">Ações</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {filtered.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center py-12 text-muted-foreground">
+                  <TableCell colSpan={8} className="text-center py-12 text-muted-foreground">
                     <BarChart3 className="h-8 w-8 mx-auto mb-2 opacity-30" />
                     Nenhuma simulação encontrada
                   </TableCell>
@@ -236,23 +329,70 @@ export default function AdminSimulacoes() {
                     <TableCell className="text-right font-mono text-sm">
                       {formatCurrency(s.pro_soluto_final)}
                     </TableCell>
+                    <TableCell>
+                      {(() => {
+                        const st = s.status || 'rascunho';
+                        const meta = STATUS_META[st] ?? STATUS_META.rascunho;
+                        return (
+                          <div className="flex flex-col gap-0.5">
+                            <Badge variant="outline" className={`text-xs font-medium w-fit ${meta.className}`}>
+                              {meta.label}
+                            </Badge>
+                            {st === 'rejeitada' && s.motivo_rejeicao && (
+                              <span className="text-[11px] text-rose-700 max-w-[180px] truncate" title={s.motivo_rejeicao}>
+                                {s.motivo_rejeicao}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })()}
+                    </TableCell>
                     <TableCell className="text-sm text-muted-foreground">
                       {format(new Date(s.created_at), 'dd/MM/yyyy', { locale: ptBR })}
                     </TableCell>
                     <TableCell>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8"
-                        disabled={!s.dados_completos || downloadingId === s.id}
-                        onClick={() => handleDownloadPdf(s)}
-                        title={s.dados_completos ? 'Baixar PDF' : 'PDF indisponível'}
-                      >
-                        {downloadingId === s.id
-                          ? <Loader2 className="h-4 w-4 animate-spin" />
-                          : <FileDown className={`h-4 w-4 ${s.dados_completos ? 'text-primary' : 'text-muted-foreground/40'}`} />
-                        }
-                      </Button>
+                      <div className="flex items-center justify-end gap-1">
+                        {(s.status || 'rascunho') === 'rascunho' && (
+                          <Button
+                            variant="ghost" size="icon" className="h-8 w-8"
+                            onClick={() => handleEnviarAprovacao(s.id)}
+                            title="Enviar para aprovação"
+                          >
+                            <Send className="h-4 w-4 text-muted-foreground" />
+                          </Button>
+                        )}
+                        {s.status === 'aguardando_aprovacao' && (
+                          <>
+                            <Button
+                              variant="ghost" size="icon" className="h-8 w-8"
+                              onClick={() => setApproveTarget(s.id)}
+                              title="Aprovar simulação"
+                            >
+                              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                            </Button>
+                            <Button
+                              variant="ghost" size="icon" className="h-8 w-8"
+                              onClick={() => { setRejectTarget(s.id); setMotivoRejeicao(''); }}
+                              title="Rejeitar simulação"
+                            >
+                              <XCircle className="h-4 w-4 text-destructive" />
+                            </Button>
+                          </>
+                        )}
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                          disabled={!s.dados_completos || downloadingId === s.id}
+                          onClick={() => handleDownloadPdf(s)}
+                          title={s.dados_completos ? 'Baixar PDF' : 'PDF indisponível'}
+                        >
+                          {downloadingId === s.id
+                            ? <Loader2 className="h-4 w-4 animate-spin" />
+                            : <FileDown className={`h-4 w-4 ${s.dados_completos ? 'text-primary' : 'text-muted-foreground/40'}`} />
+                          }
+                        </Button>
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))
@@ -261,6 +401,58 @@ export default function AdminSimulacoes() {
           </Table>
         </CardContent>
       </Card>
+
+      <AlertDialog open={!!approveTarget} onOpenChange={(open) => !open && setApproveTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Aprovar simulação?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Ao aprovar, o PDF oficial (sem marca d'água e com selo de aprovação) fica liberado
+              para o cliente. Confirme apenas se o fluxo de pagamento estiver correto.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-emerald-600 text-white hover:bg-emerald-700"
+              onClick={() => approveTarget && handleAprovar(approveTarget)}
+            >
+              Sim, aprovar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <Dialog open={!!rejectTarget} onOpenChange={(open) => { if (!open) { setRejectTarget(null); setMotivoRejeicao(''); } }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Rejeitar simulação</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Label htmlFor="motivo-admin">
+              Motivo da rejeição <span className="text-destructive">*</span>
+            </Label>
+            <Textarea
+              id="motivo-admin"
+              placeholder="Descreva o que precisa ser ajustado para o corretor corrigir."
+              maxLength={500}
+              rows={4}
+              value={motivoRejeicao}
+              onChange={(e) => setMotivoRejeicao(e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground text-right">{motivoRejeicao.length}/500</p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setRejectTarget(null); setMotivoRejeicao(''); }}>
+              Cancelar
+            </Button>
+            <Button variant="destructive" disabled={actionLoading} onClick={handleRejeitar}>
+              {actionLoading && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              Confirmar rejeição
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

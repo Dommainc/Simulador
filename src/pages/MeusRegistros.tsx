@@ -23,7 +23,16 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { Loader2, Eye, FileText, PlusCircle, Trash2, PenLine, Copy, FileDown, Search, DollarSign, CheckCircle2, Clock, Filter, Building, Map, Send } from 'lucide-react';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Textarea } from '@/components/ui/textarea';
+import { Label } from '@/components/ui/label';
+import { Loader2, Eye, FileText, PlusCircle, Trash2, PenLine, Copy, FileDown, Search, DollarSign, CheckCircle2, XCircle, Clock, Filter, Building, Map, Send } from 'lucide-react';
 import { format } from 'date-fns';
 import { calculateTotalFamilyIncome } from '@/lib/calculations';
 import { ptBR } from 'date-fns/locale';
@@ -61,7 +70,7 @@ const getInitials = (name: string) =>
   name.split(' ').slice(0, 2).map(n => n[0]).join('').toUpperCase();
 
 const MeusRegistros = () => {
-  const { user, isAdmin, isGerente, isLoading: isAuthLoading } = useAuth();
+  const { user, isAdmin, isGerente, isAprovador, isLoading: isAuthLoading } = useAuth();
   const canCreateSimulation = isGerente || isAdmin;
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -70,6 +79,10 @@ const MeusRegistros = () => {
   const [corretorImob, setCorretorImob] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const [approveTarget, setApproveTarget] = useState<string | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<string | null>(null);
+  const [motivoRejeicao, setMotivoRejeicao] = useState('');
+  const [rejectLoading, setRejectLoading] = useState(false);
   const [search, setSearch] = useState('');
   const [filterEmp, setFilterEmp] = useState('');
   // Descarta respostas de requisições antigas (o papel do usuário carrega de forma
@@ -246,6 +259,47 @@ const MeusRegistros = () => {
       toast({ title: 'Enviado para aprovação', description: 'A simulação foi enviada para aprovação.' });
     } catch {
       toast({ title: 'Erro', description: 'Não foi possível enviar para aprovação.', variant: 'destructive', duration: 5000 });
+    }
+  };
+
+  const handleAprovar = async (id: string) => {
+    try {
+      const { error } = await supabase
+        .from('simulacoes')
+        .update({ status: 'aprovada', aprovado_por: user?.id, aprovado_em: new Date().toISOString() } as any)
+        .eq('id', id);
+      if (error) throw error;
+      setSimulacoes((prev) => prev.map((s) => s.id === id ? { ...s, status: 'aprovada' } : s));
+      toast({ title: 'Simulação aprovada', description: 'O PDF oficial já pode ser gerado.' });
+    } catch {
+      toast({ title: 'Erro ao aprovar', description: 'Não foi possível aprovar a simulação.', variant: 'destructive', duration: 5000 });
+    } finally {
+      setApproveTarget(null);
+    }
+  };
+
+  const handleRejeitar = async () => {
+    if (!rejectTarget) return;
+    if (!motivoRejeicao.trim()) {
+      toast({ title: 'Motivo obrigatório', description: 'Informe o motivo da rejeição.', variant: 'destructive', duration: 5000 });
+      return;
+    }
+    setRejectLoading(true);
+    try {
+      const motivo = motivoRejeicao.trim();
+      const { error } = await supabase
+        .from('simulacoes')
+        .update({ status: 'rejeitada', motivo_rejeicao: motivo })
+        .eq('id', rejectTarget);
+      if (error) throw error;
+      setSimulacoes((prev) => prev.map((s) => s.id === rejectTarget ? { ...s, status: 'rejeitada', motivo_rejeicao: motivo } : s));
+      toast({ title: 'Simulação rejeitada', description: 'O motivo foi registrado.' });
+    } catch {
+      toast({ title: 'Erro ao rejeitar', description: 'Não foi possível rejeitar a simulação.', variant: 'destructive', duration: 5000 });
+    } finally {
+      setRejectLoading(false);
+      setRejectTarget(null);
+      setMotivoRejeicao('');
     }
   };
 
@@ -531,6 +585,24 @@ const MeusRegistros = () => {
                               <Send className="h-3.5 w-3.5" />
                             </button>
                           )}
+                          {isAprovador && simulacao.status === 'aguardando_aprovacao' && (
+                            <>
+                              <button
+                                className="records-action-btn"
+                                onClick={() => setApproveTarget(simulacao.id)}
+                                title="Aprovar simulação"
+                              >
+                                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                              </button>
+                              <button
+                                className="records-action-btn-del"
+                                onClick={() => { setRejectTarget(simulacao.id); setMotivoRejeicao(''); }}
+                                title="Rejeitar simulação"
+                              >
+                                <XCircle className="h-3.5 w-3.5" />
+                              </button>
+                            </>
+                          )}
                           {simulacao.dados_completos && (
                             <button
                               className="records-action-btn"
@@ -600,6 +672,58 @@ const MeusRegistros = () => {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <AlertDialog open={!!approveTarget} onOpenChange={(open) => !open && setApproveTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Aprovar simulação?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Ao aprovar, o PDF oficial (sem marca d'água e com selo de aprovação) fica liberado
+              para o cliente. Confirme apenas se o fluxo de pagamento estiver correto.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-emerald-600 text-white hover:bg-emerald-700"
+              onClick={() => approveTarget && handleAprovar(approveTarget)}
+            >
+              Sim, aprovar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <Dialog open={!!rejectTarget} onOpenChange={(open) => { if (!open) { setRejectTarget(null); setMotivoRejeicao(''); } }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Rejeitar simulação</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Label htmlFor="motivo-registros">
+              Motivo da rejeição <span className="text-destructive">*</span>
+            </Label>
+            <Textarea
+              id="motivo-registros"
+              placeholder="Descreva o que precisa ser ajustado para o corretor corrigir."
+              maxLength={500}
+              rows={4}
+              value={motivoRejeicao}
+              onChange={(e) => setMotivoRejeicao(e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground text-right">{motivoRejeicao.length}/500</p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setRejectTarget(null); setMotivoRejeicao(''); }}>
+              Cancelar
+            </Button>
+            <Button variant="destructive" disabled={rejectLoading} onClick={handleRejeitar}>
+              {rejectLoading && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              Confirmar rejeição
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

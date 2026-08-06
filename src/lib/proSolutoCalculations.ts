@@ -206,239 +206,121 @@ export function generateIncomeBasedProSolutoFlow(
     });
   }
 
-  // --- PHASE 2: Staircase distribution ---
-  // Automatically determine construction fee thresholds for 3 tiers
-  const entryTermData = monthData.slice(0, entry_term_months);
-  const feesInEntryTerm = entryTermData.map(m => m.constructionFee).filter(f => f > 0);
-  
-  let tierThresholdLow = 0;
-  let tierThresholdHigh = 0;
-  
-  if (feesInEntryTerm.length > 0) {
-    const maxFee = Math.max(...feesInEntryTerm);
-    // Tier boundaries: ~33% and ~66% of max construction fee
-    tierThresholdLow = maxFee * 0.33;
-    tierThresholdHigh = maxFee * 0.66;
-  }
-
-  // Assign tier for each month within entry term
-  // Tier 1 (high pro-soluto): construction fee <= low threshold
-  // Tier 2 (medium pro-soluto): construction fee between low and high threshold
-  // Tier 3 (low pro-soluto): construction fee > high threshold
-  // Post-construction: pro-soluto can go up to ceiling
-  
-  // Calculate base pro-soluto levels for each tier
-  // The idea: each tier has a fixed pro-soluto value, chosen so total stays within ceiling
-  // and total pro-soluto across all months = proSolutoReal
-  
-  // Count months in each tier (within entry term)
-  let tier1Months = 0;
-  let tier2Months = 0;
-  let tier3Months = 0;
-  let postConstructionMonths = 0; // months within entry term where construction is done
-  
-  const monthTiers: number[] = []; // 1, 2, 3, or 4 (post-construction)
-  
-  for (let i = 0; i < entry_term_months; i++) {
-    const md = entryTermData[i];
-    const isPostConstruction = md.evolutionPercentage >= 100;
-    
-    if (isPostConstruction) {
-      monthTiers.push(4);
-      postConstructionMonths++;
-    } else if (md.constructionFee <= tierThresholdLow) {
-      monthTiers.push(1);
-      tier1Months++;
-    } else if (md.constructionFee <= tierThresholdHigh) {
-      monthTiers.push(2);
-      tier2Months++;
-    } else {
-      monthTiers.push(3);
-      tier3Months++;
-    }
-  }
-
-  // Determine pro-soluto levels for each tier
-  // Ratios: Tier1 gets ~1.0x, Tier2 gets ~0.7x, Tier3 gets ~0.5x, PostConstruction gets ceiling fill
-  const TIER_RATIOS = [1.0, 0.7, 0.5];
-  
-  // Weighted month count
-  const weightedMonths = 
-    tier1Months * TIER_RATIOS[0] + 
-    tier2Months * TIER_RATIOS[1] + 
-    tier3Months * TIER_RATIOS[2] + 
-    postConstructionMonths * 1.0; // post-construction can take full load
-  
-  // Base unit value (before ceiling constraints)
-  const baseUnit = weightedMonths > 0 ? summary.proSolutoReal / weightedMonths : 0;
-  
-  // Calculate initial tier values
-  let tier1Value = baseUnit * TIER_RATIOS[0];
-  let tier2Value = baseUnit * TIER_RATIOS[1];
-  let tier3Value = baseUnit * TIER_RATIOS[2];
-  let postConstructionValue = baseUnit; // initially same as tier1
-  
-  // Apply ceiling constraints per tier
-  // For each tier, max pro-soluto = ceiling - typical construction fee in that tier
-  const avgFeeTier1 = tier1Months > 0
-    ? entryTermData.filter((_, i) => monthTiers[i] === 1).reduce((s, m) => s + m.constructionFee, 0) / tier1Months
-    : 0;
-  const avgFeeTier2 = tier2Months > 0
-    ? entryTermData.filter((_, i) => monthTiers[i] === 2).reduce((s, m) => s + m.constructionFee, 0) / tier2Months
-    : 0;
-  const avgFeeTier3 = tier3Months > 0
-    ? entryTermData.filter((_, i) => monthTiers[i] === 3).reduce((s, m) => s + m.constructionFee, 0) / tier3Months
-    : 0;
-  
-  tier1Value = Math.min(tier1Value, Math.max(MINIMUM_PRO_SOLUTO, monthlyIncomeCeiling - avgFeeTier1));
-  tier2Value = Math.min(tier2Value, Math.max(MINIMUM_PRO_SOLUTO, monthlyIncomeCeiling - avgFeeTier2));
-  tier3Value = Math.min(tier3Value, Math.max(MINIMUM_PRO_SOLUTO, monthlyIncomeCeiling - avgFeeTier3));
-  postConstructionValue = Math.min(postConstructionValue, monthlyIncomeCeiling); // no construction fee post-obra
-  
-  // Ensure descending order: tier1 >= tier2 >= tier3
-  tier2Value = Math.min(tier2Value, tier1Value);
-  tier3Value = Math.min(tier3Value, tier2Value);
-
-  // --- PHASE 3: Build regular payments and identify December balloon months ---
-  let regularPayments: number[] = [];
-  let totalRegularCapacity = 0;
-  
-  for (let i = 0; i < entry_term_months; i++) {
-    const md = entryTermData[i];
-    const tier = monthTiers[i];
-    const maxAllowed = Math.max(0, monthlyIncomeCeiling - md.constructionFee);
-    
-    let payment: number;
-    if (tier === 1) payment = Math.min(tier1Value, maxAllowed);
-    else if (tier === 2) payment = Math.min(tier2Value, maxAllowed);
-    else if (tier === 3) payment = Math.min(tier3Value, maxAllowed);
-    else payment = Math.min(postConstructionValue, maxAllowed); // tier 4 post-construction
-
-    // Piso mínimo garantido: todo mês dentro do prazo recebe ao menos o mínimo, mesmo
-    // que a taxa de obra já consuma todo o teto de renda. Sem isso a parcela zerava e o
-    // pró-soluto ficava interrompido, voltando meses depois.
-    if (payment < MINIMUM_PRO_SOLUTO) {
-      payment = MINIMUM_PRO_SOLUTO;
-    }
-    
-    regularPayments.push(payment);
-    totalRegularCapacity += payment;
-  }
-
-  // --- PHASE 4: December balloon payments ---
-  const balloonPayments: BalloonPayment[] = [];
-  let proSolutoForRegular = summary.proSolutoReal;
-  
-  if (totalRegularCapacity < summary.proSolutoReal) {
-    // First try redistribution to months with spare capacity
-    let deficit = summary.proSolutoReal - totalRegularCapacity;
-    for (let i = 0; i < entry_term_months && deficit > 0.01; i++) {
-      const md = entryTermData[i];
-      const maxAllowed = Math.max(0, monthlyIncomeCeiling - md.constructionFee);
-      const spare = maxAllowed - regularPayments[i];
-      if (spare > 0) {
-        const extra = Math.min(spare, deficit);
-        regularPayments[i] += extra;
-        totalRegularCapacity += extra;
-        deficit -= extra;
-      }
-    }
-
-    // If still short, create balloon payments in December months (13th salary)
-    if (deficit > 0.01) {
-      const decemberMonths = entryTermData
-        .map((md, i) => ({ index: i, month: i + 1, date: md.date, isDecember: md.isDecember }))
-        .filter(m => m.isDecember);
-      
-      if (decemberMonths.length > 0) {
-        const balloonAmount = deficit / decemberMonths.length;
-        for (const dec of decemberMonths) {
-          balloonPayments.push({
-            month: dec.month,
-            date: dec.date.toISOString().split('T')[0],
-            amount: balloonAmount,
-            label: `Reforço de Dezembro (13º)`,
-          });
-        }
-      } else {
-        // Fallback: semi-annual if no December months exist
-        const balloonInterval = 6;
-        const numberOfBalloons = Math.max(1, Math.floor(entry_term_months / balloonInterval));
-        const balloonAmount = deficit / numberOfBalloons;
-        for (let b = 0; b < numberOfBalloons; b++) {
-          const balloonMonth = (b + 1) * balloonInterval;
-          if (balloonMonth <= entry_term_months) {
-            const md = monthData[balloonMonth - 1];
-            balloonPayments.push({
-              month: balloonMonth,
-              date: md.date.toISOString().split('T')[0],
-              amount: balloonAmount,
-              label: `Parcela Intermediária ${b + 1}`,
-            });
-          }
-        }
-      }
-
-      const totalBalloon = balloonPayments.reduce((s, b) => s + b.amount, 0);
-      proSolutoForRegular = summary.proSolutoReal - totalBalloon;
-    } else {
-      proSolutoForRegular = summary.proSolutoReal;
-    }
-  }
-
-  // --- PHASE 5: Scale regular payments to match proSolutoForRegular exactly ---
-  const scaleFactor = totalRegularCapacity > 0 ? proSolutoForRegular / totalRegularCapacity : 0;
-  const scaledPayments = regularPayments.map(p => p * scaleFactor);
-
-  // --- PHASE 6: Pre-scan to find the LAST month with evolution > 100% ---
-  // AND the FIRST month where evolution reaches exactly 100% (obra concluída).
-  // Financing only starts AFTER construction completes:
-  //   - If there are >100% phases: after the last >100% month when it returns to 100%
-  //   - If there are NO >100% phases: at the first month where evolution = 100%
+  // --- PHASE 2: Meses com prestação de financiamento ---
+  // A prestação começa quando a obra conclui (evolução = 100%) e acompanha o cliente
+  // até o fim do fluxo: é uma dívida de longo prazo com o banco, não um encargo
+  // temporário. Antes o cálculo interrompia a prestação após alguns meses, o que
+  // subestimava o comprometimento de renda e liberava capacidade inexistente para o
+  // pró-soluto — daí as parcelas voltarem a subir depois da entrega.
   let lastHighEvolutionMonth = -1;
   let firstCompletionMonth = -1;
   for (let month = 1; month <= totalMonths; month++) {
     const md = monthData[month - 1];
-    if (md.evolutionPercentage > 100) {
-      lastHighEvolutionMonth = month;
-    }
-    if (md.evolutionPercentage === 100 && firstCompletionMonth === -1) {
-      firstCompletionMonth = month;
+    if (md.evolutionPercentage > 100) lastHighEvolutionMonth = month;
+    if (md.evolutionPercentage === 100 && firstCompletionMonth === -1) firstCompletionMonth = month;
+  }
+
+  let financingStartMonth = -1;
+  if (summary.firstInstallment > 0) {
+    if (lastHighEvolutionMonth > 0) {
+      financingStartMonth = lastHighEvolutionMonth + 1;
+    } else if (firstCompletionMonth > 0) {
+      financingStartMonth = firstCompletionMonth;
     }
   }
 
-  // Pre-compute the exact number of financing months from the configured evolution array.
-  // This is the count of consecutive 100% entries directly after the last >100% entry.
-  // This prevents the system from marking months beyond the configured period as financing months.
-  let configuredFinancingMonths = 0;
-  if (empreendimento && empreendimento.monthlyEvolutionPercentages.length > 0) {
-    const arr = empreendimento.monthlyEvolutionPercentages;
-    // Find the last index with value > 100
-    let lastHighIdx = -1;
-    for (let i = 0; i < arr.length; i++) {
-      if (arr[i] > 100) lastHighIdx = i;
-    }
+  const isFinancingMonth = (month: number) =>
+    financingStartMonth > 0 && month >= financingStartMonth;
 
-    if (lastHighIdx >= 0) {
-      // Count consecutive 100% months immediately after the last >100% entry
-      for (let i = lastHighIdx + 1; i < arr.length; i++) {
-        if (arr[i] === 100) {
-          configuredFinancingMonths++;
-        } else {
-          break;
-        }
+  // --- PHASE 3: Envelope decrescente de capacidade ---
+  // A capacidade livre de cada mês é o teto de renda menos o encargo fixo daquele mês
+  // (taxa de obra durante a construção, prestação do financiamento depois dela).
+  // Sobre essas capacidades aplica-se um mínimo corrente: uma vez que a capacidade
+  // cai, ela não volta a subir. Isso produz uma curva de pró-soluto sempre
+  // decrescente e garante que o cliente nunca pague menos durante a obra do que
+  // pagará com a obra entregue.
+  const entryTermData = monthData.slice(0, entry_term_months);
+
+  const envelope: number[] = [];
+  let runningCap = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < entry_term_months; i++) {
+    const md = entryTermData[i];
+    const fixedCost = isFinancingMonth(i + 1) ? summary.firstInstallment : md.constructionFee;
+    const capacity = Math.max(0, monthlyIncomeCeiling - fixedCost);
+    runningCap = Math.min(runningCap, capacity);
+    envelope.push(runningCap);
+  }
+
+  const envelopeTotal = envelope.reduce((s, v) => s + v, 0);
+
+  // --- PHASE 4: Reforços de dezembro (13º) ---
+  // Só entram quando o envelope não comporta todo o pró-soluto dentro do prazo.
+  const balloonPayments: BalloonPayment[] = [];
+  let proSolutoForRegular = summary.proSolutoReal;
+
+  if (envelopeTotal < summary.proSolutoReal - 0.01) {
+    const deficit = summary.proSolutoReal - envelopeTotal;
+    const decemberMonths = entryTermData
+      .map((md, i) => ({ month: i + 1, date: md.date, isDecember: md.isDecember }))
+      .filter(m => m.isDecember);
+
+    if (decemberMonths.length > 0) {
+      const balloonAmount = deficit / decemberMonths.length;
+      for (const dec of decemberMonths) {
+        balloonPayments.push({
+          month: dec.month,
+          date: dec.date.toISOString().split('T')[0],
+          amount: balloonAmount,
+          label: `Reforço de Dezembro (13º)`,
+        });
       }
     } else {
-      // No >100% phase — count consecutive 100% months from the first 100% entry
-      let counting = false;
-      for (let i = 0; i < arr.length; i++) {
-        if (arr[i] === 100) {
-          counting = true;
-          configuredFinancingMonths++;
-        } else if (counting) {
-          break;
+      // Sem dezembros no prazo: reforços semestrais
+      const balloonInterval = 6;
+      const numberOfBalloons = Math.max(1, Math.floor(entry_term_months / balloonInterval));
+      const balloonAmount = deficit / numberOfBalloons;
+      for (let b = 0; b < numberOfBalloons; b++) {
+        const balloonMonth = (b + 1) * balloonInterval;
+        if (balloonMonth <= entry_term_months) {
+          const md = monthData[balloonMonth - 1];
+          balloonPayments.push({
+            month: balloonMonth,
+            date: md.date.toISOString().split('T')[0],
+            amount: balloonAmount,
+            label: `Parcela Intermediária ${b + 1}`,
+          });
         }
       }
+    }
+
+    const totalBalloon = balloonPayments.reduce((s, b) => s + b.amount, 0);
+    proSolutoForRegular = Math.max(0, summary.proSolutoReal - totalBalloon);
+  }
+
+  // --- PHASE 5: Distribuição sobre o envelope ---
+  // Escalar o envelope por um fator único preserva o formato decrescente.
+  const envelopeFactor = envelopeTotal > 0
+    ? Math.min(1, proSolutoForRegular / envelopeTotal)
+    : 0;
+
+  let scaledPayments = envelope.map(v => v * envelopeFactor);
+
+  // Piso mínimo por mês. Aplicar um piso uniforme preserva a ordem não-crescente
+  // (se a >= b, então max(a, piso) >= max(b, piso)), mantendo o fluxo contínuo.
+  scaledPayments = scaledPayments.map(v => Math.max(v, MINIMUM_PRO_SOLUTO));
+
+  // O piso pode elevar a soma acima do devido. O excedente é retirado
+  // proporcionalmente da folga acima do piso — transformação afim que também
+  // preserva a ordem não-crescente.
+  const scaledTotal = scaledPayments.reduce((s, v) => s + v, 0);
+  const excess = scaledTotal - proSolutoForRegular;
+  if (excess > 0.01) {
+    const reducible = scaledPayments.reduce((s, v) => s + Math.max(0, v - MINIMUM_PRO_SOLUTO), 0);
+    if (reducible > 0.01) {
+      const k = Math.max(0, 1 - excess / reducible);
+      scaledPayments = scaledPayments.map(
+        v => MINIMUM_PRO_SOLUTO + Math.max(0, v - MINIMUM_PRO_SOLUTO) * k
+      );
     }
   }
 
@@ -447,33 +329,13 @@ export function generateIncomeBasedProSolutoFlow(
   let remainingProSoluto = proSolutoForRegular;
   let totalPaid = 0;
   let monthsToPayOff = 0;
-  let financingMonthsUsed = 0;
 
   for (let month = 1; month <= totalMonths; month++) {
     const md = monthData[month - 1];
     const isHighEvolutionPhase = md.evolutionPercentage > 100;
 
-    // Financing installment logic:
-    // Case 1: Has >100% phases → starts after last >100% month when back to 100%
-    // Case 2: No >100% phases → starts at first month with 100% evolution
-    // In both cases, only mark exactly configuredFinancingMonths months as financing.
-    let isFinancingInstallmentMonth = false;
-    if (md.evolutionPercentage === 100 && summary.firstInstallment > 0) {
-      const withinLimit = !empreendimento || configuredFinancingMonths === 0 || financingMonthsUsed < configuredFinancingMonths;
-
-      if (withinLimit) {
-        if (lastHighEvolutionMonth > 0) {
-          // Case 1: after last high evolution peak
-          isFinancingInstallmentMonth = month > lastHighEvolutionMonth;
-        } else if (firstCompletionMonth > 0) {
-          // Case 2: no >100% phases, start at first 100%
-          isFinancingInstallmentMonth = month >= firstCompletionMonth;
-        }
-      }
-    }
-    if (isFinancingInstallmentMonth) {
-      financingMonthsUsed++;
-    }
+    // A prestação começa na conclusão da obra e segue até o fim do fluxo.
+    const isFinancingInstallmentMonth = isFinancingMonth(month);
     const financingInstallment = isFinancingInstallmentMonth ? (summary.firstInstallment || 0) : 0;
     const isConstructionFeeOverLimit = !isHighEvolutionPhase && md.constructionFee > monthlyIncomeCeiling;
 

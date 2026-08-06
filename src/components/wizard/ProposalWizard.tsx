@@ -250,19 +250,30 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
 
   const { property } = state.proposal;
   const fromMapa = (property as any)?._fromMapa;
-  const mapaBlock = property?.block;
-  const mapaUnit  = property?.unit;
+
+  // Resumo da unidade escolhida no mapa. Fica no cabeçalho do wizard (fora do
+  // conteúdo da etapa), então acompanha o corretor nas 7 etapas sem repetição.
+  const resumoMapa = [
+    { rotulo: 'Empreendimento', valor: property?.empreendimento_name },
+    { rotulo: 'Bloco / Torre',  valor: property?.block },
+    { rotulo: 'Unidade',        valor: property?.unit },
+  ].filter((item) => !!item.valor);
 
   return (
     <div className="flex flex-col h-full">
-      <div className="border-b bg-card px-6 py-4 relative">
+      <div className="border-b bg-card px-6 py-4 space-y-3">
         <WizardStepper completedSteps={completedSteps} />
-        {fromMapa && mapaBlock && mapaUnit && (
-          <div className="absolute right-6 top-1/2 -translate-y-1/2 flex items-center gap-1.5 rounded-full bg-primary/10 border border-primary/20 px-3 py-1.5 text-xs font-medium text-primary select-none">
-            <Home className="h-3.5 w-3.5 shrink-0" />
-            <span>{mapaBlock}</span>
-            <span className="text-primary/40">·</span>
-            <span>Unid. {mapaUnit}</span>
+        {fromMapa && resumoMapa.length > 0 && (
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 rounded-lg border border-primary/20 bg-primary/5 px-4 py-2.5 select-none">
+            <Home className="h-4 w-4 shrink-0 text-primary" />
+            {resumoMapa.map((item) => (
+              <div key={item.rotulo} className="flex items-baseline gap-1.5">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  {item.rotulo}
+                </span>
+                <span className="text-sm font-medium text-primary">{item.valor}</span>
+              </div>
+            ))}
           </div>
         )}
       </div>

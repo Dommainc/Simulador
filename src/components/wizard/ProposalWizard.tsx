@@ -58,7 +58,9 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
         // ── Vindo do Mapa de Disponibilidade ──────────────────────────────
         if (data._fromMapa) {
           if (data.property) {
-            dispatch({ type: 'UPDATE_PROPERTY', payload: data.property });
+            // A flag precisa viajar DENTRO de property: é de lá que a etapa Imóvel
+            // e o crachá da unidade leem para travar os campos vindos do mapa.
+            dispatch({ type: 'UPDATE_PROPERTY', payload: { ...data.property, _fromMapa: true } });
           }
           // Começa na primeira etapa (dados do cliente)
           dispatch({ type: 'SET_STEP', payload: 'clients' });

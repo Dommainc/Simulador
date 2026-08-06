@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useProposal } from '@/contexts/ProposalContext';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -58,6 +59,28 @@ export function PropertyStep() {
   };
 
   const fromMapa = (property as any)?._fromMapa === true;
+
+  // Do mapa chega apenas o NOME do empreendimento: o mapa opera com o id do CVCRM
+  // (empreendimentos_mapa.id_empreendimento), que pertence a outro espaço de ids e
+  // não serve para o seletor abaixo. Resolvendo pelo nome gravamos o
+  // empreendimento_id e, junto com ele, o cronograma de obra (construction_months)
+  // que alimenta o cálculo do fluxo de pagamento.
+  useEffect(() => {
+    if (!fromMapa) return;
+    if (property.empreendimento_id) return;
+    if (!property.empreendimento_name || empreendimentos.length === 0) return;
+
+    const alvo = property.empreendimento_name.trim().toLowerCase();
+    const encontrado = empreendimentos.find((e) => e.name.trim().toLowerCase() === alvo);
+    if (encontrado) handleEmpreendimentoChange(encontrado.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fromMapa, property.empreendimento_id, property.empreendimento_name, empreendimentos]);
+
+  // Só trava o seletor quando o empreendimento foi de fato resolvido. Se o nome não
+  // casar com a lista, mantém liberado para o corretor escolher — travar vazio
+  // impediria de avançar, já que o empreendimento é obrigatório.
+  const lockEmpreendimento = fromMapa && !!property.empreendimento_id;
+
   const saleWarning = property.sale_value > MAX_PROPERTY_VALUE;
   const appraisalWarning = (property.appraisal_value || 0) > MAX_PROPERTY_VALUE;
 
@@ -106,12 +129,12 @@ export function PropertyStep() {
             <div className="space-y-2">
               <Label htmlFor="empreendimento" className="flex items-center gap-1">
                 Selecione o Empreendimento <span className="text-destructive">*</span>
-                {fromMapa && <Lock className="h-3 w-3 text-muted-foreground ml-1" />}
+                {lockEmpreendimento && <Lock className="h-3 w-3 text-muted-foreground ml-1" />}
               </Label>
               <Select
                 value={property.empreendimento_id || ''}
                 onValueChange={handleEmpreendimentoChange}
-                disabled={fromMapa}
+                disabled={lockEmpreendimento}
               >
                 <SelectTrigger>
                   <SelectValue placeholder="Selecione um empreendimento" />
@@ -124,12 +147,18 @@ export function PropertyStep() {
                   ))}
                 </SelectContent>
               </Select>
-              {fromMapa && (
+              {lockEmpreendimento ? (
                 <p className="text-xs text-muted-foreground flex items-center gap-1">
                   <Lock className="h-3 w-3" />
                   Empreendimento travado — selecionado pelo mapa de disponibilidade.
                 </p>
-              )}
+              ) : fromMapa && property.empreendimento_name ? (
+                <p className="text-xs text-amber-600 flex items-center gap-1">
+                  <AlertTriangle className="h-3 w-3" />
+                  "{property.empreendimento_name}" não foi encontrado no cadastro de
+                  empreendimentos. Selecione o correspondente para continuar.
+                </p>
+              ) : null}
             </div>
           </CardContent>
         </Card>

@@ -84,7 +84,7 @@ function mapCliente(c: any, vinculo?: string): Partial<Client> {
 
 export function useCVCRMLookup() {
   const [isLooking, setIsLooking] = useState(false);
-  const [status, setStatus] = useState<'idle' | 'found' | 'not_found' | 'error'>('idle');
+  const [status, setStatus] = useState<'idle' | 'found' | 'not_found' | 'unauthorized' | 'error'>('idle');
 
   async function lookupById(id: string): Promise<CVCRMResult | null> {
     if (!id.trim()) return null;
@@ -94,8 +94,24 @@ export function useCVCRMLookup() {
       const { data, error } = await supabase.functions.invoke('cv-crm-lookup', {
         body: { id: id.trim() },
       });
-      if (error || !data || data.error) {
+
+      // Um 403 chega como erro, com o corpo dentro de error.context. Distinguir
+      // "pertence a outro corretor" de "não existe" evita que o corretor fique
+      // tentando de novo achando que digitou errado.
+      if (error) {
+        try {
+          const corpo = await (error as any)?.context?.json?.();
+          if (corpo?.code === 'NAO_AUTORIZADO') {
+            setStatus('unauthorized');
+            return null;
+          }
+        } catch { /* corpo indisponível — cai no tratamento genérico */ }
         setStatus('not_found');
+        return null;
+      }
+
+      if (!data || data.error) {
+        setStatus(data?.code === 'NAO_AUTORIZADO' ? 'unauthorized' : 'not_found');
         return null;
       }
       setStatus('found');

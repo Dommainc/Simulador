@@ -16,7 +16,7 @@ export interface MapaUnidade {
   area_privativa?: number;
   area_comum?: number;
   fracao_ideal?: number;
-  vagas?: string;
+  vagas?: number;
   tipo?: string;
   descricao?: string;
   raw?: any;              // payload original do CVCRM

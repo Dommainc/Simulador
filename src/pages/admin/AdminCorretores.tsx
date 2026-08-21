@@ -33,33 +33,32 @@ interface CorretorRow {
   email: string;
   created_at: string;
   is_blocked: boolean;
-  team_id: string | null;
-  team_name: string | null;
-  gerente_name: string | null;
   simulacoes_count: number;
-}
-
-interface TeamOption {
-  id: string;
-  nome: string;
-  gerente_name: string;
+  /** Id do corretor no CVCRM. Sem ele, o corretor não consegue consultar pré-cadastros. */
+  cvcrm_corretor_id: string | null;
+  /** Nome do time no CVCRM, espelhado pela sincronizacao. */
+  cvcrm_time_nome: string | null;
 }
 
 export default function AdminCorretores() {
   const { toast } = useToast();
 
   const [corretores, setCorretores] = useState<CorretorRow[]>([]);
-  const [teams, setTeams] = useState<TeamOption[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [busca, setBusca] = useState('');
+  const [filtroStatus, setFiltroStatus] = useState('todos');
+  const [filtroVinculo, setFiltroVinculo] = useState('todos');
+  const [filtroTime, setFiltroTime] = useState('todos');
 
   const [resettingUserId, setResettingUserId] = useState<string | null>(null);
   const [togglingUserId, setTogglingUserId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  // Edição do id do CVCRM por linha: guarda o valor digitado até ser salvo.
+  const [rascunhoCvcrm, setRascunhoCvcrm] = useState<Record<string, string>>({});
+  const [salvandoCvcrm, setSalvandoCvcrm] = useState<string | null>(null);
+  const [inspecionando, setInspecionando] = useState(false);
+  const [inspecaoResultado, setInspecaoResultado] = useState<string | null>(null);
 
-  const [vinculoTarget, setVinculoTarget] = useState<CorretorRow | null>(null);
-  const [teamSelecionado, setTeamSelecionado] = useState('');
-  const [isSavingVinculo, setIsSavingVinculo] = useState(false);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [newFullName, setNewFullName] = useState('');
@@ -85,51 +84,16 @@ export default function AdminCorretores() {
 
       const { data: profilesData } = await supabase
         .from('profiles')
-        .select('user_id, full_name, email, created_at, is_blocked')
+        .select('user_id, full_name, email, created_at, is_blocked, cvcrm_corretor_id, cvcrm_time_nome')
         .in('user_id', corretorIds)
         .order('full_name');
-
-      const { data: membersData } = await supabase
-        .from('team_members')
-        .select('user_id, team_id, role')
-        .in('user_id', corretorIds)
-        .eq('role', 'corretor');
-
-      const { data: teamsData } = await supabase
-        .from('teams')
-        .select('id, nome')
-        .order('nome');
-
-      const { data: gerentesData } = await supabase
-        .from('team_members')
-        .select('team_id, user_id')
-        .eq('role', 'gerente');
-
-      const { data: gerentesProfiles } = await supabase
-        .from('profiles')
-        .select('user_id, full_name');
 
       const { data: simsData } = await supabase
         .from('simulacoes')
         .select('user_id')
         .in('user_id', corretorIds);
 
-      const teamOptions: TeamOption[] = (teamsData || []).map(t => {
-        const gerenteMember = (gerentesData || []).find(g => g.team_id === t.id);
-        const gerenteProfile = gerenteMember
-          ? (gerentesProfiles || []).find(p => p.user_id === gerenteMember.user_id)
-          : null;
-        return {
-          id: t.id,
-          nome: t.nome,
-          gerente_name: gerenteProfile?.full_name || 'Sem gerente',
-        };
-      });
-      setTeams(teamOptions);
-
-      const rows: CorretorRow[] = (profilesData || []).map(p => {
-        const member = (membersData || []).find(m => m.user_id === p.user_id);
-        const team = member ? teamOptions.find(t => t.id === member.team_id) : null;
+      const rows: CorretorRow[] = ((profilesData ?? []) as any[]).map((p: any) => {
         const simCount = (simsData || []).filter(s => s.user_id === p.user_id).length;
         return {
           user_id: p.user_id,
@@ -137,14 +101,14 @@ export default function AdminCorretores() {
           email: p.email,
           created_at: p.created_at,
           is_blocked: p.is_blocked ?? false,
-          team_id: team?.id || null,
-          team_name: team?.nome || null,
-          gerente_name: team?.gerente_name || null,
           simulacoes_count: simCount,
+          cvcrm_corretor_id: (p as any).cvcrm_corretor_id ?? null,
+          cvcrm_time_nome: (p as any).cvcrm_time_nome ?? null,
         };
       });
 
       setCorretores(rows);
+      setRascunhoCvcrm({});
     } catch (error) {
       if (import.meta.env.DEV) console.error(error);
       toast({ title: 'Erro ao carregar corretores', variant: 'destructive' });
@@ -181,36 +145,84 @@ export default function AdminCorretores() {
     }
   }
 
-  const openVinculo = (corretor: CorretorRow) => {
-    setVinculoTarget(corretor);
-    setTeamSelecionado(corretor.team_id || '');
-  };
-
-  async function handleSaveVinculo() {
-    if (!vinculoTarget) return;
-    setIsSavingVinculo(true);
+  /**
+   * Vincula o corretor ao cadastro dele no CVCRM. Esse id é o que autoriza a
+   * consulta de pré-cadastros: sem ele preenchido, o corretor não consegue
+   * buscar nenhum (a regra roda na edge function cv-crm-lookup).
+   */
+  async function handleSalvarCvcrmId(userId: string) {
+    const valor = (rascunhoCvcrm[userId] ?? '').trim();
+    setSalvandoCvcrm(userId);
     try {
-      await supabase
-        .from('team_members')
-        .delete()
-        .eq('user_id', vinculoTarget.user_id)
-        .eq('role', 'corretor');
+      const { error } = await (supabase as any)
+        .from('profiles')
+        .update({ cvcrm_corretor_id: valor === '' ? null : valor })
+        .eq('user_id', userId);
+      if (error) throw error;
 
-      if (teamSelecionado && teamSelecionado !== 'sem-time') {
-        await supabase.from('team_members').insert({
-          team_id: teamSelecionado,
-          user_id: vinculoTarget.user_id,
-          role: 'corretor',
-        });
-      }
-
-      toast({ title: teamSelecionado && teamSelecionado !== 'sem-time' ? 'Corretor vinculado ao time!' : 'Corretor desvinculado do time.' });
-      setVinculoTarget(null);
-      fetchData();
+      setCorretores((prev) =>
+        prev.map((c) => (c.user_id === userId ? { ...c, cvcrm_corretor_id: valor === '' ? null : valor } : c))
+      );
+      setRascunhoCvcrm((prev) => {
+        const copia = { ...prev };
+        delete copia[userId];
+        return copia;
+      });
+      toast({ title: valor ? 'Corretor vinculado ao CVCRM' : 'Vínculo com o CVCRM removido' });
     } catch (error: any) {
-      toast({ title: 'Erro ao salvar vínculo', description: getUserFriendlyError(error), variant: 'destructive' });
+      // O índice único impede que dois usuários reivindiquem o mesmo cadastro.
+      const duplicado = String(error?.message ?? '').includes('profiles_cvcrm_corretor_id_key');
+      toast({
+        title: 'Erro ao vincular',
+        description: duplicado
+          ? 'Este id do CVCRM já está vinculado a outro usuário.'
+          : getUserFriendlyError(error),
+        variant: 'destructive',
+      });
     } finally {
-      setIsSavingVinculo(false);
+      setSalvandoCvcrm(null);
+    }
+  }
+
+  /**
+   * Espelha o cadastro de corretores do CVCRM nos perfis do simulador, casando
+   * por e-mail. Preenche o id do corretor (que autoriza o acesso ao pré-cadastro)
+   * e o time (que dá ao gerente visibilidade sobre a equipe).
+   */
+  async function handleSincronizarCvcrm() {
+    setInspecionando(true);
+    setInspecaoResultado(null);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const { data, error } = await supabase.functions.invoke('cv-crm-sync', {
+        body: { action: 'sincronizar' },
+        headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {},
+      });
+      if (error) {
+        let detalhe = error.message;
+        try {
+          const corpo = await (error as any)?.context?.json?.();
+          if (corpo?.error) detalhe = corpo.error;
+        } catch { /* sem corpo legível */ }
+        throw new Error(detalhe);
+      }
+      setInspecaoResultado(JSON.stringify(data, null, 2));
+      await fetchData();
+      const v = (data as any)?.vinculados?.length ?? 0;
+      const s2 = (data as any)?.semCorrespondencia?.length ?? 0;
+      toast({
+        title: `${v} usuario(s) vinculado(s) ao CVCRM`,
+        description: s2 > 0 ? `${s2} sem correspondencia por e-mail — veja o detalhe abaixo.` : undefined,
+      });
+    } catch (error: any) {
+      toast({
+        title: 'Não foi possível consultar o CVCRM',
+        description: error?.message ?? 'Erro desconhecido',
+        variant: 'destructive',
+        duration: 6000,
+      });
+    } finally {
+      setInspecionando(false);
     }
   }
 
@@ -263,14 +275,50 @@ export default function AdminCorretores() {
 
   const ativos = corretores.filter(c => !c.is_blocked).length;
   const bloqueados = corretores.filter(c => c.is_blocked).length;
-  const semTime = corretores.filter(c => !c.team_id).length;
+  const vinculados = corretores.filter(c => !!c.cvcrm_corretor_id).length;
+  const semVinculo = corretores.length - vinculados;
 
-  const filtrados = corretores.filter(c =>
-    c.full_name.toLowerCase().includes(busca.toLowerCase()) ||
-    c.email.toLowerCase().includes(busca.toLowerCase()) ||
-    (c.gerente_name || '').toLowerCase().includes(busca.toLowerCase()) ||
-    (c.team_name || '').toLowerCase().includes(busca.toLowerCase())
-  );
+  // Times vindos do CVCRM, que passou a ser a fonte da verdade. Derivados dos
+  // proprios corretores para o seletor refletir exatamente o que existe na base.
+  const timesDisponiveis = [...new Set(
+    corretores.map(c => c.cvcrm_time_nome).filter((t): t is string => !!t)
+  )].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+
+  const termo = busca.trim().toLowerCase();
+  const filtrados = corretores.filter(c => {
+    const casaBusca = !termo ||
+      c.full_name.toLowerCase().includes(termo) ||
+      c.email.toLowerCase().includes(termo) ||
+      (c.cvcrm_time_nome || '').toLowerCase().includes(termo) ||
+      (c.cvcrm_corretor_id || '').includes(termo);
+
+    const casaStatus =
+      filtroStatus === 'todos' ||
+      (filtroStatus === 'ativos' && !c.is_blocked) ||
+      (filtroStatus === 'bloqueados' && c.is_blocked);
+
+    const casaVinculo =
+      filtroVinculo === 'todos' ||
+      (filtroVinculo === 'vinculados' && !!c.cvcrm_corretor_id) ||
+      (filtroVinculo === 'sem-vinculo' && !c.cvcrm_corretor_id);
+
+    const casaTime =
+      filtroTime === 'todos' ||
+      (filtroTime === 'sem-time' && !c.cvcrm_time_nome) ||
+      c.cvcrm_time_nome === filtroTime;
+
+    return casaBusca && casaStatus && casaVinculo && casaTime;
+  });
+
+  const temFiltroAtivo =
+    !!termo || filtroStatus !== 'todos' || filtroVinculo !== 'todos' || filtroTime !== 'todos';
+
+  const limparFiltros = () => {
+    setBusca('');
+    setFiltroStatus('todos');
+    setFiltroVinculo('todos');
+    setFiltroTime('todos');
+  };
 
   if (isLoading) {
     return (
@@ -283,12 +331,13 @@ export default function AdminCorretores() {
   return (
     <>
       {/* Stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-6">
         {[
           { label: 'Total', value: corretores.length, icon: <Users className="h-4 w-4" />, color: 'text-primary bg-primary/10' },
           { label: 'Ativos', value: ativos, icon: <UserCheck className="h-4 w-4" />, color: 'text-emerald-600 bg-emerald-100' },
           { label: 'Bloqueados', value: bloqueados, icon: <UserX className="h-4 w-4" />, color: 'text-red-500 bg-red-100' },
-          { label: 'Sem time', value: semTime, icon: <Link2 className="h-4 w-4" />, color: 'text-amber-500 bg-amber-100' },
+          { label: 'Vinculados ao CVCRM', value: vinculados, icon: <Link2 className="h-4 w-4" />, color: 'text-blue-600 bg-blue-100' },
+          { label: 'Sem vínculo', value: semVinculo, icon: <Link2 className="h-4 w-4" />, color: 'text-amber-500 bg-amber-100' },
         ].map(s => (
           <Card key={s.label}>
             <CardContent className="flex items-center gap-3 p-4">
@@ -307,15 +356,86 @@ export default function AdminCorretores() {
       {/* Header */}
       <div className="flex items-center justify-between gap-4 mb-4">
         <Input
-          placeholder="Buscar por nome, e-mail, gerente ou time…"
+          placeholder="Buscar por nome, e-mail, time ou ID do CVCRM…"
           value={busca}
           onChange={(e) => setBusca(e.target.value)}
           className="max-w-sm"
         />
-        <Button onClick={() => setCreateOpen(true)} className="gap-2">
-          <UserPlus className="h-4 w-4" />
-          Novo Corretor
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" className="gap-2" disabled={inspecionando} onClick={handleSincronizarCvcrm}>
+            {inspecionando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Link2 className="h-4 w-4" />}
+            Sincronizar com CVCRM
+          </Button>
+          <Button onClick={() => setCreateOpen(true)} className="gap-2">
+            <UserPlus className="h-4 w-4" />
+            Novo Corretor
+          </Button>
+        </div>
+      </div>
+
+      {/* Resultado da inspeção — passo de descoberta do formato das rotas do CVCRM */}
+      {inspecaoResultado && (
+        <Card className="mb-4 border-primary/30">
+          <CardContent className="p-4 space-y-2">
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-semibold">Resultado da sincronização</p>
+              <Button variant="ghost" size="sm" onClick={() => setInspecaoResultado(null)}>
+                Fechar
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Quem casou por e-mail teve o vínculo preenchido. Confira a lista de
+              semCorrespondencia: são usuários do simulador sem corretor equivalente no CVCRM.
+            </p>
+            <pre className="max-h-80 overflow-auto rounded bg-muted p-3 text-[11px] leading-relaxed">
+              {inspecaoResultado}
+            </pre>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Filtros */}
+      <div className="flex flex-wrap items-center gap-2 mb-3">
+        <Select value={filtroStatus} onValueChange={setFiltroStatus}>
+          <SelectTrigger className="h-9 w-40 text-sm"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todos">Todos os status</SelectItem>
+            <SelectItem value="ativos">Somente ativos</SelectItem>
+            <SelectItem value="bloqueados">Somente bloqueados</SelectItem>
+          </SelectContent>
+        </Select>
+
+        <Select value={filtroVinculo} onValueChange={setFiltroVinculo}>
+          <SelectTrigger className="h-9 w-48 text-sm"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todos">Vínculo: todos</SelectItem>
+            <SelectItem value="vinculados">Vinculados ao CVCRM</SelectItem>
+            <SelectItem value="sem-vinculo">Sem vínculo</SelectItem>
+          </SelectContent>
+        </Select>
+
+        <Select value={filtroTime} onValueChange={setFiltroTime}>
+          <SelectTrigger className="h-9 w-64 text-sm"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todos">Todos os times</SelectItem>
+            <SelectItem value="sem-time">Sem time</SelectItem>
+            {timesDisponiveis.map((t) => (
+              <SelectItem key={t} value={t}>{t}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        {temFiltroAtivo && (
+          <Button variant="ghost" size="sm" className="h-9 text-xs" onClick={limparFiltros}>
+            Limpar filtros
+          </Button>
+        )}
+
+        <span className="ml-auto text-sm text-muted-foreground">
+          {temFiltroAtivo
+            ? `${filtrados.length} de ${corretores.length} corretores`
+            : `${corretores.length} corretor(es) cadastrado(s)`}
+        </span>
       </div>
 
       {/* Tabela */}
@@ -326,7 +446,8 @@ export default function AdminCorretores() {
               <TableRow className="bg-muted/40">
                 <TableHead className="font-semibold">Nome</TableHead>
                 <TableHead className="font-semibold">E-mail</TableHead>
-                <TableHead className="font-semibold">Gerente / Time</TableHead>
+                <TableHead className="font-semibold">Time (CVCRM)</TableHead>
+                <TableHead className="font-semibold">ID no CVCRM</TableHead>
                 <TableHead className="font-semibold">Simulações</TableHead>
                 <TableHead className="font-semibold">Status</TableHead>
                 <TableHead className="font-semibold">Cadastro</TableHead>
@@ -336,8 +457,17 @@ export default function AdminCorretores() {
             <TableBody>
               {filtrados.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
-                    Nenhum corretor encontrado.
+                  <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
+                    {temFiltroAtivo ? (
+                      <div className="flex flex-col items-center gap-2">
+                        <span>Nenhum corretor corresponde aos filtros.</span>
+                        <Button variant="outline" size="sm" onClick={limparFiltros}>
+                          Limpar filtros
+                        </Button>
+                      </div>
+                    ) : (
+                      'Nenhum corretor cadastrado ainda.'
+                    )}
                   </TableCell>
                 </TableRow>
               )}
@@ -353,16 +483,58 @@ export default function AdminCorretores() {
                   </TableCell>
                   <TableCell className="text-muted-foreground text-sm">{corretor.email}</TableCell>
                   <TableCell>
-                    {corretor.team_name ? (
-                      <div className="flex flex-col">
-                        <span className="text-sm font-medium">{corretor.gerente_name}</span>
-                        <span className="text-xs text-muted-foreground">{corretor.team_name}</span>
-                      </div>
+                    {/* O time vem do CVCRM, não das tabelas locais: é lá que a
+                        estrutura comercial é mantida. Os três estados abaixo
+                        distinguem "sem time" de "ainda não sincronizado" — antes
+                        os dois apareciam como um genérico "Sem vínculo". */}
+                    {corretor.cvcrm_time_nome ? (
+                      <span className="text-sm">{corretor.cvcrm_time_nome}</span>
+                    ) : corretor.cvcrm_corretor_id ? (
+                      <Badge variant="outline" className="text-xs text-muted-foreground">
+                        Sem time no CVCRM
+                      </Badge>
                     ) : (
-                      <Badge variant="outline" className="text-xs text-amber-500 border-amber-500/50">
-                        Sem vínculo
+                      <Badge variant="outline" className="text-xs text-amber-600 border-amber-500/50">
+                        Não sincronizado
                       </Badge>
                     )}
+                  </TableCell>
+                  <TableCell>
+                    {(() => {
+                      const emEdicao = rascunhoCvcrm[corretor.user_id] !== undefined;
+                      const valor = emEdicao
+                        ? rascunhoCvcrm[corretor.user_id]
+                        : (corretor.cvcrm_corretor_id ?? '');
+                      const alterado = emEdicao && valor.trim() !== (corretor.cvcrm_corretor_id ?? '');
+                      return (
+                        <div className="flex items-center gap-1.5">
+                          <Input
+                            value={valor}
+                            onChange={(e) =>
+                              setRascunhoCvcrm((prev) => ({ ...prev, [corretor.user_id]: e.target.value }))
+                            }
+                            placeholder="não vinculado"
+                            className={`h-8 w-32 text-xs ${
+                              !corretor.cvcrm_corretor_id && !alterado
+                                ? 'border-amber-400/60 placeholder:text-amber-600/70'
+                                : ''
+                            }`}
+                          />
+                          {alterado && (
+                            <Button
+                              size="sm"
+                              className="h-8 px-2 text-xs"
+                              disabled={salvandoCvcrm === corretor.user_id}
+                              onClick={() => handleSalvarCvcrmId(corretor.user_id)}
+                            >
+                              {salvandoCvcrm === corretor.user_id
+                                ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                : 'Salvar'}
+                            </Button>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </TableCell>
                   <TableCell>
                     {corretor.simulacoes_count}
@@ -379,14 +551,6 @@ export default function AdminCorretores() {
                   </TableCell>
                   <TableCell className="text-right">
                     <div className="flex items-center justify-end gap-1">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => openVinculo(corretor)}
-                        title="Vincular ao time / gerente"
-                      >
-                        <Link2 className="h-4 w-4" />
-                      </Button>
                       <Button
                         variant="ghost"
                         size="sm"
@@ -431,55 +595,6 @@ export default function AdminCorretores() {
       </Card>
 
       {/* Modal Vincular Gerente/Time */}
-      <Dialog open={!!vinculoTarget} onOpenChange={(open) => { if (!open) setVinculoTarget(null); }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Vincular ao Time</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div>
-              <p className="text-sm text-muted-foreground">Corretor</p>
-              <p className="font-medium">{vinculoTarget?.full_name}</p>
-            </div>
-            <div className="space-y-2">
-              <Label>Time / Gerente</Label>
-              <Select value={teamSelecionado} onValueChange={setTeamSelecionado}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Selecione um time" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="sem-time">
-                    Sem vínculo (remover do time)
-                  </SelectItem>
-                  {teams.map(t => (
-                    <SelectItem key={t.id} value={t.id}>
-                      <span>
-                        {t.nome}
-                        {' — '}
-                        {t.gerente_name}
-                      </span>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {teams.length === 0 && (
-                <p className="text-xs text-muted-foreground">
-                  Nenhum time cadastrado. Crie um time na aba "Times" primeiro.
-                </p>
-              )}
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setVinculoTarget(null)} disabled={isSavingVinculo}>
-              Cancelar
-            </Button>
-            <Button onClick={handleSaveVinculo} disabled={isSavingVinculo}>
-              {isSavingVinculo && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-              Salvar Vínculo
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       {/* Modal Novo Corretor */}
       <Dialog open={createOpen} onOpenChange={(open) => { if (!isCreating) setCreateOpen(open); }}>

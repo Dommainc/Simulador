@@ -53,28 +53,29 @@ export default function GerenteMeuTime() {
     if (!user) return;
     setIsLoading(true);
     try {
-      // Buscar o time do gerente
-      const { data: myMembership } = await supabase
-        .from('team_members')
-        .select('team_id, teams(nome)')
+      // O time vem do CVCRM (fonte da verdade), não das tabelas locais teams/team_members
+      const { data: meuPerfil } = await supabase
+        .from('profiles')
+        .select('cvcrm_idtime, cvcrm_time_nome')
         .eq('user_id', user.id)
-        .eq('role', 'gerente')
         .maybeSingle();
 
-      if (!myMembership) {
+      if (!meuPerfil?.cvcrm_idtime) {
+        // Gerente ainda sem time atribuído no painel de Usuários
+        setTeamName('Meu Time');
+        setCorretores([]);
         setIsLoading(false);
         return;
       }
 
-      const teamData = myMembership.teams as any;
-      setTeamName(teamData?.nome || 'Meu Time');
+      setTeamName(meuPerfil.cvcrm_time_nome || 'Meu Time');
 
-      // Buscar corretores do time
+      // Corretores do mesmo time, exceto o próprio gerente
       const { data: membersData } = await supabase
-        .from('team_members')
+        .from('profiles')
         .select('user_id')
-        .eq('team_id', myMembership.team_id)
-        .eq('role', 'corretor');
+        .eq('cvcrm_idtime', meuPerfil.cvcrm_idtime)
+        .neq('user_id', user.id);
 
       if (!membersData || membersData.length === 0) {
         setCorretores([]);

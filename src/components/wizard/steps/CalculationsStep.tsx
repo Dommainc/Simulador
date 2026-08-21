@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { CurrencyInput } from '@/components/ui/currency-input';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   Calculator,
@@ -17,7 +16,6 @@ import {
   FileDown,
   Percent,
   Target,
-  Wand2,
   PenLine,
   Lock,
   Trash2,
@@ -38,15 +36,12 @@ import {
 import { generatePaymentFlowPdf } from '@/lib/pdfGenerator';
 import { useEmpreendimentoData } from '@/hooks/useEmpreendimentoData';
 import { useManualFlowEditor, type ManualFlowRow } from '@/hooks/useManualFlowEditor';
-import { ManualModeConfirmDialog } from './ManualModeConfirmDialog';
 import { FlowBalanceSummary } from './FlowBalanceSummary';
 import { FlowChart } from './FlowChart';
 
 export function CalculationsStep() {
   const { state, dispatch } = useProposal();
   const { clients, approval_letter, simulation_params, property, intermediary } = state.proposal;
-
-  const [showConfirmDialog, setShowConfirmDialog] = useState(false);
 
   const totalIncome = useMemo(() => calculateTotalFamilyIncome(clients), [clients]);
 
@@ -89,7 +84,7 @@ export function CalculationsStep() {
     deleteRow,
     addRow,
     redistributeBalance,
-    resetToAutomatic,
+    syncEncargosAutomaticos,
     balanceSummary,
     hasUnsavedChanges,
     getDisplayFlow,
@@ -100,6 +95,26 @@ export function CalculationsStep() {
     totalFamilyIncome: totalIncome,
     initialManualState: state.manualFlow,
   });
+
+  // O parcelamento da entrada é sempre manual: não existe mais distribuição
+  // automática do pró-soluto. O editor assume o fluxo já com a taxa de obra e a
+  // prestação calculadas, e a coluna Entrada zerada para o corretor preencher.
+  //
+  // Só ativa depois que os dados do empreendimento chegam: sem eles a evolução da
+  // obra é lida como 0% e a taxa de obra sairia zerada — e o editor congelaria
+  // essa cópia vazia, já que só copia o fluxo enquanto está vazio.
+  useEffect(() => {
+    if (isWaitingForEmpreendimento) return;
+    if (!isManualMode) setIsManualMode(true);
+  }, [isWaitingForEmpreendimento, isManualMode, setIsManualMode]);
+
+  // Se o cronograma de obra mudar (troca de empreendimento numa etapa anterior),
+  // reaplica taxa de obra e prestação sobre o fluxo, preservando a Entrada digitada.
+  useEffect(() => {
+    if (isWaitingForEmpreendimento || !isManualMode) return;
+    syncEncargosAutomaticos(originalFlow);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [originalFlow]);
 
   const displayFlow = getDisplayFlow();
 
@@ -187,21 +202,6 @@ export function CalculationsStep() {
       guarantorEmail: simulation_params.guarantor_email,
       modalidade: simulation_params.modalidade,
     });
-  };
-
-  const handleModeChange = (value: string) => {
-    if (value === 'automatic' && isManualMode && hasUnsavedChanges) {
-      setShowConfirmDialog(true);
-    } else if (value === 'manual') {
-      setIsManualMode(true);
-    } else if (value === 'automatic') {
-      setIsManualMode(false);
-    }
-  };
-
-  const handleConfirmReset = () => {
-    resetToAutomatic();
-    setShowConfirmDialog(false);
   };
 
   return (
@@ -468,39 +468,17 @@ export function CalculationsStep() {
         <CardHeader>
           <div className="flex items-center justify-between flex-wrap gap-4">
             <CardTitle>Fluxo de Pagamento Mês a Mês</CardTitle>
-            
-            {/* Mode Toggle */}
-            <div className="flex items-center gap-3">
-              <span className="text-sm text-muted-foreground">Modo:</span>
-              <ToggleGroup 
-                type="single" 
-                value={isManualMode ? 'manual' : 'automatic'}
-                onValueChange={handleModeChange}
-                className="border rounded-lg p-1"
-              >
-                <ToggleGroupItem 
-                  value="automatic" 
-                  className="gap-2 data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
-                >
-                  <Wand2 className="h-4 w-4" />
-                  Automático
-                </ToggleGroupItem>
-                <ToggleGroupItem 
-                  value="manual"
-                  className="gap-2 data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
-                >
-                  <PenLine className="h-4 w-4" />
-                  Manual
-                </ToggleGroupItem>
-              </ToggleGroup>
+            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+              <PenLine className="h-4 w-4" />
+              Preenchimento manual
             </div>
           </div>
-          
-          {isManualMode && (
-            <p className="text-sm text-muted-foreground mt-2">
-              💡 Edite as colunas Parcelas de Pró-Soluto e Observação. O total de parcelas deve igualar o Pró-Soluto Real.
-            </p>
-          )}
+
+          <p className="text-sm text-muted-foreground mt-2">
+            💡 Preencha a coluna Entrada mês a mês. A soma das parcelas deve igualar o
+            Pró-Soluto Real. Taxa de obra e prestação de financiamento são calculadas
+            automaticamente.
+          </p>
         </CardHeader>
         <CardContent>
           {/* Real-time balance indicator */}
@@ -720,12 +698,6 @@ export function CalculationsStep() {
         </CardContent>
       </Card>
 
-      {/* Confirmation Dialog */}
-      <ManualModeConfirmDialog
-        open={showConfirmDialog}
-        onOpenChange={setShowConfirmDialog}
-        onConfirm={handleConfirmReset}
-      />
     </div>
   );
 }

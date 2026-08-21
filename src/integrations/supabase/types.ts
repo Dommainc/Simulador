@@ -12,6 +12,31 @@ export type Database = {
   __InternalSupabase: {
     PostgrestVersion: "14.4"
   }
+  graphql_public: {
+    Tables: {
+      [_ in never]: never
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      graphql: {
+        Args: {
+          extensions?: Json
+          operationName?: string
+          query?: string
+          variables?: Json
+        }
+        Returns: Json
+      }
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
   public: {
     Tables: {
       campaigns: {
@@ -219,6 +244,39 @@ export type Database = {
         }
         Relationships: []
       }
+      empreendimentos_mapa: {
+        Row: {
+          ativo: boolean
+          cidade: string | null
+          created_at: string
+          estado: string | null
+          id: string
+          id_empreendimento: string
+          nome: string
+          updated_at: string
+        }
+        Insert: {
+          ativo?: boolean
+          cidade?: string | null
+          created_at?: string
+          estado?: string | null
+          id?: string
+          id_empreendimento: string
+          nome: string
+          updated_at?: string
+        }
+        Update: {
+          ativo?: boolean
+          cidade?: string | null
+          created_at?: string
+          estado?: string | null
+          id?: string
+          id_empreendimento?: string
+          nome?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       evolucao_obra: {
         Row: {
           created_at: string
@@ -287,9 +345,14 @@ export type Database = {
       profiles: {
         Row: {
           created_at: string
+          cvcrm_corretor_id: string | null
+          cvcrm_idtime: string | null
+          cvcrm_sincronizado_em: string | null
+          cvcrm_time_nome: string | null
           email: string
           full_name: string
           id: string
+          is_aprovador: boolean
           is_blocked: boolean
           phone: string | null
           updated_at: string
@@ -297,9 +360,14 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          cvcrm_corretor_id?: string | null
+          cvcrm_idtime?: string | null
+          cvcrm_sincronizado_em?: string | null
+          cvcrm_time_nome?: string | null
           email: string
           full_name: string
           id?: string
+          is_aprovador?: boolean
           is_blocked?: boolean
           phone?: string | null
           updated_at?: string
@@ -307,9 +375,14 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          cvcrm_corretor_id?: string | null
+          cvcrm_idtime?: string | null
+          cvcrm_sincronizado_em?: string | null
+          cvcrm_time_nome?: string | null
           email?: string
           full_name?: string
           id?: string
+          is_aprovador?: boolean
           is_blocked?: boolean
           phone?: string | null
           updated_at?: string
@@ -530,32 +603,44 @@ export type Database = {
       }
       simulacoes: {
         Row: {
+          aprovado_em: string | null
+          aprovado_por: string | null
           cliente_nome: string
           created_at: string
           dados_completos: Json | null
           empreendimento: string | null
           id: string
+          motivo_rejeicao: string | null
           pro_soluto_final: number | null
+          status: string
           user_id: string
           valor_venda: number | null
         }
         Insert: {
+          aprovado_em?: string | null
+          aprovado_por?: string | null
           cliente_nome: string
           created_at?: string
           dados_completos?: Json | null
           empreendimento?: string | null
           id?: string
+          motivo_rejeicao?: string | null
           pro_soluto_final?: number | null
+          status?: string
           user_id: string
           valor_venda?: number | null
         }
         Update: {
+          aprovado_em?: string | null
+          aprovado_por?: string | null
           cliente_nome?: string
           created_at?: string
           dados_completos?: Json | null
           empreendimento?: string | null
           id?: string
+          motivo_rejeicao?: string | null
           pro_soluto_final?: number | null
+          status?: string
           user_id?: string
           valor_venda?: number | null
         }
@@ -644,6 +729,45 @@ export type Database = {
           created_by?: string | null
           id?: string
           nome?: string
+        }
+        Relationships: []
+      }
+      unidade_valores: {
+        Row: {
+          area_privativa: number | null
+          area_total: number | null
+          bloco: string
+          id: string
+          id_empreendimento: string
+          tipo: string | null
+          unidade: string
+          vagas: number | null
+          valor_avaliacao: number | null
+          valor_venda: number | null
+        }
+        Insert: {
+          area_privativa?: number | null
+          area_total?: number | null
+          bloco: string
+          id?: string
+          id_empreendimento: string
+          tipo?: string | null
+          unidade: string
+          vagas?: number | null
+          valor_avaliacao?: number | null
+          valor_venda?: number | null
+        }
+        Update: {
+          area_privativa?: number | null
+          area_total?: number | null
+          bloco?: string
+          id?: string
+          id_empreendimento?: string
+          tipo?: string | null
+          unidade?: string
+          vagas?: number | null
+          valor_avaliacao?: number | null
+          valor_venda?: number | null
         }
         Relationships: []
       }
@@ -818,6 +942,9 @@ export type CompositeTypes<
     : never
 
 export const Constants = {
+  graphql_public: {
+    Enums: {},
+  },
   public: {
     Enums: {
       app_role: ["admin", "gerente", "corretor"],

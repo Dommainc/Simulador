@@ -56,6 +56,95 @@ const EC: Record<number, string> = {
   5: "Viúvo",
 };
 
+/**
+ * O CVCRM não documenta o nome do campo que identifica o corretor dono do
+ * pré-cadastro. Tentamos os nomes plausíveis e registramos o objeto recebido,
+ * para confirmar o campo real na primeira consulta em produção.
+ */
+function extrairIdCorretor(pre: any): string | null {
+  const c = pre?.corretor;
+  if (!c) return null;
+  const bruto =
+    c.id ?? c.idcorretor ?? c.id_corretor ?? c.idCorretor ??
+    c.corretor_id ?? c.codigo ?? c.codigo_corretor ?? null;
+  if (bruto === null || bruto === undefined || String(bruto).trim() === "") return null;
+  return String(bruto).trim();
+}
+
+interface DecisaoAcesso {
+  permitido: boolean;
+  papel: string;
+  corretorUsuario: string | null;
+  corretorPreCadastro: string | null;
+  motivo: string;
+}
+
+/**
+ * Decide se o usuário logado pode consultar este pré-cadastro.
+ *   admin    → sem restrição
+ *   gerente  → apenas pré-cadastros de corretores do seu time
+ *   corretor → apenas os vinculados a ele
+ *   sem dono → negado (não entregamos dado pessoal de origem indefinida)
+ */
+async function autorizarPreCadastro(sb: any, userId: string, pre: any): Promise<DecisaoAcesso> {
+  const corretorPreCadastro = extrairIdCorretor(pre);
+  console.log("[cv-crm-lookup][autorizacao] corretor recebido do CVCRM:", JSON.stringify(pre?.corretor ?? null));
+
+  const { data: papeis } = await sb.from("user_roles").select("role").eq("user_id", userId);
+  const lista = (papeis ?? []).map((r: any) => r.role);
+  const papel = lista.includes("admin") ? "admin" : lista.includes("gerente") ? "gerente" : "corretor";
+
+  if (papel === "admin") {
+    return { permitido: true, papel, corretorUsuario: null, corretorPreCadastro, motivo: "admin sem restricao" };
+  }
+
+  if (!corretorPreCadastro) {
+    return { permitido: false, papel, corretorUsuario: null, corretorPreCadastro, motivo: "pre-cadastro sem corretor definido" };
+  }
+
+  const { data: perfil } = await sb
+    .from("profiles").select("cvcrm_corretor_id, cvcrm_idtime")
+    .eq("user_id", userId).maybeSingle();
+  const corretorUsuario = perfil?.cvcrm_corretor_id ?? null;
+
+  if (papel === "corretor") {
+    if (!corretorUsuario) {
+      return { permitido: false, papel, corretorUsuario, corretorPreCadastro, motivo: "usuario sem cvcrm_corretor_id vinculado" };
+    }
+    const ok = corretorUsuario === corretorPreCadastro;
+    return {
+      permitido: ok, papel, corretorUsuario, corretorPreCadastro,
+      motivo: ok ? "corretor e o dono" : "pre-cadastro de outro corretor",
+    };
+  }
+
+  // Gerente: liberado quando o dono do pré-cadastro está no mesmo time que ele.
+  //
+  // O time vem do próprio CVCRM (campo idtime do corretor, espelhado pela
+  // sincronização) em vez das tabelas locais de times. Assim a permissão segue a
+  // estrutura real da operação, sem depender de o cadastro daqui estar em dia.
+  const timeDoGerente = perfil?.cvcrm_idtime ?? null;
+  if (!timeDoGerente) {
+    return { permitido: false, papel, corretorUsuario, corretorPreCadastro, motivo: "gerente sem time no CVCRM" };
+  }
+
+  // Quem é o dono do pré-cadastro dentro do simulador?
+  const { data: donoPerfil } = await sb
+    .from("profiles").select("cvcrm_idtime")
+    .eq("cvcrm_corretor_id", corretorPreCadastro).maybeSingle();
+
+  const timeDoDono = donoPerfil?.cvcrm_idtime ?? null;
+  if (!timeDoDono) {
+    return { permitido: false, papel, corretorUsuario, corretorPreCadastro, motivo: "dono do pre-cadastro sem time conhecido" };
+  }
+
+  const ok = timeDoDono === timeDoGerente;
+  return {
+    permitido: ok, papel, corretorUsuario, corretorPreCadastro,
+    motivo: ok ? "mesmo time do gerente" : "corretor de outro time",
+  };
+}
+
 serve(async (req) => {
   const origin = req.headers.get("origin") ?? "";
   const corsHeaders = getCorsHeaders(origin);
@@ -137,6 +226,35 @@ serve(async (req) => {
       return new Response(JSON.stringify({ error: "Pré-cadastro não encontrado" }), {
         status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
+    }
+
+    // ── Autorização ──────────────────────────────────────────────────────────
+    // A verificação roda aqui, no servidor, e não na tela: se ficasse no
+    // frontend os dados pessoais do cliente (CPF, RG, renda) já teriam sido
+    // entregues ao navegador e apareceriam na aba de rede do DevTools.
+    const decisao = await autorizarPreCadastro(supabaseClient, user.id, pre);
+    if (!decisao.permitido) {
+      // Enquanto PRECADASTRO_ENFORCE não for "true", opera em modo observação:
+      // registra quem seria bloqueado sem interromper a operação. Serve para
+      // preencher o cvcrm_corretor_id de todos os corretores com segurança
+      // antes de a regra passar a valer de fato.
+      const bloqueando = (Deno.env.get("PRECADASTRO_ENFORCE") ?? "false").toLowerCase() === "true";
+      console.log(
+        `[cv-crm-lookup][autorizacao] ${bloqueando ? "BLOQUEADO" : "OBSERVACAO"}` +
+        ` user=${user.id} papel=${decisao.papel}` +
+        ` corretorUsuario=${decisao.corretorUsuario ?? "(nao vinculado)"}` +
+        ` corretorPreCadastro=${decisao.corretorPreCadastro ?? "(sem dono)"}` +
+        ` motivo="${decisao.motivo}"`
+      );
+      if (bloqueando) {
+        return new Response(
+          JSON.stringify({
+            error: "Este pré-cadastro pertence a outro corretor.",
+            code: "NAO_AUTORIZADO",
+          }),
+          { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
     }
 
     const c = pre.cliente ?? {};

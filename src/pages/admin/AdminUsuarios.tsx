@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -42,6 +42,9 @@ interface UserRow {
   created_at: string;
   is_blocked: boolean;
   is_aprovador: boolean;
+  /** Time no CVCRM. Define quais pre-cadastros o gerente enxerga. */
+  cvcrm_idtime: string | null;
+  cvcrm_time_nome: string | null;
 }
 
 const ROLE_LABELS: Record<string, string> = {
@@ -58,6 +61,9 @@ export default function AdminUsuarios() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [resettingUserId, setResettingUserId] = useState<string | null>(null);
   const [togglingUserId, setTogglingUserId] = useState<string | null>(null);
+  const [timesCvcrm, setTimesCvcrm] = useState<{ idtime: string; nome: string; corretores: number }[]>([]);
+  const [carregandoTimes, setCarregandoTimes] = useState(false);
+  const [salvandoTime, setSalvandoTime] = useState<string | null>(null);
 
   const [newEmail, setNewEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -81,6 +87,8 @@ export default function AdminUsuarios() {
           created_at: p.created_at,
           is_blocked: (p as any).is_blocked ?? false,
           is_aprovador: (p as any).is_aprovador ?? false,
+          cvcrm_idtime: (p as any).cvcrm_idtime ?? null,
+          cvcrm_time_nome: (p as any).cvcrm_time_nome ?? null,
         };
       }).filter((u) => u.role === 'admin' || u.role === 'gerente');
 
@@ -166,6 +174,60 @@ export default function AdminUsuarios() {
       toast({ title: `Erro`, description: getUserFriendlyError(error), variant: 'destructive' });
     } finally {
       setTogglingUserId(null);
+    }
+  }
+
+  // Times do CVCRM para o seletor. Vem da edge function porque a rota de
+  // listagem de times do CVCRM devolve 405 — os times sao derivados do cadastro
+  // de corretores, que traz idtime em cada registro.
+  const carregarTimes = useCallback(async () => {
+    setCarregandoTimes(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const { data, error } = await supabase.functions.invoke('cv-crm-sync', {
+        body: { action: 'listar-times' },
+        headers: session?.access_token ? { Authorization: 'Bearer ' + session.access_token } : {},
+      });
+      if (error) throw error;
+      setTimesCvcrm((data as any)?.times ?? []);
+    } catch {
+      // Sem a lista, o seletor fica vazio e o admin percebe — nao vale interromper
+      // o carregamento da pagina inteira por causa disso.
+      setTimesCvcrm([]);
+    } finally {
+      setCarregandoTimes(false);
+    }
+  }, []);
+
+  useEffect(() => { carregarTimes(); }, [carregarTimes]);
+
+  /**
+   * Gerentes nao existem como corretores no CVCRM (sao "usuarios" do time, e esse
+   * cadastro nao traz e-mail), entao a sincronizacao por e-mail nao alcanca eles.
+   * O time e atribuido aqui, a mao, e a regra de acesso ao pre-cadastro usa esse
+   * valor para liberar os pre-cadastros da equipe.
+   */
+  async function salvarTimeGerente(userId: string, valor: string) {
+    const semTime = valor === 'sem-time';
+    const time = timesCvcrm.find((t) => t.idtime === valor);
+    setSalvandoTime(userId);
+    try {
+      const { error } = await (supabase as any)
+        .from('profiles')
+        .update({
+          cvcrm_idtime: semTime ? null : valor,
+          cvcrm_time_nome: semTime ? null : (time?.nome ?? null),
+        })
+        .eq('user_id', userId);
+      if (error) throw error;
+      setUsers((prev) => prev.map((u) => u.user_id === userId
+        ? { ...u, cvcrm_idtime: semTime ? null : valor, cvcrm_time_nome: semTime ? null : (time?.nome ?? null) }
+        : u));
+      toast({ title: semTime ? 'Time removido' : 'Time vinculado ao gerente' });
+    } catch (error: any) {
+      toast({ title: 'Erro ao vincular time', description: getUserFriendlyError(error), variant: 'destructive' });
+    } finally {
+      setSalvandoTime(null);
     }
   }
 
@@ -275,6 +337,7 @@ export default function AdminUsuarios() {
                 <TableHead className="font-semibold">E-mail</TableHead>
                 <TableHead className="font-semibold">Perfil</TableHead>
                 <TableHead className="font-semibold">Status</TableHead>
+                <TableHead className="font-semibold">Time no CVCRM</TableHead>
                 <TableHead className="font-semibold">Aprovador</TableHead>
                 <TableHead className="font-semibold">Cadastro</TableHead>
                 <TableHead className="text-right font-semibold">Ações</TableHead>
@@ -283,7 +346,7 @@ export default function AdminUsuarios() {
             <TableBody>
               {users.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center py-12 text-muted-foreground">
+                  <TableCell colSpan={8} className="text-center py-12 text-muted-foreground">
                     <Users className="h-8 w-8 mx-auto mb-2 opacity-30" />
                     Nenhum usuário cadastrado
                   </TableCell>
@@ -315,6 +378,29 @@ export default function AdminUsuarios() {
                       <Badge variant="destructive" className="text-xs">Bloqueado</Badge>
                     ) : (
                       <Badge className="text-xs bg-emerald-100 text-emerald-700 border-0 hover:bg-emerald-100">Ativo</Badge>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    {user.role === 'gerente' ? (
+                      <Select
+                        value={user.cvcrm_idtime ?? 'sem-time'}
+                        onValueChange={(v) => salvarTimeGerente(user.user_id, v)}
+                        disabled={salvandoTime === user.user_id || carregandoTimes}
+                      >
+                        <SelectTrigger className="h-8 w-56 text-xs">
+                          <SelectValue placeholder={carregandoTimes ? 'Carregando…' : 'Selecione o time'} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="sem-time">Sem time</SelectItem>
+                          {timesCvcrm.map((t) => (
+                            <SelectItem key={t.idtime} value={t.idtime}>
+                              {t.nome} ({t.corretores})
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">—</span>
                     )}
                   </TableCell>
                   <TableCell>

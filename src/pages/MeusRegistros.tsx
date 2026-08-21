@@ -89,23 +89,32 @@ const MeusRegistros = () => {
   // assíncrona e dispara um segundo fetch; sem isso a resposta antiga pode chegar por último)
   const requestSeq = useRef(0);
 
-  /** Ids dos usuários cujas simulações o gerente pode ver: ele mesmo + corretores do seu time */
+  /**
+   * Ids dos usuários cujas simulações o gerente pode ver: ele mesmo + corretores do seu time.
+   *
+   * O time vem do CVCRM (`profiles.cvcrm_idtime`), que é a fonte da verdade — o mesmo
+   * critério usado na autorização de pré-cadastro. As tabelas locais `teams`/`team_members`
+   * não são mais consultadas.
+   *
+   * Gerente sem time atribuído vê apenas as próprias simulações: na dúvida sobre a qual
+   * time alguém pertence, não se amplia o acesso a dado pessoal de cliente.
+   */
   const fetchTeamUserIds = useCallback(async (gerenteId: string): Promise<string[]> => {
-    const { data: myTeams } = await (supabase as any)
-      .from('team_members')
-      .select('team_id')
+    const { data: eu } = await supabase
+      .from('profiles')
+      .select('cvcrm_idtime')
       .eq('user_id', gerenteId)
-      .eq('role', 'gerente');
+      .maybeSingle();
 
-    const teamIds = (myTeams ?? []).map((t: any) => t.team_id).filter(Boolean);
-    if (teamIds.length === 0) return [gerenteId];
+    const idtime = eu?.cvcrm_idtime;
+    if (!idtime) return [gerenteId];
 
-    const { data: members } = await (supabase as any)
-      .from('team_members')
+    const { data: membros } = await supabase
+      .from('profiles')
       .select('user_id')
-      .in('team_id', teamIds);
+      .eq('cvcrm_idtime', idtime);
 
-    const ids = (members ?? []).map((m: any) => m.user_id).filter(Boolean);
+    const ids = (membros ?? []).map((m) => m.user_id).filter(Boolean);
     return [...new Set([gerenteId, ...ids])];
   }, []);
 

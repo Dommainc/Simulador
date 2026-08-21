@@ -29,6 +29,7 @@ interface UseManualFlowEditorReturn {
   addRow: (row: ManualFlowRow) => void;
   redistributeBalance: (month: number) => void;
   resetToAutomatic: () => void;
+  syncEncargosAutomaticos: (novoOriginal: ProSolutoFlowRow[]) => void;
   balanceSummary: {
     totalProSolutoToPay: number;
     sumOfManualPayments: number;
@@ -73,6 +74,35 @@ export function useManualFlowEditor({
     }
     setIsManualModeInternal(value);
   }, [isManualMode, originalFlow, manualFlow.length]);
+
+  /**
+   * Ressincroniza as colunas que o sistema calcula (taxa de obra, prestação de
+   * financiamento, datas e evolução) preservando o que o corretor digitou na
+   * coluna Entrada.
+   *
+   * Necessário porque o fluxo manual é uma cópia: se o empreendimento for trocado
+   * numa etapa anterior, o cronograma de obra muda e a taxa de obra copiada
+   * ficaria desatualizada, sem nenhum sinal na tela.
+   */
+  const syncEncargosAutomaticos = useCallback((novoOriginal: ProSolutoFlowRow[]) => {
+    setManualFlow(prev => {
+      if (prev.length === 0) return prev;
+
+      const digitadoPorMes = new Map(
+        prev.map(r => [r.month, { proSoluto: r.manualProSoluto, notas: r.manualNotes }])
+      );
+
+      return novoOriginal.map(row => {
+        const digitado = digitadoPorMes.get(row.month);
+        return {
+          ...row,
+          manualProSoluto: digitado?.proSoluto ?? 0,
+          manualConstructionFee: row.constructionFee,
+          manualNotes: digitado?.notas ?? (row.notes || ''),
+        };
+      });
+    });
+  }, []);
   const updateRow = useCallback((
     month: number,
     field: 'proSoluto' | 'constructionFee' | 'notes',
@@ -183,6 +213,7 @@ export function useManualFlowEditor({
     addRow,
     redistributeBalance,
     resetToAutomatic,
+    syncEncargosAutomaticos,
     balanceSummary,
     hasUnsavedChanges,
     getDisplayFlow,

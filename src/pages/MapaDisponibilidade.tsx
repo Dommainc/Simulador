@@ -137,7 +137,7 @@ export default function MapaDisponibilidade() {
                         // Usa `mapa` (e não `mapaRaw`) para o PDF refletir o que o
                         // usuário vê na tela — corretor não enxerga status bloqueada.
                         const allUnidades = (mapa?.blocos ?? []).flatMap((b) =>
-                          b.unidades.map((u) => ({ bloco: b.nome, unidade: u.unidade, status: u.status }))
+                          b.unidades.map((u) => ({ bloco: b.bloco, unidade: u.unidade, status: u.status }))
                         );
                         exportMapaValoresPdf(empNome, allUnidades, valores);
                       }}

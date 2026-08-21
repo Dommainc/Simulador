@@ -104,6 +104,14 @@ export function SummaryStep({ actionsRef, initialSimulationId }: SummaryStepProp
     ? manualFlowState.flow
     : (contextAutoFlow ?? autoFlow);
 
+  // Saldo em aberto: como o parcelamento da entrada é preenchido manualmente, o
+  // que importa é a diferença entre o pró-soluto devido e a soma digitada no
+  // fluxo — e não o residualBalance devolvido pelo gerador, que hoje equivale ao
+  // pró-soluto inteiro (nada é distribuído automaticamente).
+  const somaDigitada = flow.reduce((s: number, r: any) => s + (r.proSolutoPayment || 0), 0);
+  const saldoEmAberto = Math.max(0, summary.proSolutoReal - somaDigitada);
+  const temSaldoEmAberto = saldoEmAberto > 0.01;
+
   // Income commitment check – block PDF if over limit
   const entryPayments = flow.slice(0, simulation_params.entry_term_months);
   const totals = entryPayments.map((p: any) => p.total).filter((t: number) => t > 0);
@@ -153,8 +161,8 @@ export function SummaryStep({ actionsRef, initialSimulationId }: SummaryStepProp
         monthlyIncomeCeiling,
         commitmentPercentage,
         totalFamilyIncome: totalIncome,
-        hasResidualBalance: manualFlowState?.isManualMode ? false : hasResidualBalance,
-        residualBalance: manualFlowState?.isManualMode ? 0 : residualBalance,
+        hasResidualBalance: temSaldoEmAberto,
+        residualBalance: saldoEmAberto,
         hasGuarantor: simulation_params.has_guarantor,
         guarantorName: simulation_params.guarantor_name,
         guarantorEmail: simulation_params.guarantor_email,
@@ -210,8 +218,8 @@ export function SummaryStep({ actionsRef, initialSimulationId }: SummaryStepProp
           totalFamilyIncome: totalIncome,
           monthlyIncomeCeiling,
           commitmentPercentage,
-          hasResidualBalance,
-          residualBalance,
+          hasResidualBalance: temSaldoEmAberto,
+          residualBalance: saldoEmAberto,
           isManualMode: !!manualFlowState?.isManualMode,
         } as any,
       };
@@ -632,10 +640,10 @@ export function SummaryStep({ actionsRef, initialSimulationId }: SummaryStepProp
                  <span className="text-muted-foreground">Teto Mensal Ideal ({commitmentPercentage}%)</span>
                  <span className="font-mono">{formatCurrency(monthlyIncomeCeiling)}</span>
               </div>
-              {hasResidualBalance && (
+              {temSaldoEmAberto && (
                 <div className="flex justify-between text-destructive">
-                  <span>Saldo Residual</span>
-                  <span className="font-mono font-bold">{formatCurrency(residualBalance)}</span>
+                  <span>Saldo a distribuir</span>
+                  <span className="font-mono font-bold">{formatCurrency(saldoEmAberto)}</span>
                 </div>
               )}
             </CardContent>

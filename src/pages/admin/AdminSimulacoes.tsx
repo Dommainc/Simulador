@@ -37,6 +37,8 @@ import { ptBR } from 'date-fns/locale';
 import { generatePaymentFlowPdf } from '@/lib/pdfGenerator';
 import { calculateTotalFamilyIncome } from '@/lib/calculations';
 import { useToast } from '@/hooks/use-toast';
+import { useAuth } from '@/contexts/AuthContext';
+import { patchAprovar, patchRejeitar, patchEnviarParaAprovacao } from '@/lib/simulacaoStatus';
 
 interface SimulacaoRow {
   id: string;
@@ -49,6 +51,8 @@ interface SimulacaoRow {
   dados_completos: any;
   status: string;
   motivo_rejeicao: string | null;
+  aprovado_por: string | null;
+  aprovado_em: string | null;
   corretor_nome?: string;
 }
 
@@ -61,6 +65,7 @@ const STATUS_META: Record<string, { label: string; className: string }> = {
 
 export default function AdminSimulacoes() {
   const { toast } = useToast();
+  const { user } = useAuth();
   const [simulacoes, setSimulacoes] = useState<SimulacaoRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [filterCliente, setFilterCliente] = useState('');
@@ -76,12 +81,13 @@ export default function AdminSimulacoes() {
 
   async function handleEnviarAprovacao(id: string) {
     try {
+      const patch = patchEnviarParaAprovacao();
       const { error } = await supabase
         .from('simulacoes')
-        .update({ status: 'aguardando_aprovacao' })
+        .update(patch)
         .eq('id', id);
       if (error) throw error;
-      patchStatus(id, { status: 'aguardando_aprovacao' });
+      patchStatus(id, patch);
       toast({ title: 'Enviada para aprovação' });
     } catch {
       toast({ title: 'Erro', description: 'Não foi possível enviar para aprovação.', variant: 'destructive', duration: 5000 });
@@ -89,14 +95,19 @@ export default function AdminSimulacoes() {
   }
 
   async function handleAprovar(id: string) {
+    if (!user) {
+      toast({ title: 'Sessão expirada', description: 'Entre novamente para aprovar.', variant: 'destructive', duration: 5000 });
+      return;
+    }
     setActionLoading(true);
     try {
+      const patch = patchAprovar(user.id);
       const { error } = await supabase
         .from('simulacoes')
-        .update({ status: 'aprovada', aprovado_em: new Date().toISOString() } as any)
+        .update(patch)
         .eq('id', id);
       if (error) throw error;
-      patchStatus(id, { status: 'aprovada' });
+      patchStatus(id, patch);
       toast({ title: 'Simulação aprovada', description: 'O PDF oficial já pode ser gerado.' });
     } catch {
       toast({ title: 'Erro ao aprovar', description: 'Não foi possível aprovar a simulação.', variant: 'destructive', duration: 5000 });
@@ -114,13 +125,13 @@ export default function AdminSimulacoes() {
     }
     setActionLoading(true);
     try {
-      const motivo = motivoRejeicao.trim();
+      const patch = patchRejeitar(motivoRejeicao.trim());
       const { error } = await supabase
         .from('simulacoes')
-        .update({ status: 'rejeitada', motivo_rejeicao: motivo })
+        .update(patch)
         .eq('id', rejectTarget);
       if (error) throw error;
-      patchStatus(rejectTarget, { status: 'rejeitada', motivo_rejeicao: motivo });
+      patchStatus(rejectTarget, patch);
       toast({ title: 'Simulação rejeitada', description: 'O motivo foi registrado.' });
     } catch {
       toast({ title: 'Erro ao rejeitar', description: 'Não foi possível rejeitar a simulação.', variant: 'destructive', duration: 5000 });
@@ -139,7 +150,7 @@ export default function AdminSimulacoes() {
     try {
       const { data: sims } = await supabase
         .from('simulacoes')
-        .select('id, created_at, user_id, cliente_nome, empreendimento, valor_venda, pro_soluto_final, dados_completos, status, motivo_rejeicao')
+        .select('id, created_at, user_id, cliente_nome, empreendimento, valor_venda, pro_soluto_final, dados_completos, status, motivo_rejeicao, aprovado_por, aprovado_em')
         .order('created_at', { ascending: false });
 
       const { data: profiles } = await supabase

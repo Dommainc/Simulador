@@ -33,6 +33,7 @@ import { Loader2, UserPlus, Trash2, KeyRound, ShieldBan, ShieldCheck, Users, Use
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { getUserFriendlyError } from '@/lib/errorHandler';
+import { useAuth } from '@/contexts/AuthContext';
 
 interface UserRow {
   user_id: string;
@@ -53,14 +54,37 @@ const ROLE_LABELS: Record<string, string> = {
   corretor: 'Corretor',
 };
 
+/**
+ * Extrai a mensagem que a edge function devolveu no corpo.
+ *
+ * Em respostas não-2xx o supabase-js entrega um FunctionsHttpError e descarta o
+ * corpo — `data` vem nulo. Sem isto, uma recusa explicada ("é o único
+ * administrador ativo") chegaria ao admin como "Operação falhou. Tente novamente."
+ */
+async function mensagemDoServidor(error: any): Promise<string | null> {
+  try {
+    const resposta = error?.context;
+    if (resposta && typeof resposta.json === 'function') {
+      const corpo = await resposta.clone().json();
+      if (typeof corpo?.error === 'string') return corpo.error;
+    }
+  } catch {
+    // Corpo ausente ou não-JSON: cai no tratamento genérico do chamador.
+  }
+  return null;
+}
+
 export default function AdminUsuarios() {
   const { toast } = useToast();
+  const { user: usuarioAtual } = useAuth();
   const [users, setUsers] = useState<UserRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isCreating, setIsCreating] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [resettingUserId, setResettingUserId] = useState<string | null>(null);
   const [togglingUserId, setTogglingUserId] = useState<string | null>(null);
+  const [salvandoPapel, setSalvandoPapel] = useState<string | null>(null);
+  const [salvandoAprovador, setSalvandoAprovador] = useState<string | null>(null);
   const [timesCvcrm, setTimesCvcrm] = useState<{ idtime: string; nome: string; corretores: number }[]>([]);
   const [carregandoTimes, setCarregandoTimes] = useState(false);
   const [salvandoTime, setSalvandoTime] = useState<string | null>(null);
@@ -85,10 +109,10 @@ export default function AdminUsuarios() {
           email: p.email,
           role: userRole?.role || 'corretor',
           created_at: p.created_at,
-          is_blocked: (p as any).is_blocked ?? false,
-          is_aprovador: (p as any).is_aprovador ?? false,
-          cvcrm_idtime: (p as any).cvcrm_idtime ?? null,
-          cvcrm_time_nome: (p as any).cvcrm_time_nome ?? null,
+          is_blocked: p.is_blocked ?? false,
+          is_aprovador: p.is_aprovador ?? false,
+          cvcrm_idtime: p.cvcrm_idtime ?? null,
+          cvcrm_time_nome: p.cvcrm_time_nome ?? null,
         };
       }).filter((u) => u.role === 'admin' || u.role === 'gerente');
 
@@ -120,14 +144,39 @@ export default function AdminUsuarios() {
     }
   }
 
+  /**
+   * Passa pela edge function em vez de gravar direto em `user_roles`.
+   *
+   * A escrita direta funcionava (a policy "Admins can manage roles" permite), mas
+   * contornava as travas de último-administrador e auto-rebaixamento que só existem
+   * no servidor. Havia dois caminhos para a mesma operação, e o do servidor —
+   * a ação `update-role` — estava sem nenhum chamador.
+   */
   async function handleRoleChange(userId: string, role: string) {
+    const anterior = users.find((u) => u.user_id === userId)?.role;
+    if (anterior === role) return;
+
+    setSalvandoPapel(userId);
+    // Otimista, com reversão: o select já mudou visualmente ao ser clicado.
+    setUsers((prev) => prev.map((u) => (u.user_id === userId ? { ...u, role } : u)));
     try {
-      const { error } = await supabase.from('user_roles').update({ role } as any).eq('user_id', userId);
-      if (error) throw error;
-      setUsers((prev) => prev.map((u) => (u.user_id === userId ? { ...u, role } : u)));
+      const response = await supabase.functions.invoke('admin-users', {
+        body: { action: 'update-role', user_id: userId, role },
+      });
+      if (response.error) throw response.error;
+      if (response.data?.error) throw new Error(response.data.error);
       toast({ title: 'Perfil atualizado!' });
     } catch (error: any) {
-      toast({ title: 'Erro ao atualizar', description: getUserFriendlyError(error), variant: 'destructive' });
+      setUsers((prev) => prev.map((u) => (u.user_id === userId ? { ...u, role: anterior ?? u.role } : u)));
+      const doServidor = await mensagemDoServidor(error);
+      toast({
+        title: 'Erro ao atualizar',
+        description: doServidor ?? getUserFriendlyError(error),
+        variant: 'destructive',
+        duration: 6000,
+      });
+    } finally {
+      setSalvandoPapel(null);
     }
   }
 
@@ -140,7 +189,13 @@ export default function AdminUsuarios() {
       setUsers((prev) => prev.filter((u) => u.user_id !== userId));
       toast({ title: 'Usuário excluído!' });
     } catch (error: any) {
-      toast({ title: 'Erro ao excluir', description: getUserFriendlyError(error), variant: 'destructive' });
+      const doServidor = await mensagemDoServidor(error);
+      toast({
+        title: 'Erro ao excluir',
+        description: doServidor ?? getUserFriendlyError(error),
+        variant: 'destructive',
+        duration: 6000,
+      });
     }
   }
 
@@ -171,7 +226,13 @@ export default function AdminUsuarios() {
       setUsers((prev) => prev.map((u) => (u.user_id === userId ? { ...u, is_blocked: newState } : u)));
       toast({ title: newState ? 'Usuário bloqueado!' : 'Usuário desbloqueado!' });
     } catch (error: any) {
-      toast({ title: `Erro`, description: getUserFriendlyError(error), variant: 'destructive' });
+      const doServidor = await mensagemDoServidor(error);
+      toast({
+        title: 'Erro',
+        description: doServidor ?? getUserFriendlyError(error),
+        variant: 'destructive',
+        duration: 6000,
+      });
     } finally {
       setTogglingUserId(null);
     }
@@ -212,7 +273,7 @@ export default function AdminUsuarios() {
     const time = timesCvcrm.find((t) => t.idtime === valor);
     setSalvandoTime(userId);
     try {
-      const { error } = await (supabase as any)
+      const { error } = await supabase
         .from('profiles')
         .update({
           cvcrm_idtime: semTime ? null : valor,
@@ -231,9 +292,23 @@ export default function AdminUsuarios() {
     }
   }
 
+  /**
+   * Aprovador lê TODAS as simulações da base — é o que a policy simulacoes_select
+   * concede, sem recorte de time. Como isso alcança dado pessoal de cliente
+   * (nome, CPF, RG, renda em `dados_completos`), conceder passa por confirmação;
+   * revogar não, que é o lado seguro.
+   */
   async function toggleAprovador(userId: string, newValue: boolean) {
+    const alvo = users.find((u) => u.user_id === userId);
+    if (newValue && !confirm(
+      `Conceder permissão de aprovador a ${alvo?.full_name ?? 'este usuário'}?\n\n` +
+      'O aprovador passa a enxergar todas as simulações do sistema, incluindo os ' +
+      'dados pessoais dos clientes de qualquer time.'
+    )) return;
+
+    setSalvandoAprovador(userId);
     try {
-      const { error } = await (supabase as any)
+      const { error } = await supabase
         .from('profiles')
         .update({ is_aprovador: newValue })
         .eq('user_id', userId);
@@ -242,6 +317,8 @@ export default function AdminUsuarios() {
       toast({ title: newValue ? 'Usuário marcado como aprovador' : 'Permissão de aprovador removida' });
     } catch (error: any) {
       toast({ title: 'Erro', description: getUserFriendlyError(error), variant: 'destructive' });
+    } finally {
+      setSalvandoAprovador(null);
     }
   }
 
@@ -306,7 +383,9 @@ export default function AdminUsuarios() {
               </div>
               <div className="space-y-2">
                 <Label>Senha *</Label>
-                <Input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required minLength={6} placeholder="Mínimo 6 caracteres" />
+                {/* 8 e o minimo aceito pelo schema da edge function. Com 6 aqui, a
+                    tela aprovava a senha e o servidor recusava com "Dados inválidos". */}
+                <Input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required minLength={8} placeholder="Mínimo 8 caracteres" />
               </div>
               <div className="space-y-2">
                 <Label>Perfil de Acesso</Label>
@@ -351,7 +430,11 @@ export default function AdminUsuarios() {
                     Nenhum usuário cadastrado
                   </TableCell>
                 </TableRow>
-              ) : users.map((user) => (
+              ) : users.map((user) => {
+                // O servidor recusa de todo jeito; desabilitar aqui evita o clique
+                // que só produz erro e deixa a regra visível antes da tentativa.
+                const ehMinhaConta = user.user_id === usuarioAtual?.id;
+                return (
                 <TableRow key={user.user_id} className="hover:bg-muted/30">
                   <TableCell>
                     <div className="flex items-center gap-2.5">
@@ -363,8 +446,15 @@ export default function AdminUsuarios() {
                   </TableCell>
                   <TableCell className="text-muted-foreground text-sm">{user.email}</TableCell>
                   <TableCell>
-                    <Select value={user.role} onValueChange={(val) => handleRoleChange(user.user_id, val)}>
-                      <SelectTrigger className="w-36 h-8 text-xs">
+                    <Select
+                      value={user.role}
+                      onValueChange={(val) => handleRoleChange(user.user_id, val)}
+                      disabled={ehMinhaConta || salvandoPapel === user.user_id}
+                    >
+                      <SelectTrigger
+                        className="w-36 h-8 text-xs"
+                        title={ehMinhaConta ? 'Você não pode alterar o próprio perfil de acesso' : undefined}
+                      >
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -407,6 +497,7 @@ export default function AdminUsuarios() {
                     <Switch
                       checked={user.is_aprovador}
                       onCheckedChange={(v) => toggleAprovador(user.user_id, v)}
+                      disabled={salvandoAprovador === user.user_id}
                       aria-label="Aprovador"
                     />
                   </TableCell>
@@ -424,20 +515,25 @@ export default function AdminUsuarios() {
                       </Button>
                       <Button variant="ghost" size="sm" className={`h-8 w-8 p-0 ${user.is_blocked ? 'text-emerald-600 hover:text-emerald-600' : 'text-amber-500 hover:text-amber-500'}`}
                         onClick={() => handleToggleBlock(user.user_id, user.is_blocked)}
-                        disabled={togglingUserId === user.user_id}
-                        title={user.is_blocked ? 'Desbloquear Usuário' : 'Bloquear Usuário'}>
+                        disabled={togglingUserId === user.user_id || (ehMinhaConta && !user.is_blocked)}
+                        title={ehMinhaConta && !user.is_blocked
+                          ? 'Você não pode bloquear a própria conta'
+                          : user.is_blocked ? 'Desbloquear Usuário' : 'Bloquear Usuário'}>
                         {togglingUserId === user.user_id
                           ? <Loader2 className="h-4 w-4 animate-spin" />
                           : user.is_blocked ? <ShieldCheck className="h-4 w-4" /> : <ShieldBan className="h-4 w-4" />}
                       </Button>
                       <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-destructive hover:text-destructive"
-                        onClick={() => handleDeleteUser(user.user_id)}>
+                        onClick={() => handleDeleteUser(user.user_id)}
+                        disabled={ehMinhaConta}
+                        title={ehMinhaConta ? 'Você não pode excluir a própria conta' : 'Excluir Usuário'}>
                         <Trash2 className="h-4 w-4" />
                       </Button>
                     </div>
                   </TableCell>
                 </TableRow>
-              ))}
+                );
+              })}
             </TableBody>
           </Table>
         </CardContent>

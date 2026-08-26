@@ -7,7 +7,17 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { Plus, Pencil, Trash2, Building2 } from 'lucide-react';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Plus, Pencil, Trash2, Building2, Loader2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -24,6 +34,9 @@ export default function AdminCCA() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<CCACompany | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const { toast } = useToast();
 
   const fetchCompanies = async () => {
@@ -44,6 +57,10 @@ export default function AdminCCA() {
       toast({ variant: 'destructive', title: 'Nome obrigatório', description: 'Informe o nome da empresa.' });
       return;
     }
+    // Sem esta trava, Enter no campo e clique no botão cadastram duas vezes.
+    if (isSaving) return;
+    setIsSaving(true);
+    try {
     if (editingId) {
       const { error } = await supabase.from('cca_companies').update({ name: name.trim() }).eq('id', editingId);
       if (error) { toast({ variant: 'destructive', title: 'Erro', description: 'Erro ao atualizar empresa.' }); return; }
@@ -57,6 +74,9 @@ export default function AdminCCA() {
     setEditingId(null);
     setName('');
     fetchCompanies();
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleEdit = (company: CCACompany) => {
@@ -65,8 +85,14 @@ export default function AdminCCA() {
     setDialogOpen(true);
   };
 
-  const handleDelete = async (id: string) => {
-    const { error } = await supabase.from('cca_companies').delete().eq('id', id);
+  // Única exclusão do painel que não pedia confirmação: um clique na lixeira já
+  // apagava a empresa. As demais telas do módulo usam AlertDialog — aqui também.
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    setIsDeleting(true);
+    const { error } = await supabase.from('cca_companies').delete().eq('id', deleteTarget.id);
+    setIsDeleting(false);
+    setDeleteTarget(null);
     if (error) {
       toast({ variant: 'destructive', title: 'Erro', description: 'Erro ao excluir empresa. Pode haver propostas vinculadas.' });
       return;
@@ -112,7 +138,8 @@ export default function AdminCCA() {
                   onKeyDown={(e) => e.key === 'Enter' && handleSave()}
                 />
               </div>
-              <Button onClick={handleSave} className="w-full">
+              <Button onClick={handleSave} className="w-full gap-2" disabled={isSaving}>
+                {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
                 {editingId ? 'Salvar Alterações' : 'Cadastrar'}
               </Button>
             </div>
@@ -160,7 +187,7 @@ export default function AdminCCA() {
                         <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleEdit(company)}>
                           <Pencil className="h-3.5 w-3.5" />
                         </Button>
-                        <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive" onClick={() => handleDelete(company.id)}>
+                        <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive" onClick={() => setDeleteTarget(company)}>
                           <Trash2 className="h-3.5 w-3.5" />
                         </Button>
                       </div>
@@ -172,6 +199,29 @@ export default function AdminCCA() {
           )}
         </CardContent>
       </Card>
+
+      <AlertDialog open={!!deleteTarget} onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir empresa CCA?</AlertDialogTitle>
+            <AlertDialogDescription>
+              <strong>{deleteTarget?.name}</strong> será removida permanentemente.
+              Propostas já vinculadas a ela impedem a exclusão.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isDeleting}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => { e.preventDefault(); handleDelete(); }}
+              disabled={isDeleting}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {isDeleting && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+              Excluir
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

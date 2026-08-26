@@ -36,6 +36,7 @@ import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { useToast } from '@/hooks/use-toast';
 import { generatePaymentFlowPdf } from '@/lib/pdfGenerator';
+import { patchAprovar, patchRejeitar } from '@/lib/simulacaoStatus';
 
 interface SimulacaoPendente {
   id: string;
@@ -100,10 +101,14 @@ const Aprovacoes = () => {
   };
 
   const handleAprovar = async (id: string) => {
+    if (!user) {
+      toast({ title: 'Sessão expirada', description: 'Entre novamente para aprovar.', variant: 'destructive', duration: 5000 });
+      return;
+    }
     try {
       const { error } = await supabase
         .from('simulacoes')
-        .update({ status: 'aprovada', aprovado_por: user?.id, aprovado_em: new Date().toISOString() })
+        .update(patchAprovar(user.id))
         .eq('id', id);
       if (error) throw error;
       setSimulacoes((prev) => prev.filter((s) => s.id !== id));
@@ -125,7 +130,7 @@ const Aprovacoes = () => {
     try {
       const { error } = await supabase
         .from('simulacoes')
-        .update({ status: 'rejeitada', motivo_rejeicao: motivoRejeicao.trim() })
+        .update(patchRejeitar(motivoRejeicao.trim()))
         .eq('id', rejectTarget);
       if (error) throw error;
       setSimulacoes((prev) => prev.filter((s) => s.id !== rejectTarget));

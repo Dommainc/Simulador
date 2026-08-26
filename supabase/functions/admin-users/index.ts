@@ -123,13 +123,18 @@ serve(async (req) => {
       );
     }
 
-    const { data: roleData } = await supabaseAdmin
+    // A tabela permite mais de um papel por usuario -- UNIQUE (user_id, role), nao
+    // UNIQUE (user_id). Com `.single()`, um admin que tivesse tambem a linha
+    // 'corretor' recebia erro e ficava trancado fora de todas as acoes
+    // administrativas. Perguntar pela linha 'admin' diretamente resolve.
+    const { data: adminRole } = await supabaseAdmin
       .from("user_roles")
       .select("role")
       .eq("user_id", user.id)
-      .single();
+      .eq("role", "admin")
+      .maybeSingle();
 
-    if (!roleData || roleData.role !== "admin") {
+    if (!adminRole) {
       return new Response(
         JSON.stringify({ error: "Unauthorized - admin only" }),
         { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 403 }
@@ -147,6 +152,89 @@ serve(async (req) => {
     }
     const validatedBody = parsed.data;
 
+    // --- Travas contra perda de acesso administrativo ---
+    //
+    // Um admin conseguia excluir, bloquear ou rebaixar a si mesmo, e o ultimo admin
+    // do sistema podia sumir -- deixando ninguem capaz de administrar nada. Nao ha
+    // tela de recuperacao para isso: so restaria mexer direto no banco.
+    //
+    // As duas regras sao independentes. Um admin nao age destrutivamente sobre a
+    // propria conta (mesmo havendo outros admins), e o ultimo admin nao pode ser
+    // removido (mesmo por outro admin).
+
+    const acoesDestrutivas = ["delete", "toggle-block", "update-role"];
+    const alvo = "user_id" in validatedBody ? validatedBody.user_id : null;
+
+    const negar = (mensagem: string) =>
+      new Response(
+        JSON.stringify({ error: mensagem }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 409 }
+      );
+
+    if (alvo && acoesDestrutivas.includes(validatedBody.action)) {
+      const ehSobreSiMesmo = alvo === user.id;
+
+      // Desbloquear a si mesmo e inofensivo -- e rebaixar-se nao, mesmo para 'admin'
+      // (seria no-op, mas deixar passar convida a confusao).
+      const perdeAcessoProprio =
+        validatedBody.action === "delete" ||
+        (validatedBody.action === "toggle-block" && validatedBody.is_blocked) ||
+        (validatedBody.action === "update-role" && validatedBody.role !== "admin");
+
+      if (ehSobreSiMesmo && perdeAcessoProprio) {
+        return negar(
+          "Você não pode excluir, bloquear ou rebaixar a própria conta de administrador. Peça a outro administrador."
+        );
+      }
+
+      // O alvo perde a condicao de admin nesta operacao?
+      const alvoDeixaDeSerAdmin =
+        validatedBody.action === "delete" ||
+        (validatedBody.action === "toggle-block" && validatedBody.is_blocked) ||
+        (validatedBody.action === "update-role" && validatedBody.role !== "admin");
+
+      if (alvoDeixaDeSerAdmin) {
+        const { data: alvoEhAdmin } = await supabaseAdmin
+          .from("user_roles")
+          .select("user_id")
+          .eq("user_id", alvo)
+          .eq("role", "admin")
+          .maybeSingle();
+
+        if (alvoEhAdmin) {
+          // Sem embed do PostgREST aqui: user_roles e profiles nao tem FK entre si
+          // (ambas apontam para auth.users), entao `profiles!inner(...)` falharia.
+          const { data: todosAdmins } = await supabaseAdmin
+            .from("user_roles")
+            .select("user_id")
+            .eq("role", "admin");
+
+          const outros = (todosAdmins ?? [])
+            .map((a: any) => a.user_id)
+            .filter((id: string) => id !== alvo);
+
+          // Bloqueados nao contam: um admin banido nao consegue administrar.
+          let restantes: string[] = [];
+          if (outros.length > 0) {
+            const { data: perfis } = await supabaseAdmin
+              .from("profiles")
+              .select("user_id, is_blocked")
+              .in("user_id", outros);
+
+            restantes = (perfis ?? [])
+              .filter((p: any) => p.is_blocked !== true)
+              .map((p: any) => p.user_id);
+          }
+
+          if (restantes.length === 0) {
+            return negar(
+              "Esta é a única conta de administrador ativa. Promova outro administrador antes de remover esta."
+            );
+          }
+        }
+      }
+    }
+
     switch (validatedBody.action) {
       case "create": {
         const { email, password, full_name, role } = validatedBody;
@@ -161,11 +249,27 @@ serve(async (req) => {
 
         if (authError) throw authError;
 
+        // O trigger on_auth_user_created ja inseriu a linha com 'corretor'. O erro
+        // deste update era descartado: quando ele falhava, a tela dizia "usuario
+        // criado" e o usuario ficava com o papel errado, sem ninguem perceber.
+        // Upsert em vez de update porque um trigger que nao rodou deixaria o update
+        // sem linha para alterar -- e sem erro nenhum.
         if (role !== "corretor" && authData.user) {
-          await supabaseAdmin
+          const { error: roleError } = await supabaseAdmin
             .from("user_roles")
-            .update({ role })
-            .eq("user_id", authData.user.id);
+            .upsert({ user_id: authData.user.id, role }, { onConflict: "user_id,role" });
+
+          if (roleError) {
+            // A conta existe mas ficou com o papel padrao. Dizer isso e melhor do
+            // que reportar sucesso e deixar a inconsistencia escondida.
+            return new Response(
+              JSON.stringify({
+                error: "Conta criada, mas o perfil de acesso não pôde ser aplicado. Ajuste o perfil na lista de usuários.",
+                user_id: authData.user.id,
+              }),
+              { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 500 }
+            );
+          }
         }
 
         return new Response(

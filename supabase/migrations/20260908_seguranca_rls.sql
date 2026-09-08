@@ -74,6 +74,14 @@ CREATE POLICY "simulacoes_update" ON public.simulacoes
     OR EXISTS (SELECT 1 FROM public.profiles WHERE user_id = auth.uid() AND is_aprovador = TRUE)
   );
 
+-- Policy legada da época em que o time vivia nas tabelas locais. Como policies
+-- permissivas se somam (OR), ela é uma SEGUNDA porta de acesso: um gerente
+-- listado em team_members alcançaria as simulações daquele time mesmo sem
+-- compartilhar o cvcrm_idtime, furando o recorte acima. A verificação em
+-- produção em 08/09/2026 encontrou 6 registros em team_members — não era código
+-- morto. Com o time unificado no CVCRM, esta policy sai.
+DROP POLICY IF EXISTS "Gerentes veem simulacoes do time" ON public.simulacoes;
+
 -- A policy de DELETE não muda: já era dono-com-rascunho ou admin.
 
 -- ════════════════════════════════════════════════════════════════════════

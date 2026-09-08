@@ -4,7 +4,6 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { CurrencyInput } from '@/components/ui/currency-input';
-import { Slider } from '@/components/ui/slider';
 import { Input } from '@/components/ui/input';
 import { Calendar, DollarSign, FileText, UserCheck, AlertTriangle } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -335,22 +334,9 @@ export function SimulationStep() {
                 Data atual do sistema (somente leitura)
               </p>
             </div>
-            <div className="space-y-2">
-              <Label>Prazo de parcelas Pró-soluto (meses) - Máx 52</Label>
-              <div className="flex items-center gap-4">
-                <Slider
-                  value={[Math.min(simulation_params.entry_term_months, 52)]}
-                  onValueChange={([val]) => updateParams({ entry_term_months: val })}
-                  min={1}
-                  max={52}
-                  step={1}
-                  className="flex-1"
-                />
-                <span className="w-12 text-center font-mono">
-                  {simulation_params.entry_term_months}
-                </span>
-              </div>
-            </div>
+            {/* O prazo de parcelas do pró-soluto deixou de ser configurado aqui: a
+                distribuição da entrada é toda manual, lançada na etapa Cálculos.
+                O prazo agora é consequência do que foi lançado, não uma meta prévia. */}
           </CardContent>
         </Card>
 

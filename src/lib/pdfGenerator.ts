@@ -3,6 +3,7 @@ import autoTable from 'jspdf-autotable';
 import type { ProSolutoFlowRow, ProSolutoSummary } from './proSolutoCalculations';
 import type { Client, Property, Intermediary } from '@/types/proposal';
 import { formatCurrency, formatDate, formatDateFull } from './calculations';
+import { ultimoMesComEntrada } from './parcelasEntrada';
 import logoIconUrl from '@/assets/logo_branca.png';
 import ativo19Url from '@/assets/ativo19.svg';
 import ativo20Url from '@/assets/ativo20.svg';
@@ -30,7 +31,6 @@ export interface PdfData {
   flow: ProSolutoFlowRow[];
   simulationDate: string;
   constructionMonths: number;
-  entryTermMonths: number;
   monthlyIncomeCeiling?: number;
   commitmentPercentage?: number;
   totalFamilyIncome?: number;
@@ -422,13 +422,16 @@ function renderPage1(doc: jsPDF, data: PdfData, logoIconData: string | null) {
   doc.setFontSize(11);
   doc.text(formatCurrency(summary.proSolutoReal), 188, ry + 8, { align: 'right' });
 
-  // Prazo info below card
+  // Prazo info below card — derivado do fluxo, não de um valor configurado: a
+  // entrada é toda manual, então o único "prazo" real é a última parcela lançada.
   ry += 16;
   doc.setFont('helvetica', 'italic');
   doc.setFontSize(8);
   doc.setTextColor(...TEXT_SEC);
+  const ultimaParcela = ultimoMesComEntrada(data.flow);
+  const prazoTexto = ultimaParcela !== null ? `${ultimaParcela} meses` : 'a combinar';
   doc.text(
-    `Prazo da Entrada: ${data.entryTermMonths} meses | Prazo da Obra: ${data.constructionMonths} meses`,
+    `Prazo da Entrada: ${prazoTexto} | Prazo da Obra: ${data.constructionMonths} meses`,
     16, ry
   );
 }

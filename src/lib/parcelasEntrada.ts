@@ -1,0 +1,186 @@
+/**
+ * Lançamento manual das parcelas de entrada (pró-soluto).
+ *
+ * A distribuição automática foi removida a pedido do comercial: quem monta o
+ * parcelamento da entrada é o corretor. Estas funções são o que ele usa para
+ * criar, alterar e limpar parcelas.
+ *
+ * Duas regras atravessam tudo aqui:
+ *
+ * 1. **O número do mês nunca muda.** Ele é a âncora entre a parcela e o
+ *    cronograma de obra. O `deleteRow` antigo renumerava as linhas ao excluir,
+ *    o que fazia a taxa de obra do mês 6 passar a valer como mês 5 e descolava
+ *    o cronograma inteiro do calendário real.
+ *
+ * 2. **Só a coluna Entrada é tocada.** Taxa de obra, prestação de financiamento,
+ *    datas e evolução continuam vindo do cálculo automático.
+ *
+ * São funções puras: recebem o fluxo, devolvem outro. Nada de React aqui.
+ */
+
+import type { ManualFlowRow } from '@/hooks/useManualFlowEditor';
+
+/** Valor lançado na Entrada de um mês, seja digitado ou herdado do cálculo. */
+function entradaDoMes(row: ManualFlowRow): number {
+  return row.manualProSoluto ?? row.proSolutoPayment ?? 0;
+}
+
+/** Recalcula total e comprometimento após mexer na Entrada. */
+function comNovaEntrada(
+  row: ManualFlowRow,
+  valor: number,
+  rendaFamiliar: number
+): ManualFlowRow {
+  const entrada = Math.round(valor * 100) / 100;
+  const taxaObra = row.manualConstructionFee ?? row.constructionFee ?? 0;
+  const financiamento = row.isFinancingInstallmentMonth ? (row.financingInstallment ?? 0) : 0;
+  const total = entrada + taxaObra + financiamento;
+
+  return {
+    ...row,
+    manualProSoluto: entrada,
+    total,
+    incomeCommitmentPercentage: rendaFamiliar > 0 ? (total / rendaFamiliar) * 100 : 0,
+  };
+}
+
+export interface ParametrosSerie {
+  valor: number;
+  mesInicial: number;
+  quantidade: number;
+}
+
+export interface ResultadoSerie {
+  fluxo: ManualFlowRow[];
+  /** Meses que já tinham parcela e foram substituídos. */
+  mesesSubstituidos: number[];
+  /** Meses da série que não existem no horizonte do fluxo e foram ignorados. */
+  mesesForaDoHorizonte: number[];
+}
+
+/**
+ * Meses que a série ocupará, antes de aplicar.
+ *
+ * Serve para o diálogo avisar "3 meses já têm parcela e serão substituídos"
+ * antes de o corretor confirmar — substituir sem aviso apagaria trabalho.
+ */
+export function conflitosDaSerie(
+  fluxo: ManualFlowRow[],
+  { mesInicial, quantidade }: Pick<ParametrosSerie, 'mesInicial' | 'quantidade'>
+): number[] {
+  const alvo = new Set<number>();
+  for (let i = 0; i < quantidade; i++) alvo.add(mesInicial + i);
+
+  return fluxo
+    .filter((row) => alvo.has(row.month) && entradaDoMes(row) > 0)
+    .map((row) => row.month);
+}
+
+/**
+ * Cria uma série de parcelas de valor constante.
+ *
+ * O caso comum do parcelamento de entrada — "R$ 1.000 do mês 1 ao 20" — em uma
+ * ação só. Valores diferentes por faixa se montam com duas séries; um construtor
+ * de faixas foi descartado até se saber se isso acontece na prática.
+ *
+ * Substitui o que houver nos meses cobertos, e relata quais eram.
+ */
+export function criarSerie(
+  fluxo: ManualFlowRow[],
+  { valor, mesInicial, quantidade }: ParametrosSerie,
+  rendaFamiliar: number
+): ResultadoSerie {
+  const mesesSubstituidos = conflitosDaSerie(fluxo, { mesInicial, quantidade });
+
+  const alvo = new Set<number>();
+  for (let i = 0; i < quantidade; i++) alvo.add(mesInicial + i);
+
+  const existentes = new Set(fluxo.map((r) => r.month));
+  const mesesForaDoHorizonte = [...alvo].filter((m) => !existentes.has(m)).sort((a, b) => a - b);
+
+  const novo = fluxo.map((row) =>
+    alvo.has(row.month) ? comNovaEntrada(row, valor, rendaFamiliar) : row
+  );
+
+  return { fluxo: novo, mesesSubstituidos, mesesForaDoHorizonte };
+}
+
+/** Define a Entrada de um mês específico — os reforços pontuais. */
+export function definirParcela(
+  fluxo: ManualFlowRow[],
+  mes: number,
+  valor: number,
+  rendaFamiliar: number
+): ManualFlowRow[] {
+  return fluxo.map((row) => (row.month === mes ? comNovaEntrada(row, valor, rendaFamiliar) : row));
+}
+
+/**
+ * Zera a Entrada do mês, preservando a linha.
+ *
+ * Não remove a linha do array: a taxa de obra daquele mês continua devida. A
+ * linha some da tabela por conta do filtro de linhas vazias, se não sobrar nada
+ * nela — e continua visível se sobrar taxa de obra.
+ */
+export function removerParcela(
+  fluxo: ManualFlowRow[],
+  mes: number,
+  rendaFamiliar: number
+): ManualFlowRow[] {
+  return definirParcela(fluxo, mes, 0, rendaFamiliar);
+}
+
+/** Zera a Entrada de todos os meses, para recomeçar o parcelamento. */
+export function limparTodasParcelas(
+  fluxo: ManualFlowRow[],
+  rendaFamiliar: number
+): ManualFlowRow[] {
+  return fluxo.map((row) => comNovaEntrada(row, 0, rendaFamiliar));
+}
+
+export interface ResumoEntrada {
+  /** Soma das parcelas lançadas. */
+  totalLancado: number;
+  /** Quanto falta para fechar o pró-soluto. Negativo = passou. */
+  saldo: number;
+  /** Verdadeiro quando o saldo fecha (tolerância de centavo). */
+  fechou: boolean;
+  /** Quantidade de meses com parcela lançada. */
+  quantidadeParcelas: number;
+  /** Mês da última parcela, ou null se nenhuma foi lançada. */
+  ultimoMes: number | null;
+}
+
+/**
+ * Resumo do parcelamento para a barra de ações.
+ *
+ * Não há mais um prazo configurado para comparar contra: o campo "Prazo de
+ * parcelas Pró-soluto" foi removido dos Parâmetros — quantos meses a entrada
+ * leva é agora consequência do que foi lançado, não uma meta definida antes.
+ * `ultimoMes` é essa consequência.
+ */
+export function resumoEntrada(fluxo: ManualFlowRow[], proSolutoTotal: number): ResumoEntrada {
+  const comParcela = fluxo.filter((row) => entradaDoMes(row) > 0);
+  const totalLancado = comParcela.reduce((soma, row) => soma + entradaDoMes(row), 0);
+  const saldo = Math.round((proSolutoTotal - totalLancado) * 100) / 100;
+
+  return {
+    totalLancado: Math.round(totalLancado * 100) / 100,
+    saldo,
+    fechou: Math.abs(saldo) < 0.01,
+    quantidadeParcelas: comParcela.length,
+    ultimoMes: comParcela.length > 0 ? Math.max(...comParcela.map((r) => r.month)) : null,
+  };
+}
+
+/**
+ * Mês da última parcela de entrada num fluxo já resolvido (`proSolutoPayment`
+ * contendo o valor final, manual ou automático).
+ *
+ * Usada pelos geradores de PDF e DOCX para imprimir o prazo real da entrada —
+ * derivado do que foi lançado, já que não existe mais um prazo configurado.
+ */
+export function ultimoMesComEntrada(flow: { month: number; proSolutoPayment: number }[]): number | null {
+  const comEntrada = flow.filter((row) => (row.proSolutoPayment ?? 0) > 0);
+  return comEntrada.length > 0 ? Math.max(...comEntrada.map((row) => row.month)) : null;
+}

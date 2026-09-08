@@ -1,5 +1,12 @@
 import { useState, useCallback, useMemo } from 'react';
 import type { ProSolutoFlowRow } from '@/lib/proSolutoCalculations';
+import {
+  criarSerie,
+  definirParcela,
+  removerParcela,
+  limparTodasParcelas,
+  type ParametrosSerie,
+} from '@/lib/parcelasEntrada';
 
 export interface ManualFlowRow extends ProSolutoFlowRow {
   manualProSoluto?: number;
@@ -25,8 +32,11 @@ interface UseManualFlowEditorReturn {
   setIsManualMode: (value: boolean) => void;
   manualFlow: ManualFlowRow[];
   updateRow: (month: number, field: 'proSoluto' | 'constructionFee' | 'notes', value: number | string) => void;
-  deleteRow: (month: number) => void;
-  addRow: (row: ManualFlowRow) => void;
+  /** Zera a Entrada do mês preservando a linha e a taxa de obra. */
+  limparParcela: (month: number) => void;
+  limparTodas: () => void;
+  lancarParcela: (month: number, valor: number) => void;
+  lancarSerie: (params: ParametrosSerie) => void;
   redistributeBalance: (month: number) => void;
   resetToAutomatic: () => void;
   syncEncargosAutomaticos: (novoOriginal: ProSolutoFlowRow[]) => void;
@@ -136,22 +146,40 @@ export function useManualFlowEditor({
     setHasUnsavedChanges(true);
   }, [totalFamilyIncome]);
 
-  const deleteRow = useCallback((month: number) => {
-    setManualFlow(prev => {
-      const filtered = prev.filter(row => row.month !== month);
-      // Resequence months
-      return filtered.map((row, idx) => ({
-        ...row,
-        month: idx + 1,
-      }));
-    });
+  /**
+   * Zera a Entrada do mês, preservando a linha e o número do mês.
+   *
+   * Substitui o antigo `deleteRow`, que removia a linha e renumerava as
+   * restantes (`month: idx + 1`): apagar o mês 5 fazia a taxa de obra do mês 6
+   * passar a valer como mês 5 e descolava o cronograma do calendário real.
+   */
+  const limparParcela = useCallback((month: number) => {
+    setManualFlow(prev => removerParcela(prev, month, totalFamilyIncome));
     setHasUnsavedChanges(true);
-  }, []);
+  }, [totalFamilyIncome]);
 
-  const addRow = useCallback((row: ManualFlowRow) => {
-    setManualFlow(prev => [...prev, row]);
+  const limparTodas = useCallback(() => {
+    setManualFlow(prev => limparTodasParcelas(prev, totalFamilyIncome));
     setHasUnsavedChanges(true);
-  }, []);
+  }, [totalFamilyIncome]);
+
+  /** Lança uma parcela avulsa — os reforços pontuais. */
+  const lancarParcela = useCallback((month: number, valor: number) => {
+    setManualFlow(prev => definirParcela(prev, month, valor, totalFamilyIncome));
+    setHasUnsavedChanges(true);
+  }, [totalFamilyIncome]);
+
+  /**
+   * Cria o parcelamento base de uma vez.
+   *
+   * Não devolve o relatório de substituição: o updater do setState roda depois,
+   * então qualquer valor colhido lá dentro chegaria vazio a quem chamou. Quem
+   * precisa avisar antes de aplicar usa `conflitosDaSerie` sobre `manualFlow`.
+   */
+  const lancarSerie = useCallback((params: ParametrosSerie) => {
+    setManualFlow(prev => criarSerie(prev, params, totalFamilyIncome).fluxo);
+    setHasUnsavedChanges(true);
+  }, [totalFamilyIncome]);
 
   const redistributeBalance = useCallback((month: number) => {
     setManualFlow(prev => {
@@ -209,8 +237,10 @@ export function useManualFlowEditor({
     setIsManualMode,
     manualFlow,
     updateRow,
-    deleteRow,
-    addRow,
+    limparParcela,
+    limparTodas,
+    lancarParcela,
+    lancarSerie,
     redistributeBalance,
     resetToAutomatic,
     syncEncargosAutomaticos,

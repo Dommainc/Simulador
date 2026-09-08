@@ -19,6 +19,7 @@ import { saveAs } from 'file-saver';
 import type { ProSolutoFlowRow, ProSolutoSummary } from './proSolutoCalculations';
 import type { Client, Property, Intermediary } from '@/types/proposal';
 import { formatCurrency, formatDate, formatDateFull } from './calculations';
+import { ultimoMesComEntrada } from './parcelasEntrada';
 import dommaLogo from '@/assets/simbolo-domma.png';
 
 // Brand colors (hex)
@@ -38,7 +39,6 @@ interface DocxData {
   flow: ProSolutoFlowRow[];
   simulationDate: string;
   constructionMonths: number;
-  entryTermMonths: number;
   monthlyIncomeCeiling?: number;
   commitmentPercentage?: number;
   totalFamilyIncome?: number;
@@ -248,13 +248,18 @@ function buildFinancialSummary(data: DocxData): (Paragraph | Table)[] {
     );
   }
 
+  // Derivado do fluxo, não de um valor configurado — a entrada é toda manual,
+  // então o "prazo" real é a última parcela lançada.
+  const ultimaParcela = ultimoMesComEntrada(data.flow);
+  const prazoTexto = ultimaParcela !== null ? `${ultimaParcela} meses` : 'a combinar';
+
   elements.push(
     highlightBar('PRÓ-SOLUTO REAL', formatCurrency(data.summary.proSolutoReal)),
     new Paragraph({
       spacing: { before: 80, after: 200 },
       children: [
         new TextRun({
-          text: `Prazo Pró-Soluto: ${data.entryTermMonths} meses  |  Prazo da Obra: ${data.constructionMonths} meses`,
+          text: `Prazo Pró-Soluto: ${prazoTexto}  |  Prazo da Obra: ${data.constructionMonths} meses`,
           size: 16,
           color: GRAPHITE,
           font: 'Arial',

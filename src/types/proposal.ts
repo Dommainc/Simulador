@@ -64,7 +64,6 @@ export interface ConstructionPhase {
 }
 
 export interface SimulationParams {
-  entry_term_months: number;
   simulation_start_date: string;
   construction_months: number;
   habite_se_date?: string;

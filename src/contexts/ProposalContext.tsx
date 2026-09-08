@@ -24,7 +24,6 @@ function getFirstDayNextMonth(): string {
 }
 
 const defaultSimulationParams: SimulationParams = {
-  entry_term_months: 50,
   simulation_start_date: getFirstDayNextMonth(),
   construction_months: 20,
   construction_rate: 0.009,

@@ -27,7 +27,7 @@ const approvalLetter: ApprovalLetter = {
 };
 
 const simulationParams: SimulationParams = {
-  entry_term_months: 50, simulation_start_date: '2026-01-01', construction_months: 30,
+  simulation_start_date: '2026-01-01', construction_months: 30,
   construction_rate: 0.009, entry_bands: [], construction_phases: [],
   apply_annual_adjustment: false, has_documentation: false, discount: 0,
   has_guarantor: false, entry_ato: 5000, construction_start_month: 2,

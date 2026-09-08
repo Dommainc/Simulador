@@ -8,7 +8,6 @@ import { formatCurrency } from '@/lib/calculations';
 
 interface FlowChartProps {
   flow: ProSolutoFlowRow[];
-  entryTermMonths: number;
   monthlyIncomeCeiling: number;
   totalFamilyIncome: number;
 }
@@ -33,25 +32,35 @@ const CustomTooltip = ({ active, payload, label }: any) => {
   );
 };
 
-export function FlowChart({ flow, entryTermMonths, monthlyIncomeCeiling, totalFamilyIncome }: FlowChartProps) {
+export function FlowChart({ flow, monthlyIncomeCeiling, totalFamilyIncome }: FlowChartProps) {
+  // Não há mais um prazo configurado para limitar o gráfico: mostra até o último
+  // mês com algum valor lançado (entrada, taxa de obra ou prestação). Sem isso o
+  // gráfico exibiria o horizonte inteiro do fluxo (60+ meses), a maioria vazia.
+  const ultimoMesRelevante = useMemo(() => {
+    const comValor = flow.filter((row) =>
+      (row.proSolutoPayment || 0) > 0 || (row.constructionFee || 0) > 0 || (row.financingInstallment || 0) > 0
+    );
+    return comValor.length > 0 ? Math.max(...comValor.map((row) => row.month)) : flow.length;
+  }, [flow]);
+
   const chartData = useMemo(() =>
-    flow.slice(0, entryTermMonths).map((row, i) => ({
+    flow.slice(0, ultimoMesRelevante).map((row, i) => ({
       month: i + 1,
       proSoluto: Math.round(row.proSolutoPayment || 0),
       taxaObra: Math.round(row.constructionFee || 0),
       total: Math.round(row.total || 0),
     }))
-  , [flow, entryTermMonths]);
+  , [flow, ultimoMesRelevante]);
 
   return (
     <div className="w-full h-[320px]">
-      <ResponsiveContainer width="100%" height="100%" debounce={entryTermMonths > 36 ? 6 : 10}>
+      <ResponsiveContainer width="100%" height="100%" debounce={ultimoMesRelevante > 36 ? 6 : 10}>
         <BarChart data={chartData} margin={{ top: 10, right: 10, left: 0, bottom: 20 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.5} />
           <XAxis
             dataKey="month"
             tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }}
-            interval={entryTermMonths > 36 ? 5 : 2}
+            interval={ultimoMesRelevante > 36 ? 5 : 2}
             label={{ value: 'Meses', position: 'insideBottom', offset: -2, fontSize: 10, fill: 'hsl(var(--muted-foreground))' }}
           />
           <YAxis

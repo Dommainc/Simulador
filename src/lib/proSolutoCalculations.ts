@@ -57,7 +57,6 @@ export interface IncomeBasedFlowResult {
   hasResidualBalance: boolean;
   monthlyIncomeCeiling: number;
   commitmentPercentage: number;
-  monthsToPayOff: number;
   balloonPayments: BalloonPayment[];
   hasBalloonPayments: boolean;
 }
@@ -146,7 +145,7 @@ export function generateIncomeBasedProSolutoFlow(
   property: Property,
   empreendimentoOverride?: EmpreendimentoData
 ): IncomeBasedFlowResult {
-  const { entry_term_months, simulation_start_date, has_guarantor, payment_day = 15, financing_interest_rate = 9 } = simulationParams;
+  const { simulation_start_date, has_guarantor, payment_day = 15, financing_interest_rate = 9 } = simulationParams;
   // Taxa de Obra always starts 60 days (2 months) after simulation date
   const construction_start_month = 2;
   
@@ -169,18 +168,22 @@ export function generateIncomeBasedProSolutoFlow(
   }
   
   const effectiveConstructionEnd = constructionMonths + constructionOffset;
-  // Include extra months after construction for financing installments
-  const totalMonths = Math.max(entry_term_months, effectiveConstructionEnd + 12);
+  // Horizonte mínimo do fluxo: garante meses suficientes para o corretor lançar
+  // parcelas de entrada mesmo em obras curtas. Substituiu o campo configurável
+  // "Prazo de parcelas Pró-soluto", removido dos Parâmetros — a entrada é toda
+  // manual agora, então não há mais um prazo definido de antemão para basear o
+  // horizonte; 60 meses cobre o histórico de uso (config anterior ia até 52).
+  const HORIZONTE_MINIMO_MESES = 60;
+  const totalMonths = Math.max(HORIZONTE_MINIMO_MESES, effectiveConstructionEnd + 12);
 
   // --- PHASE 1: Pre-calculate all construction fees ---
-  const monthData: { date: Date; monthIndex: number; evolutionPercentage: number; constructionFee: number; isWithinEntryTerm: boolean; isDecember: boolean }[] = [];
+  const monthData: { date: Date; monthIndex: number; evolutionPercentage: number; constructionFee: number; isDecember: boolean }[] = [];
 
   for (let month = 1; month <= totalMonths; month++) {
     const targetMonth = startDate.getMonth() + month; // +1: primeira parcela = 1 mês após a simulação
     const targetYear = startDate.getFullYear() + Math.floor(targetMonth / 12);
     const targetMonthIndex = ((targetMonth % 12) + 12) % 12;
     const currentDate = buildPaymentDate(targetYear, targetMonthIndex, payment_day);
-    const isWithinEntryTerm = month <= entry_term_months;
     const monthIndex = empreendimento
       ? getMonthIndexFromDate(empreendimento, currentDate)
       : month - 1;
@@ -197,7 +200,6 @@ export function generateIncomeBasedProSolutoFlow(
       monthIndex,
       evolutionPercentage,
       constructionFee,
-      isWithinEntryTerm,
       isDecember: currentDate.getMonth() === 11, // December = month index 11
     });
   }
@@ -291,7 +293,10 @@ export function generateIncomeBasedProSolutoFlow(
   }
 
   // Nada foi distribuído automaticamente: todo o pró-soluto está em aberto até o
-  // corretor preencher o fluxo.
+  // corretor preencher o fluxo. Por isso não há "monthsToPayOff" aqui — este
+  // gerador roda antes de qualquer entrada ser lançada, então não tem como saber
+  // em quantos meses a entrada será quitada. Quem sabe é resumoEntrada(), depois
+  // que o corretor preenche o fluxo.
   return {
     flow,
     totalPaid: 0,
@@ -299,7 +304,6 @@ export function generateIncomeBasedProSolutoFlow(
     hasResidualBalance: summary.proSolutoReal > 0,
     monthlyIncomeCeiling,
     commitmentPercentage,
-    monthsToPayOff: entry_term_months,
     balloonPayments,
     hasBalloonPayments: false,
   };

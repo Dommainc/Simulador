@@ -94,7 +94,7 @@ export function SummaryStep({ actionsRef, initialSimulationId }: SummaryStepProp
     [summary, simulation_params, totalIncome, property, empreendimento]
   );
 
-  const { flow: autoFlow, residualBalance, hasResidualBalance, monthlyIncomeCeiling, commitmentPercentage } = flowResult;
+  const { flow: autoFlow, monthlyIncomeCeiling, commitmentPercentage } = flowResult;
 
   // Use the exact flow from CalculationsStep (via context) to ensure PDF matches the UI table.
   // Falls back to locally computed autoFlow only if context hasn't been populated yet.
@@ -112,12 +112,6 @@ export function SummaryStep({ actionsRef, initialSimulationId }: SummaryStepProp
   const saldoEmAberto = Math.max(0, summary.proSolutoReal - somaDigitada);
   const temSaldoEmAberto = saldoEmAberto > 0.01;
 
-  // Income commitment check – block PDF if over limit
-  const entryPayments = flow.slice(0, simulation_params.entry_term_months);
-  const totals = entryPayments.map((p: any) => p.total).filter((t: number) => t > 0);
-  const maxTotal = totals.length > 0 ? Math.max(...totals) : 0;
-  const maxCommitment = totalIncome > 0 ? (maxTotal / totalIncome) * 100 : 0;
-  const isOverLimit = maxCommitment > commitmentPercentage;
   const canExportPdf = true;
   const pdfDisabledReason = '';
 
@@ -157,7 +151,6 @@ export function SummaryStep({ actionsRef, initialSimulationId }: SummaryStepProp
         flow,
         simulationDate: simulation_params.simulation_start_date,
         constructionMonths: empreendimento?.constructionMonths || simulation_params.construction_months,
-        entryTermMonths: simulation_params.entry_term_months,
         monthlyIncomeCeiling,
         commitmentPercentage,
         totalFamilyIncome: totalIncome,

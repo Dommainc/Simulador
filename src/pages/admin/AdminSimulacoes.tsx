@@ -212,7 +212,6 @@ export default function AdminSimulacoes() {
         flow:                 d.flow || [],
         simulationDate:       d.simulation_params?.simulation_start_date || '',
         constructionMonths:   d.simulation_params?.construction_months || 24,
-        entryTermMonths:      d.simulation_params?.entry_term_months || 60,
         monthlyIncomeCeiling: d.monthlyIncomeCeiling || 0,
         commitmentPercentage: d.commitmentPercentage || 30,
         totalFamilyIncome:    d.totalFamilyIncome || d.totalIncome || calculateTotalFamilyIncome(d.clients || []),

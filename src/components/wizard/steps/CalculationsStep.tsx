@@ -36,7 +36,9 @@ import {
 import { generatePaymentFlowPdf } from '@/lib/pdfGenerator';
 import { useEmpreendimentoData } from '@/hooks/useEmpreendimentoData';
 import { useManualFlowEditor, type ManualFlowRow } from '@/hooks/useManualFlowEditor';
+import { resumoEntrada } from '@/lib/parcelasEntrada';
 import { FlowBalanceSummary } from './FlowBalanceSummary';
+import { BarraParcelasEntrada } from './BarraParcelasEntrada';
 import { FlowChart } from './FlowChart';
 
 export function CalculationsStep() {
@@ -65,24 +67,16 @@ export function CalculationsStep() {
     [summary, simulation_params, totalIncome, property, empreendimento]
   );
 
-  const { 
-    flow: originalFlow, 
-    residualBalance, 
-    hasResidualBalance, 
-    monthlyIncomeCeiling,
-    commitmentPercentage,
-    monthsToPayOff,
-    totalPaid,
-    balloonPayments,
-    hasBalloonPayments,
-  } = flowResult;
+  const { flow: originalFlow, monthlyIncomeCeiling, commitmentPercentage } = flowResult;
 
   const {
     isManualMode,
     setIsManualMode,
     updateRow,
-    deleteRow,
-    addRow,
+    limparParcela,
+    limparTodas,
+    lancarParcela,
+    lancarSerie,
     redistributeBalance,
     syncEncargosAutomaticos,
     balanceSummary,
@@ -149,9 +143,18 @@ export function CalculationsStep() {
   }, [originalFlow, dispatch]);
 
 
-  const entryPayments = displayFlow.slice(0, simulation_params.entry_term_months);
+  // "Durante a entrada" não tem mais um prazo configurado para delimitar: o
+  // período é o que o corretor realmente lançou, do mês 1 até a última parcela
+  // de entrada (resumo.ultimoMes). Sem nenhuma parcela lançada ainda, não há
+  // "pior mês" nem média para mostrar.
+  const resumo = useMemo(
+    () => resumoEntrada(displayFlow, summary.proSolutoReal),
+    [displayFlow, summary.proSolutoReal]
+  );
+  const entryPayments = resumo.ultimoMes !== null
+    ? displayFlow.filter((row) => row.month <= resumo.ultimoMes!)
+    : [];
   const totals = entryPayments.map((p) => p.total).filter((t) => t > 0);
-  const minTotal = totals.length > 0 ? Math.min(...totals) : 0;
   const maxTotal = totals.length > 0 ? Math.max(...totals) : 0;
   const avgTotal = totals.length > 0 ? totals.reduce((a, b) => a + b, 0) / totals.length : 0;
 
@@ -191,12 +194,11 @@ export function CalculationsStep() {
       flow: flowForPdf,
       simulationDate: simulation_params.simulation_start_date,
       constructionMonths: empreendimento?.constructionMonths || simulation_params.construction_months,
-      entryTermMonths: simulation_params.entry_term_months,
       monthlyIncomeCeiling,
       commitmentPercentage,
       totalFamilyIncome: totalIncome,
-      hasResidualBalance: isManualMode ? !balanceSummary.isBalanced : hasResidualBalance,
-      residualBalance: isManualMode ? balanceSummary.remainingBalance : residualBalance,
+      hasResidualBalance: !balanceSummary.isBalanced,
+      residualBalance: balanceSummary.remainingBalance,
       hasGuarantor: simulation_params.has_guarantor,
       guarantorName: simulation_params.guarantor_name,
       guarantorEmail: simulation_params.guarantor_email,
@@ -304,59 +306,9 @@ export function CalculationsStep() {
       {/* 
       */}
 
-      {/* Balloon Payments Alert */}
-      {!isManualMode && hasBalloonPayments && (
-        <Alert className="border-2 border-warning bg-warning/5">
-          <AlertTriangle className="h-5 w-5 text-warning" />
-          <AlertTitle className="text-lg font-semibold text-warning">
-            Saldo residual detectado. Adicionando parcelas intermediárias para equilibrar o fluxo mensal.
-          </AlertTitle>
-          <AlertDescription className="mt-2">
-            <p className="mb-2">
-              O prazo e a renda informados não permitem quitar o Pró-Soluto apenas com parcelas regulares.
-              Foram adicionadas <strong>{balloonPayments.length} parcela(s) intermediária(s)</strong> (balões) 
-              para manter as mensais dentro da margem de {commitmentPercentage}%.
-            </p>
-            <div className="mt-2 space-y-1">
-              {balloonPayments.map((b, i) => (
-                <p key={i} className="text-sm font-mono">
-                  • Mês {b.month}: {formatCurrency(b.amount)} ({b.label})
-                </p>
-              ))}
-            </div>
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {/* Residual Balance Alert (only in automatic mode) */}
-      {!isManualMode && hasResidualBalance && (
-        <Alert variant="destructive" className="border-2">
-          <AlertTriangle className="h-5 w-5" />
-          <AlertTitle className="text-lg font-semibold">Saldo Residual Detectado</AlertTitle>
-          <AlertDescription className="mt-2">
-            <p className="mb-2">
-              Renda insuficiente para o prazo selecionado. Após {simulation_params.entry_term_months} meses, 
-              ainda restará um saldo de <strong>{formatCurrency(residualBalance)}</strong>.
-            </p>
-            <p className="text-sm">
-              Sugestão: Aumente o prazo da entrada, reduza o valor do imóvel, ou busque 
-              um fiador para aumentar o teto de comprometimento para 35%.
-            </p>
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {/* Success Alert (only in automatic mode) */}
-      {!isManualMode && !hasResidualBalance && (
-        <Alert className="border-success bg-success/5">
-          <CheckCircle className="h-4 w-4 text-success" />
-          <AlertTitle className="text-success">Comprometimento de Renda Adequado</AlertTitle>
-          <AlertDescription>
-            O Pró-Soluto será quitado em aproximadamente {monthsToPayOff} meses, 
-            respeitando o limite de {commitmentPercentage}% da renda familiar.
-          </AlertDescription>
-        </Alert>
-      )}
+      {/* As alertas do modo automático (balão, saldo residual, sucesso) foram
+          removidas: dependiam de isManualMode === false, que não acontece mais —
+          a distribuição da entrada é sempre manual, sem alternância de modo. */}
 
       {/* Manual Mode Balance Summary */}
       {isManualMode && (
@@ -453,7 +405,6 @@ export function CalculationsStep() {
         <CardContent>
           <FlowChart
             flow={displayFlow}
-            entryTermMonths={simulation_params.entry_term_months}
             monthlyIncomeCeiling={monthlyIncomeCeiling}
             totalFamilyIncome={totalIncome}
           />
@@ -475,12 +426,23 @@ export function CalculationsStep() {
           </div>
 
           <p className="text-sm text-muted-foreground mt-2">
-            💡 Preencha a coluna Entrada mês a mês. A soma das parcelas deve igualar o
-            Pró-Soluto Real. Taxa de obra e prestação de financiamento são calculadas
-            automaticamente.
+            💡 Use os botões abaixo para lançar as parcelas de entrada, ou digite direto
+            na coluna Entrada. A soma das parcelas deve igualar o Pró-Soluto Real. Taxa de
+            obra e prestação de financiamento são calculadas automaticamente.
           </p>
         </CardHeader>
         <CardContent>
+          {isManualMode && (
+            <div className="mb-4">
+              <BarraParcelasEntrada
+                fluxo={displayFlow}
+                proSolutoTotal={balanceSummary.totalProSolutoToPay}
+                onCriarSerie={lancarSerie}
+                onLancarParcela={lancarParcela}
+                onLimparTodas={limparTodas}
+              />
+            </div>
+          )}
           {/* Real-time balance indicator */}
           {isManualMode && (
             <div className={`mb-4 flex items-center justify-between rounded-lg border-2 px-4 py-3 ${
@@ -654,15 +616,26 @@ export function CalculationsStep() {
                                     </TooltipContent>
                                   </Tooltip>
                                 </TooltipProvider>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                                  onClick={() => deleteRow(row.month)}
-                                  disabled={displayFlow.length <= 1}
-                                >
-                                  <Trash2 className="h-4 w-4" />
-                                </Button>
+                                <TooltipProvider>
+                                  <Tooltip>
+                                    <TooltipTrigger asChild>
+                                      {/* Limpa a Entrada do mês, não remove a linha: a taxa
+                                          de obra daquele mês continua devida. */}
+                                      <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                                        onClick={() => limparParcela(row.month)}
+                                        disabled={proSolutoValue <= 0}
+                                      >
+                                        <Trash2 className="h-4 w-4" />
+                                      </Button>
+                                    </TooltipTrigger>
+                                    <TooltipContent side="left">
+                                      <p>Limpar a parcela de entrada deste mês</p>
+                                    </TooltipContent>
+                                  </Tooltip>
+                                </TooltipProvider>
                               </div>
                             </td>
                           )}

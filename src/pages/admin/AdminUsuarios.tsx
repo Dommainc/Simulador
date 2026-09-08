@@ -273,14 +273,20 @@ export default function AdminUsuarios() {
     const time = timesCvcrm.find((t) => t.idtime === valor);
     setSalvandoTime(userId);
     try {
-      const { error } = await supabase
+      // Confere linhas afetadas: UPDATE barrado por RLS casa com zero linhas e
+      // não gera erro, o que faria a tela confirmar um salvamento que não houve.
+      const { data: atualizados, error } = await supabase
         .from('profiles')
         .update({
           cvcrm_idtime: semTime ? null : valor,
           cvcrm_time_nome: semTime ? null : (time?.nome ?? null),
         })
-        .eq('user_id', userId);
+        .eq('user_id', userId)
+        .select('user_id');
       if (error) throw error;
+      if (!atualizados || atualizados.length === 0) {
+        throw new Error('Nenhum registro foi alterado — verifique se sua conta tem permissão de administrador.');
+      }
       setUsers((prev) => prev.map((u) => u.user_id === userId
         ? { ...u, cvcrm_idtime: semTime ? null : valor, cvcrm_time_nome: semTime ? null : (time?.nome ?? null) }
         : u));
@@ -308,11 +314,17 @@ export default function AdminUsuarios() {
 
     setSalvandoAprovador(userId);
     try {
-      const { error } = await supabase
+      // Sem conferir as linhas afetadas, uma REVOGAÇÃO de aprovador barrada pelo
+      // RLS apareceria como concluída e a permissão continuaria de pé.
+      const { data: atualizados, error } = await supabase
         .from('profiles')
         .update({ is_aprovador: newValue })
-        .eq('user_id', userId);
+        .eq('user_id', userId)
+        .select('user_id');
       if (error) throw error;
+      if (!atualizados || atualizados.length === 0) {
+        throw new Error('Nenhum registro foi alterado — verifique se sua conta tem permissão de administrador.');
+      }
       setUsers((prev) => prev.map((u) => (u.user_id === userId ? { ...u, is_aprovador: newValue } : u)));
       toast({ title: newValue ? 'Usuário marcado como aprovador' : 'Permissão de aprovador removida' });
     } catch (error: any) {

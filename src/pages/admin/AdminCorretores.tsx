@@ -154,11 +154,19 @@ export default function AdminCorretores() {
     const valor = (rascunhoCvcrm[userId] ?? '').trim();
     setSalvandoCvcrm(userId);
     try {
-      const { error } = await (supabase as any)
+      // O .select() no fim não é decoração: um UPDATE barrado pelo RLS casa com
+      // zero linhas e o Postgres não trata isso como erro, então sem conferir o
+      // retorno a tela diria "salvo" sem ter salvo nada — foi exatamente o que
+      // acontecia enquanto profiles não tinha policy de UPDATE para admin.
+      const { data: atualizados, error } = await (supabase as any)
         .from('profiles')
         .update({ cvcrm_corretor_id: valor === '' ? null : valor })
-        .eq('user_id', userId);
+        .eq('user_id', userId)
+        .select('user_id');
       if (error) throw error;
+      if (!atualizados || atualizados.length === 0) {
+        throw new Error('Nenhum registro foi alterado — verifique se sua conta tem permissão de administrador.');
+      }
 
       setCorretores((prev) =>
         prev.map((c) => (c.user_id === userId ? { ...c, cvcrm_corretor_id: valor === '' ? null : valor } : c))

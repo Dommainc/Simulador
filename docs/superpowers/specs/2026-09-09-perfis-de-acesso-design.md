@@ -97,6 +97,27 @@ tiraria acesso de duas pessoas ou daria acesso a três. Depois da etapa 3, o
 próprio administrador consolida os dois se quiser — é exatamente para isso que a
 tela serve.
 
+## O perfil Corretor não é customizável
+
+A personalização vale para os **usuários de sistema** — os que aparecem na aba
+Usuários (admin, gerente e os perfis novos que vierem). O corretor tem um
+conjunto fixo, definido pelo produto.
+
+A divisão não é nova: `AdminUsuarios` já filtra a lista para admin e gerente, e
+corretor vive numa aba própria, alimentada pela sincronização do CVCRM.
+
+A razão é de escala e de origem: são 364 corretores contra 12 usuários de
+sistema, e eles não são cadastrados à mão — entram e saem pela sincronização
+horária. Alterar as permissões desse perfil mudaria o acesso de centenas de
+pessoas de uma vez.
+
+Isso é regra do banco, não convenção de tela — `permissoes_fixas` mais dois
+triggers barram alterar as permissões, renomear ou excluir o perfil, inclusive
+por chamada direta ao PostgREST. Verificado tentando violar as três.
+
+Como consequência, a etapa 2 fica bem menos arriscada: o acesso dos 364
+corretores não muda de forma alguma.
+
 ## Etapas
 
 Cada uma verificável sozinha, e as duas primeiras sem nenhuma mudança de

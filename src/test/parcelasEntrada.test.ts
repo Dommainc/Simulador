@@ -7,6 +7,7 @@ import {
   limparTodasParcelas,
   resumoEntrada,
   ultimoMesComEntrada,
+  linhasVisiveis,
 } from '@/lib/parcelasEntrada';
 import type { ManualFlowRow } from '@/hooks/useManualFlowEditor';
 
@@ -162,5 +163,53 @@ describe('ultimoMesComEntrada', () => {
 
   it('devolve null quando nenhuma parcela foi lançada', () => {
     expect(ultimoMesComEntrada(fluxo(12).map((r) => ({ ...r, proSolutoPayment: 0 })))).toBeNull();
+  });
+});
+
+describe('linhasVisiveis', () => {
+  it('mostra o mês 1 mesmo zerado, quando a taxa de obra só começa no mês 2', () => {
+    // O bug relatado: o mês 1 (janela da entrada, antes de qualquer digitação)
+    // sumia da tabela porque nada nele era > 0 ainda, e não sobrava nenhuma
+    // linha onde o corretor pudesse lançar a entrada diretamente.
+    const f = fluxo(12, { 2: 174.44, 3: 128.41 });
+    const visiveis = linhasVisiveis(f, true);
+
+    expect(visiveis.map((r) => r.month)).toContain(1);
+    expect(visiveis[0].month).toBe(1);
+  });
+
+  it('esconde os meses vazios depois do último mês com encargo', () => {
+    const f = fluxo(12, { 2: 100 });
+    const visiveis = linhasVisiveis(f, true);
+
+    // Só o mês 1 (janela da entrada) e o 2 (taxa de obra) — o 3 em diante está
+    // vazio e não tem razão de aparecer.
+    expect(visiveis.map((r) => r.month)).toEqual([1, 2]);
+  });
+
+  it('mantém visível qualquer mês em que o corretor já lançou entrada', () => {
+    const f = definirParcela(fluxo(12, { 3: 100 }), 1, 500, RENDA);
+    const visiveis = linhasVisiveis(f, true);
+
+    expect(visiveis.map((r) => r.month)).toEqual([1, 2, 3]);
+  });
+
+  it('em modo automático, ignora manualProSoluto e olha só o valor calculado', () => {
+    // definirParcela só grava em manualProSoluto — proSolutoPayment continua 0.
+    const f = definirParcela(fluxo(12), 5, 999, RENDA);
+
+    expect(linhasVisiveis(f, false).map((r) => r.month), 'modo automático não vê valor manual').toEqual([]);
+    expect(linhasVisiveis(f, true).map((r) => r.month)).toContain(5);
+  });
+
+  it('considera a prestação de financiamento como encargo, não só entrada e taxa de obra', () => {
+    const f = fluxo(12).map((r) => (r.month === 5 ? { ...r, financingInstallment: 1300 } : r));
+    const visiveis = linhasVisiveis(f, true);
+    expect(visiveis.map((r) => r.month)).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('fluxo sem nenhum encargo em lugar algum não força nenhum mês a aparecer', () => {
+    const f = fluxo(12);
+    expect(linhasVisiveis(f, true)).toEqual([]);
   });
 });

@@ -20,6 +20,44 @@
 
 import type { ManualFlowRow } from '@/hooks/useManualFlowEditor';
 
+/**
+ * Quais meses do fluxo aparecem na tabela.
+ *
+ * Some as linhas em que nada foi cobrado ainda — sem isso, centenas de meses
+ * futuros e vazios inundariam a tabela. A exceção é o início: do mês 1 até o
+ * primeiro mês com algum encargo AUTOMÁTICO (hoje o mês 2, a taxa de obra) é
+ * exatamente a janela da parcela de entrada, e ela nasce zerada até o corretor
+ * digitar. Escondê-la deixava o mês 1 sem nenhuma linha onde lançar a entrada
+ * diretamente — só existia o atalho "Adicionar parcela" da barra, sem
+ * visibilidade de que era ali que ela deveria começar.
+ *
+ * A janela é ancorada no encargo automático, não em "qualquer valor": se o
+ * corretor já digitou a entrada no mês 1, isso não pode colapsar a janela e
+ * esconder o mês 2 — ele continua sendo "antes da taxa de obra" até ela
+ * realmente começar.
+ */
+export function linhasVisiveis(flow: ManualFlowRow[], isManualMode: boolean): ManualFlowRow[] {
+  const temValor = (row: ManualFlowRow) => {
+    const proSoluto = isManualMode ? (row.manualProSoluto ?? row.proSolutoPayment) : row.proSolutoPayment;
+    const taxaObra = isManualMode ? (row.manualConstructionFee ?? row.constructionFee) : row.constructionFee;
+    const financiamento = row.financingInstallment ?? 0;
+    return proSoluto > 0 || taxaObra > 0 || financiamento > 0;
+  };
+
+  const temEncargoAutomatico = (row: ManualFlowRow) => {
+    const taxaObra = isManualMode ? (row.manualConstructionFee ?? row.constructionFee) : row.constructionFee;
+    const financiamento = row.financingInstallment ?? 0;
+    return taxaObra > 0 || financiamento > 0;
+  };
+
+  const primeiroMesComEncargoAutomatico = flow.find(temEncargoAutomatico)?.month;
+
+  return flow.filter((row) =>
+    temValor(row)
+    || (primeiroMesComEncargoAutomatico !== undefined && row.month <= primeiroMesComEncargoAutomatico)
+  );
+}
+
 /** Valor lançado na Entrada de um mês, seja digitado ou herdado do cálculo. */
 function entradaDoMes(row: ManualFlowRow): number {
   return row.manualProSoluto ?? row.proSolutoPayment ?? 0;

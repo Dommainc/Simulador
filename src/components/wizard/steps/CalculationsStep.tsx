@@ -35,7 +35,7 @@ import {
 } from '@/lib/calculations';
 import { useEmpreendimentoData } from '@/hooks/useEmpreendimentoData';
 import { useManualFlowEditor, type ManualFlowRow } from '@/hooks/useManualFlowEditor';
-import { resumoEntrada } from '@/lib/parcelasEntrada';
+import { resumoEntrada, linhasVisiveis } from '@/lib/parcelasEntrada';
 import { FlowBalanceSummary } from './FlowBalanceSummary';
 import { BarraParcelasEntrada } from './BarraParcelasEntrada';
 import { FlowChart } from './FlowChart';
@@ -495,13 +495,7 @@ export function CalculationsStep() {
                   {(() => {
                     let lastYear = '';
 
-                    // Filter empty rows
-                    const visibleRows = displayFlow.filter((row) => {
-                      const proSolutoValue = isManualMode ? (row.manualProSoluto ?? row.proSolutoPayment) : row.proSolutoPayment;
-                      const constructionFeeValue = isManualMode ? (row.manualConstructionFee ?? row.constructionFee) : row.constructionFee;
-                      const financingInstallmentValue = row.financingInstallment ?? 0;
-                      return proSolutoValue > 0 || constructionFeeValue > 0 || financingInstallmentValue > 0;
-                    });
+                    const visibleRows = linhasVisiveis(displayFlow, isManualMode);
 
                     const elements: React.ReactNode[] = [];
 

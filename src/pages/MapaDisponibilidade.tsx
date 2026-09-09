@@ -15,7 +15,12 @@ import { exportMapaValoresPdf } from '@/lib/mapaValoresPdf';
 
 export default function MapaDisponibilidade() {
   const { isAdmin, isGerente, isCorretor } = useAuth() as any;
+  // Ver o mapa por inteiro (incluindo status bloqueada) e exportar: gerente também.
   const canManage = isAdmin || isGerente;
+  // Gravar valor de unidade é só do administrador, pelos dois caminhos — edição
+  // unitária e carga por planilha. A tela já restringia a edição unitária, mas
+  // deixava a importação em lote aberta ao gerente, que grava na mesma tabela.
+  const podeEditarValores = isAdmin;
   const qc = useQueryClient();
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -144,9 +149,11 @@ export default function MapaDisponibilidade() {
                     >
                       <FileDown className="h-4 w-4 mr-1" /> Exportar PDF
                     </Button>
-                    <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
-                      <Upload className="h-4 w-4 mr-1" /> Importar valores
-                    </Button>
+                    {podeEditarValores && (
+                      <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
+                        <Upload className="h-4 w-4 mr-1" /> Importar valores
+                      </Button>
+                    )}
                   </div>
                 )}
               </div>
@@ -185,7 +192,7 @@ export default function MapaDisponibilidade() {
         </>
       )}
 
-      {selectedId && mapa && (
+      {selectedId && mapa && podeEditarValores && (
         <ImportarValoresDialog
           open={importOpen}
           onClose={() => setImportOpen(false)}

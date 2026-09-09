@@ -311,11 +311,17 @@ export function generateIncomeBasedProSolutoFlow(
     let notes = '';
     if (month === 1) notes = 'Início da simulação';
     if (isHighEvolutionPhase) notes = 'Evolução acima de 100%';
-    if (isFinancingInstallmentMonth) notes = 'Prestação de financiamento';
-    if (md.evolutionPercentage >= 100 && !isHighEvolutionPhase && !isFinancingInstallmentMonth && month > 1) {
-      const prevEvolution = getMonthlyEvolutionPercentage(empreendimento, md.monthIndex - 1);
-      if (prevEvolution < 100) notes = 'Previsão de Habite-se';
+
+    // O Habite-se marca o mês em que a prestação assume, não o primeiro mês a
+    // 100% da curva. As curvas cadastradas ficam vários meses em 100% antes
+    // disso — cinco, nos empreendimentos em produção —, então rotular o primeiro
+    // deles apontava a entrega para meses antes de ela valer no fluxo.
+    if (isFinancingInstallmentMonth) {
+      notes = month === financingStartMonth
+        ? 'Previsão de Habite-se'
+        : 'Prestação de financiamento';
     }
+
     if (md.evolutionPercentage >= 100 && !isHighEvolutionPhase && !isFinancingInstallmentMonth) {
       // "Obra concluída" sozinho deixaria o cliente sem entender por que ainda
       // há cobrança no mês: a taxa de obra segue até a prestação assumir.

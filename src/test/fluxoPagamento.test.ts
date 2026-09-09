@@ -200,6 +200,28 @@ describe('Fluxo de pagamento', () => {
     expect(primeiraPrestacao).toBe(ultimoComTaxa + 1);
   });
 
+  it('marca o Habite-se no mês em que a prestação começa', () => {
+    // Antes o rótulo caía no primeiro mês a 100% da curva. Como as curvas ficam
+    // vários meses em 100% antes de a prestação assumir, ele apontava a entrega
+    // para meses antes de ela valer no fluxo.
+    const comHabiteSe = resultado.flow.filter(r => r.notes === 'Previsão de Habite-se');
+    expect(comHabiteSe.length, 'o Habite-se deve aparecer uma vez só').toBe(1);
+
+    const primeiraPrestacao = Math.min(
+      ...resultado.flow.filter(r => r.isFinancingInstallmentMonth).map(r => r.month),
+    );
+    expect(comHabiteSe[0].month).toBe(primeiraPrestacao);
+  });
+
+  it('os demais meses de financiamento seguem rotulados como prestação', () => {
+    const prestacoes = resultado.flow.filter(r => r.isFinancingInstallmentMonth);
+    const depoisDoPrimeiro = prestacoes.slice(1);
+    expect(depoisDoPrimeiro.length).toBeGreaterThan(0);
+    for (const linha of depoisDoPrimeiro) {
+      expect(linha.notes).toBe('Prestação de financiamento');
+    }
+  });
+
   it('considera o encargo do mês no comprometimento de renda', () => {
     const mesObra = resultado.flow.find(r => r.constructionFee > 0.001)!;
     expect(mesObra.incomeCommitmentPercentage).toBeCloseTo((mesObra.constructionFee / RENDA) * 100, 1);

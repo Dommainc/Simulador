@@ -37,7 +37,6 @@ import { format } from 'date-fns';
 import { calculateTotalFamilyIncome } from '@/lib/calculations';
 import { ptBR } from 'date-fns/locale';
 import { useToast } from '@/hooks/use-toast';
-import { generatePaymentFlowPdf } from '@/lib/pdfGenerator';
 import { patchAprovar, patchRejeitar, patchEnviarParaAprovacao } from '@/lib/simulacaoStatus';
 
 interface SimulacaoRecord {
@@ -246,14 +245,18 @@ const MeusRegistros = () => {
     };
   };
 
-  const handleDownloadPdf = (simulacao: SimulacaoRecord, isWatermark = false) => {
+  const handleDownloadPdf = async (simulacao: SimulacaoRecord, isWatermark = false) => {
     const pdfData = buildPdfData(simulacao);
     if (!pdfData) {
       toast({ title: 'PDF indisponível', description: 'Esta simulação não possui dados completos.', variant: 'destructive', duration: 5000 });
       return;
     }
     try {
-      generatePaymentFlowPdf(pdfData, isWatermark);
+      // Import dinâmico: MeusRegistros é a primeira tela depois do login para
+      // todo usuário, então jsPDF (e o que ele arrasta) só é buscado quando
+      // alguém de fato clica em baixar — não no primeiro acesso ao sistema.
+      const { generatePaymentFlowPdf } = await import('@/lib/pdfGenerator');
+      await generatePaymentFlowPdf(pdfData, isWatermark);
     } catch {
       toast({ title: 'Erro ao gerar PDF', description: 'Não foi possível gerar o PDF desta simulação.', variant: 'destructive', duration: 5000 });
     }

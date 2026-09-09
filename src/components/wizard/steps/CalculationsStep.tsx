@@ -33,7 +33,6 @@ import {
   formatDateFull,
   clampDay,
 } from '@/lib/calculations';
-import { generatePaymentFlowPdf } from '@/lib/pdfGenerator';
 import { useEmpreendimentoData } from '@/hooks/useEmpreendimentoData';
 import { useManualFlowEditor, type ManualFlowRow } from '@/hooks/useManualFlowEditor';
 import { resumoEntrada } from '@/lib/parcelasEntrada';
@@ -174,10 +173,10 @@ export function CalculationsStep() {
     ? 'Ajuste o fluxo para que a soma das parcelas seja igual ao valor total do Pró-Soluto para liberar o PDF'
     : '';
 
-  const handleDownloadPdf = () => {
+  const handleDownloadPdf = async () => {
     if (!canExportPdf) return;
-    
-    const flowForPdf = isManualMode 
+
+    const flowForPdf = isManualMode
       ? displayFlow.map(row => ({
           ...row,
           proSolutoPayment: row.manualProSoluto ?? row.proSolutoPayment,
@@ -186,7 +185,8 @@ export function CalculationsStep() {
         }))
       : originalFlow;
 
-    generatePaymentFlowPdf({
+    const { generatePaymentFlowPdf } = await import('@/lib/pdfGenerator');
+    await generatePaymentFlowPdf({
       clients,
       property,
       intermediary,

@@ -35,7 +35,6 @@ import { Loader2, ClipboardCheck, Eye, CheckCircle2, XCircle, Search } from 'luc
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { useToast } from '@/hooks/use-toast';
-import { generatePaymentFlowPdf } from '@/lib/pdfGenerator';
 import { patchAprovar, patchRejeitar } from '@/lib/simulacaoStatus';
 
 interface SimulacaoPendente {
@@ -92,12 +91,14 @@ const Aprovacoes = () => {
     fetchSimulacoes();
   }, [fetchSimulacoes]);
 
-  const handleRevisar = (sim: SimulacaoPendente) => {
+  const handleRevisar = async (sim: SimulacaoPendente) => {
     if (!sim.dados_completos) {
       toast({ title: 'Sem dados', description: 'Esta simulação não possui dados para gerar prévia.', variant: 'destructive', duration: 5000 });
       return;
     }
-    generatePaymentFlowPdf(sim.dados_completos, true);
+    // jsPDF só é buscado quando o aprovador de fato pede a prévia.
+    const { generatePaymentFlowPdf } = await import('@/lib/pdfGenerator');
+    await generatePaymentFlowPdf(sim.dados_completos, true);
   };
 
   const handleAprovar = async (id: string) => {

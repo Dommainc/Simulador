@@ -3,8 +3,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Download, FileUp, Loader2 } from 'lucide-react';
-import { lerArquivoValores, validarLinhas, type LinhaImport } from '@/lib/valores-import';
-import { gerarTemplateDoMapa } from '@/lib/valores-import';
+import type { LinhaImport } from '@/lib/valores-import';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { useQueryClient } from '@tanstack/react-query';
@@ -41,6 +40,9 @@ export function ImportarValoresDialog({ open, onClose, idEmpreendimento, unidade
     setParsing(true);
     try {
       setFileName(file.name);
+      // xlsx só é buscado ao selecionar um arquivo para importar, não ao abrir
+      // o mapa de disponibilidade.
+      const { lerArquivoValores, validarLinhas } = await import('@/lib/valores-import');
       const rows = await lerArquivoValores(file);
       const { validas: v, invalidas: inv } = validarLinhas(rows);
 
@@ -101,10 +103,16 @@ export function ImportarValoresDialog({ open, onClose, idEmpreendimento, unidade
         <DialogHeader><DialogTitle>Importar valores em lote</DialogTitle></DialogHeader>
 
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" onClick={() => gerarTemplateDoMapa(unidades, 'csv')}>
+          <Button variant="outline" size="sm" onClick={async () => {
+            const { gerarTemplateDoMapa } = await import('@/lib/valores-import');
+            gerarTemplateDoMapa(unidades, 'csv');
+          }}>
             <Download className="h-4 w-4 mr-1" /> Template CSV
           </Button>
-          <Button variant="outline" size="sm" onClick={() => gerarTemplateDoMapa(unidades, 'xlsx')}>
+          <Button variant="outline" size="sm" onClick={async () => {
+            const { gerarTemplateDoMapa } = await import('@/lib/valores-import');
+            gerarTemplateDoMapa(unidades, 'xlsx');
+          }}>
             <Download className="h-4 w-4 mr-1" /> Template XLSX
           </Button>
         </div>

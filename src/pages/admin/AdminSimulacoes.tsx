@@ -34,7 +34,6 @@ import { Label } from '@/components/ui/label';
 import { Loader2, Search, FileDown, BarChart3, TrendingUp, Users, Building, CheckCircle2, XCircle, Send } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
-import { generatePaymentFlowPdf } from '@/lib/pdfGenerator';
 import { calculateTotalFamilyIncome } from '@/lib/calculations';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
@@ -204,7 +203,8 @@ export default function AdminSimulacoes() {
     setDownloadingId(s.id);
     try {
       const d = s.dados_completos;
-      generatePaymentFlowPdf({
+      const { generatePaymentFlowPdf } = await import('@/lib/pdfGenerator');
+      await generatePaymentFlowPdf({
         clients:              d.clients || [],
         property:             d.property || {},
         intermediary:         d.intermediary || {},

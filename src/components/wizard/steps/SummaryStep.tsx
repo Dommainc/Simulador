@@ -36,7 +36,6 @@ import {
   formatCurrency,
 } from '@/lib/calculations';
 
-import { generatePaymentFlowPdf } from '@/lib/pdfGenerator';
 import { useEmpreendimentoData } from '@/hooks/useEmpreendimentoData';
 import { clearDraft } from '@/hooks/useAutoSave';
 
@@ -143,6 +142,7 @@ export function SummaryStep({ actionsRef, initialSimulationId }: SummaryStepProp
     }
 
     try {
+      const { generatePaymentFlowPdf } = await import('@/lib/pdfGenerator');
       await generatePaymentFlowPdf({
         clients,
         property,

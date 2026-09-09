@@ -8,7 +8,6 @@ import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Loader2, Users, BarChart3, TrendingUp, Eye, FileDown } from 'lucide-react';
-import { generatePaymentFlowPdf } from '@/lib/pdfGenerator';
 import { calculateTotalFamilyIncome } from '@/lib/calculations';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -138,14 +137,15 @@ export default function GerenteMeuTime() {
     }
   };
 
-  const handleDownloadPdf = (s: SimulacaoRow) => {
+  const handleDownloadPdf = async (s: SimulacaoRow) => {
     const d = s.dados_completos;
     if (!d) {
       toast({ title: 'PDF indisponível', description: 'Esta simulação não possui dados completos.', variant: 'destructive' });
       return;
     }
     try {
-      generatePaymentFlowPdf({
+      const { generatePaymentFlowPdf } = await import('@/lib/pdfGenerator');
+      await generatePaymentFlowPdf({
         clients: d.clients || [],
         property: d.property || {},
         intermediary: d.intermediary || {},

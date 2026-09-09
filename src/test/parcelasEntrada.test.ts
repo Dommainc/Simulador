@@ -138,7 +138,15 @@ describe('resumoEntrada', () => {
   it('não conta meses zerados como parcela', () => {
     const resumo = resumoEntrada(fluxo(12, { 4: 250 }), 5000);
     expect(resumo.quantidadeParcelas).toBe(0);
+    expect(resumo.primeiroMes).toBeNull();
     expect(resumo.ultimoMes).toBeNull();
+  });
+
+  it('aponta o primeiro mês lançado — usado para conferir se a entrada antecede a taxa de obra', () => {
+    const f = criarSerie(fluxo(24), { valor: 500, mesInicial: 3, quantidade: 4 }, RENDA).fluxo;
+    const resumo = resumoEntrada(f, 2000);
+    expect(resumo.primeiroMes).toBe(3);
+    expect(resumo.ultimoMes).toBe(6);
   });
 });
 

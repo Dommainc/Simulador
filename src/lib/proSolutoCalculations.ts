@@ -180,7 +180,12 @@ export function generateIncomeBasedProSolutoFlow(
   const HORIZONTE_MINIMO_MESES = 60;
   const totalMonths = Math.max(HORIZONTE_MINIMO_MESES, effectiveConstructionEnd + 12);
 
-  // --- PHASE 1: Pre-calculate all construction fees ---
+  // --- FASE 1: calendário e evolução de obra de cada mês ---
+  //
+  // A taxa de obra NÃO é calculada aqui, e essa ordem é deliberada: ela agora
+  // depende de saber em que mês a prestação começa (fase 2), porque vai até o
+  // mês anterior a ele. Calcular a taxa antes obrigaria a percorrer o fluxo duas
+  // vezes ou a duplicar a regra.
   const monthData: { date: Date; monthIndex: number; evolutionPercentage: number; constructionFee: number; isDecember: boolean }[] = [];
 
   for (let month = 1; month <= totalMonths; month++) {
@@ -197,17 +202,11 @@ export function generateIncomeBasedProSolutoFlow(
       : month - 1;
     const evolutionPercentage = getMonthlyEvolutionPercentage(empreendimento, monthIndex);
 
-    let constructionFee = 0;
-    const isWithinConstructionPeriod = month >= construction_start_month;
-    if (isWithinConstructionPeriod && evolutionPercentage > 0 && evolutionPercentage !== 100 && summary.firstInstallment > 0) {
-      constructionFee = summary.firstInstallment * (evolutionPercentage / 100) + 50;
-    }
-
     monthData.push({
       date: currentDate,
       monthIndex,
       evolutionPercentage,
-      constructionFee,
+      constructionFee: 0, // preenchido na fase 3
       isDecember: currentDate.getMonth() === 11, // December = month index 11
     });
   }
@@ -250,6 +249,29 @@ export function generateIncomeBasedProSolutoFlow(
 
   const isFinancingMonth = (month: number) =>
     financingStartMonth > 0 && month >= financingStartMonth;
+
+  // --- FASE 3: taxa de obra, até o mês anterior à primeira prestação ---
+  //
+  // Antes a taxa parava assim que a evolução batia 100%. Como as curvas
+  // cadastradas terminam com vários meses a 100% (cinco, no LIV Primavera e no
+  // Seleto Primavera) e a prestação só começa depois do ÚLTIMO deles, esses
+  // meses ficavam sem cobrança nenhuma — um buraco de cinco meses no fluxo
+  // entregue ao cliente.
+  //
+  // O juro de obra é pago enquanto o banco carrega o financiamento na fase de
+  // construção: ele não para porque a obra bateu 100%, para quando a amortização
+  // começa. Daí o corte ser o mês do financiamento, e não o percentual.
+  for (let month = 1; month <= totalMonths; month++) {
+    const md = monthData[month - 1];
+
+    const jaComecouACobrar = month >= construction_start_month;
+    const aindaNaoTemPrestacao = !isFinancingMonth(month);
+    const obraTemAndamento = md.evolutionPercentage > 0;
+
+    if (jaComecouACobrar && aindaNaoTemPrestacao && obraTemAndamento && summary.firstInstallment > 0) {
+      md.constructionFee = summary.firstInstallment * (md.evolutionPercentage / 100) + 50;
+    }
+  }
 
   // --- Distribuição do pró-soluto: manual ---
   // A distribuição automática mês a mês foi removida a pedido do setor comercial:
@@ -294,7 +316,13 @@ export function generateIncomeBasedProSolutoFlow(
       const prevEvolution = getMonthlyEvolutionPercentage(empreendimento, md.monthIndex - 1);
       if (prevEvolution < 100) notes = 'Previsão de Habite-se';
     }
-    if (md.evolutionPercentage >= 100 && !isHighEvolutionPhase && !isFinancingInstallmentMonth) notes = notes || 'Obra concluída';
+    if (md.evolutionPercentage >= 100 && !isHighEvolutionPhase && !isFinancingInstallmentMonth) {
+      // "Obra concluída" sozinho deixaria o cliente sem entender por que ainda
+      // há cobrança no mês: a taxa de obra segue até a prestação assumir.
+      notes = notes || (md.constructionFee > 0
+        ? 'Obra concluída — taxa até o financiamento'
+        : 'Obra concluída');
+    }
     if (isConstructionFeeOverLimit) notes = 'ALERTA: Taxa de obra > capacidade';
 
     flow.push({

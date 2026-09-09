@@ -57,19 +57,21 @@ export function BarraParcelasEntrada({
   const ultimoMesDisponivel = fluxo.length > 0 ? Math.max(...fluxo.map((r) => r.month)) : 1;
 
   /**
-   * Mês em que a entrada deve começar: um mês antes da primeira taxa de obra.
+   * A entrada começa no mês 1: 30 dias após a simulação.
    *
-   * A taxa de obra é o primeiro encargo automático do fluxo, e a entrada precisa
-   * anteceder essa cobrança. Como o mês em que ela começa depende da evolução
-   * cadastrada do empreendimento (não é fixo), o valor é derivado do fluxo em vez
-   * de assumido.
+   * A taxa de obra começa no mês 2 (60 dias), então a entrada sempre a antecede.
+   * Antes isto era derivado do primeiro mês com taxa de obra — coincide no caso
+   * comum, mas divergia quando a obra ainda não tinha andamento e a primeira
+   * taxa caía lá na frente, levando a entrada junto.
    */
-  const mesSugeridoParaEntrada = useMemo(() => {
-    const comTaxaDeObra = fluxo
+  const mesSugeridoParaEntrada = 1;
+
+  /** Primeiro mês com taxa de obra: a entrada precisa vir antes dele. */
+  const primeiroMesComTaxaDeObra = useMemo(() => {
+    const meses = fluxo
       .filter((r) => (r.manualConstructionFee ?? r.constructionFee ?? 0) > 0)
       .map((r) => r.month);
-    if (comTaxaDeObra.length === 0) return 1;
-    return Math.max(1, Math.min(...comTaxaDeObra) - 1);
+    return meses.length > 0 ? Math.min(...meses) : null;
   }, [fluxo]);
 
   const abrirSerie = () => {
@@ -152,6 +154,23 @@ export function BarraParcelasEntrada({
           )}
         </div>
       </div>
+
+      {/* A entrada precisa anteceder a primeira taxa de obra. Só avisa depois que
+          existe algum lançamento — antes disso o fluxo está vazio por natureza,
+          e o aviso seria ruído em toda simulação nova. */}
+      {resumo.quantidadeParcelas > 0
+        && primeiroMesComTaxaDeObra !== null
+        && resumo.primeiroMes !== null
+        && resumo.primeiroMes >= primeiroMesComTaxaDeObra && (
+        <div className="flex items-start gap-2 rounded border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">
+          <AlertTriangle className="h-4 w-4 flex-shrink-0 mt-px" />
+          <span>
+            A primeira parcela de entrada está no mês {resumo.primeiroMes}, mas a taxa de obra
+            já começa no mês {primeiroMesComTaxaDeObra}. A entrada deve começar antes —
+            no mês {mesSugeridoParaEntrada}, 30 dias após a simulação.
+          </span>
+        </div>
+      )}
 
       {/* Série */}
       <Dialog open={serieAberta} onOpenChange={setSerieAberta}>

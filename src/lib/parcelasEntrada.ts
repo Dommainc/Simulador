@@ -147,6 +147,8 @@ export interface ResumoEntrada {
   fechou: boolean;
   /** Quantidade de meses com parcela lançada. */
   quantidadeParcelas: number;
+  /** Mês da primeira parcela, ou null se nenhuma foi lançada. */
+  primeiroMes: number | null;
   /** Mês da última parcela, ou null se nenhuma foi lançada. */
   ultimoMes: number | null;
 }
@@ -169,6 +171,7 @@ export function resumoEntrada(fluxo: ManualFlowRow[], proSolutoTotal: number): R
     saldo,
     fechou: Math.abs(saldo) < 0.01,
     quantidadeParcelas: comParcela.length,
+    primeiroMes: comParcela.length > 0 ? Math.min(...comParcela.map((r) => r.month)) : null,
     ultimoMes: comParcela.length > 0 ? Math.max(...comParcela.map((r) => r.month)) : null,
   };
 }

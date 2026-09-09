@@ -158,6 +158,48 @@ describe('Fluxo de pagamento', () => {
     }
   });
 
+  it('não deixa nenhum mês sem cobrança entre a taxa de obra e a prestação', () => {
+    // O buraco que motivou a mudança: as curvas cadastradas terminam com vários
+    // meses a 100%, e a taxa parava nos 100% enquanto a prestação só começava
+    // depois do ÚLTIMO deles. Sobravam meses zerados no meio do fluxo entregue
+    // ao cliente.
+    const primeiroComTaxa = Math.min(
+      ...resultado.flow.filter(r => r.constructionFee > 0.001).map(r => r.month),
+    );
+    const primeiraPrestacao = Math.min(
+      ...resultado.flow.filter(r => r.isFinancingInstallmentMonth).map(r => r.month),
+    );
+
+    const vazios = resultado.flow
+      .filter(r => r.month > primeiroComTaxa && r.month < primeiraPrestacao)
+      .filter(r => r.constructionFee <= 0.001 && (r.financingInstallment ?? 0) <= 0.001)
+      .map(r => r.month);
+
+    expect(vazios, `meses sem cobrança: ${vazios.join(', ')}`).toEqual([]);
+  });
+
+  it('cobra taxa de obra também nos meses a 100%, até a prestação assumir', () => {
+    const mesesEm100ComTaxa = resultado.flow
+      .filter(r => r.evolutionPercentage === 100 && !r.isFinancingInstallmentMonth)
+      .filter(r => r.month >= 2);
+
+    expect(mesesEm100ComTaxa.length, 'cenário sem meses a 100% antes da prestação').toBeGreaterThan(0);
+    for (const linha of mesesEm100ComTaxa) {
+      // A 100% a fórmula vale primeira prestação × 1,00 + 50.
+      expect(linha.constructionFee).toBeCloseTo(approvalLetter.first_installment + 50, 2);
+    }
+  });
+
+  it('encerra a taxa de obra exatamente onde a prestação começa', () => {
+    const ultimoComTaxa = Math.max(
+      ...resultado.flow.filter(r => r.constructionFee > 0.001).map(r => r.month),
+    );
+    const primeiraPrestacao = Math.min(
+      ...resultado.flow.filter(r => r.isFinancingInstallmentMonth).map(r => r.month),
+    );
+    expect(primeiraPrestacao).toBe(ultimoComTaxa + 1);
+  });
+
   it('considera o encargo do mês no comprometimento de renda', () => {
     const mesObra = resultado.flow.find(r => r.constructionFee > 0.001)!;
     expect(mesObra.incomeCommitmentPercentage).toBeCloseTo((mesObra.constructionFee / RENDA) * 100, 1);

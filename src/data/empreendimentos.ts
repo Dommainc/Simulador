@@ -4,6 +4,7 @@ export type { EmpreendimentoData } from '@/hooks/useEmpreendimentoData';
 // These legacy functions are kept for backwards compatibility but now operate on
 // data passed directly. The hook useEmpreendimentoData is the single source of truth.
 import type { EmpreendimentoData } from '@/hooks/useEmpreendimentoData';
+import { parseDataLocal } from '@/lib/calculations';
 
 // Empty static array - DB is now the single source of truth
 export const EMPREENDIMENTOS: EmpreendimentoData[] = [];
@@ -69,13 +70,21 @@ export function getMonthIndexFromDate(
   date: Date
 ): number {
   if (!empreendimento) return -1;
-  
+
   // The evolution array always starts from January of the start_date's year,
   // so we use Jan 1 of that year as the base reference — NOT the start_date itself.
-  const startDate = new Date(empreendimento.startDate);
+  //
+  // parseDataLocal e não `new Date(...)`: as datas de início vêm como
+  // 'AAAA-MM-01' e eram lidas como meia-noite UTC. Em UTC−3, um empreendimento
+  // que começa em 1º de janeiro caía no dia 31/12 do ano anterior, e a base do
+  // calendário ia parar um ano antes — deslocando TODA a leitura da curva de
+  // obra em 12 meses. "Reserva Equitativa" (início 2026-01-01) estava nessa
+  // situação; só não produziu erro visível porque sua curva tem um único mês
+  // cadastrado, e a busca devolve o mesmo valor para qualquer índice.
+  const startDate = parseDataLocal(empreendimento.startDate);
   const calendarBase = new Date(startDate.getFullYear(), 0, 1); // January 1st
   const yearDiff = date.getFullYear() - calendarBase.getFullYear();
   const monthDiff = date.getMonth() - calendarBase.getMonth();
-  
+
   return yearDiff * 12 + monthDiff;
 }

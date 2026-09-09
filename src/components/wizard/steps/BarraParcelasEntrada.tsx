@@ -56,6 +56,32 @@ export function BarraParcelasEntrada({
 
   const ultimoMesDisponivel = fluxo.length > 0 ? Math.max(...fluxo.map((r) => r.month)) : 1;
 
+  /**
+   * Mês em que a entrada deve começar: um mês antes da primeira taxa de obra.
+   *
+   * A taxa de obra é o primeiro encargo automático do fluxo, e a entrada precisa
+   * anteceder essa cobrança. Como o mês em que ela começa depende da evolução
+   * cadastrada do empreendimento (não é fixo), o valor é derivado do fluxo em vez
+   * de assumido.
+   */
+  const mesSugeridoParaEntrada = useMemo(() => {
+    const comTaxaDeObra = fluxo
+      .filter((r) => (r.manualConstructionFee ?? r.constructionFee ?? 0) > 0)
+      .map((r) => r.month);
+    if (comTaxaDeObra.length === 0) return 1;
+    return Math.max(1, Math.min(...comTaxaDeObra) - 1);
+  }, [fluxo]);
+
+  const abrirSerie = () => {
+    setMesInicial(mesSugeridoParaEntrada);
+    setSerieAberta(true);
+  };
+
+  const abrirAvulsa = () => {
+    setMesAvulso(mesSugeridoParaEntrada);
+    setAvulsaAberta(true);
+  };
+
   // Calculado sobre o fluxo atual, antes de aplicar — é o que permite avisar
   // quantos meses serão substituídos enquanto o corretor ainda pode desistir.
   const conflitos = useMemo(
@@ -83,11 +109,11 @@ export function BarraParcelasEntrada({
     <div className="rounded-lg border bg-muted/30 p-3 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" className="gap-2" onClick={() => setSerieAberta(true)}>
+          <Button size="sm" className="gap-2" onClick={abrirSerie}>
             <ListPlus className="h-4 w-4" />
             Criar série de parcelas
           </Button>
-          <Button size="sm" variant="outline" className="gap-2" onClick={() => setAvulsaAberta(true)}>
+          <Button size="sm" variant="outline" className="gap-2" onClick={abrirAvulsa}>
             <Plus className="h-4 w-4" />
             Adicionar parcela
           </Button>
@@ -153,6 +179,11 @@ export function BarraParcelasEntrada({
                   value={mesInicial}
                   onChange={(e) => setMesInicial(Math.max(1, parseInt(e.target.value) || 1))}
                 />
+                {mesInicial === mesSugeridoParaEntrada && (
+                  <p className="text-[11px] text-muted-foreground">
+                    Mês {mesSugeridoParaEntrada}: um mês antes do início da taxa de obra.
+                  </p>
+                )}
               </div>
               <div className="space-y-2">
                 <Label>Quantidade de parcelas</Label>

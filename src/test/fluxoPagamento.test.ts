@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { generateIncomeBasedProSolutoFlow, calculateProSolutoSummary } from '@/lib/proSolutoCalculations';
+import { getMonthIndexFromDate } from '@/data/empreendimentos';
 import type { EmpreendimentoData } from '@/hooks/useEmpreendimentoData';
 import type { Property, ApprovalLetter, SimulationParams } from '@/types/proposal';
 
@@ -34,10 +35,19 @@ const simulationParams: SimulationParams = {
   payment_day: 15, financing_interest_rate: 9, modalidade: 'MCMV',
 };
 
-// Obra evolui de 0% a 99% ao longo de 30 meses e depois fica concluída.
+// Curva de obra no formato em que ela é realmente cadastrada: evolui até 99% e
+// termina com alguns meses a 100%, sem nada depois disso. Conferido contra os
+// seis empreendimentos em produção — em todos, o último mês a 100% é também o
+// último mês cadastrado (ex.: Prime Caxias 42→44, Seleto Primavera 29→33).
+//
+// O fixture anterior empilhava 40 meses de 100% após a obra, o que não existe no
+// cadastro e escondia a regra de início da prestação.
 const evolucao: number[] = [];
 for (let i = 0; i < 30; i++) evolucao.push(Math.min(99, Math.round(((i + 1) / 30) * 99)));
-for (let i = 0; i < 40; i++) evolucao.push(100);
+for (let i = 0; i < 4; i++) evolucao.push(100);
+
+/** Último mês a 100% na curva cadastrada (índice 33 → mês 34 do fluxo). */
+const ULTIMO_INDICE_EM_100 = evolucao.length - 1;
 
 const empreendimento: EmpreendimentoData = {
   id: 'test', name: 'T', constructionMonths: 30,
@@ -94,6 +104,58 @@ describe('Fluxo de pagamento', () => {
       .filter(r => !r.isFinancingInstallmentMonth || (r.financingInstallment ?? 0) <= 0)
       .map(r => r.month);
     expect(interrompidos, `meses sem prestação após o início: ${interrompidos.join(', ')}`).toEqual([]);
+  });
+
+  it('começa a prestação um mês após o último 100% da evolução cadastrada', () => {
+    // O mês do fluxo correspondente ao último índice da curva é derivado pela
+    // mesma função que o motor usa, e não cravado: o array de evolução é
+    // indexado a partir de JANEIRO do ano de início do empreendimento, não do
+    // início da simulação, então a correspondência não é mês = índice + 1.
+    const mesDoUltimo100 = resultado.flow.find(
+      r => getMonthIndexFromDate(empreendimento, new Date(r.date + 'T12:00:00')) === ULTIMO_INDICE_EM_100,
+    )?.month;
+
+    expect(mesDoUltimo100, 'nenhum mês do fluxo cai no último índice da curva').toBeDefined();
+
+    const primeiroMesComPrestacao = Math.min(
+      ...resultado.flow.filter(r => r.isFinancingInstallmentMonth).map(r => r.month),
+    );
+    expect(primeiroMesComPrestacao).toBe(mesDoUltimo100! + 1);
+  });
+
+  it('não cobra prestação enquanto ainda há mês de obra cadastrado', () => {
+    const primeiroMesComPrestacao = Math.min(
+      ...resultado.flow.filter(r => r.isFinancingInstallmentMonth).map(r => r.month),
+    );
+    // Todo mês do fluxo dentro da curva cadastrada precisa estar livre de
+    // prestação — é o que separa "obra em andamento" de "obra entregue".
+    const dentroDaCurvaComPrestacao = resultado.flow
+      .filter(r => {
+        const idx = getMonthIndexFromDate(empreendimento, new Date(r.date + 'T12:00:00'));
+        return idx >= 0 && idx <= ULTIMO_INDICE_EM_100 && r.isFinancingInstallmentMonth;
+      })
+      .map(r => r.month);
+
+    expect(dentroDaCurvaComPrestacao, `meses de obra com prestação: ${dentroDaCurvaComPrestacao.join(', ')}`).toEqual([]);
+    expect(primeiroMesComPrestacao).toBeGreaterThan(0);
+  });
+
+  it('não antecipa a prestação para o primeiro mês a 100%', () => {
+    // A curva fica em 100% por 4 meses. A regra é o ÚLTIMO deles, não o primeiro
+    // — antecipar cobraria prestação durante meses que ainda são de obra.
+    const primeiroMesComPrestacao = Math.min(
+      ...resultado.flow.filter(r => r.isFinancingInstallmentMonth).map(r => r.month),
+    );
+    const primeiroMesEm100 = resultado.flow.find(r => r.evolutionPercentage === 100)!.month;
+    expect(primeiroMesComPrestacao).toBeGreaterThan(primeiroMesEm100);
+  });
+
+  it('usa a Primeira Prestação estimada como valor da parcela de financiamento', () => {
+    const comPrestacao = resultado.flow.filter(r => r.isFinancingInstallmentMonth);
+    expect(comPrestacao.length).toBeGreaterThan(0);
+    for (const linha of comPrestacao) {
+      expect(linha.financingInstallment).toBeCloseTo(approvalLetter.first_installment, 2);
+    }
   });
 
   it('considera o encargo do mês no comprometimento de renda', () => {

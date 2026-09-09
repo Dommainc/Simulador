@@ -75,6 +75,23 @@ export function formatDate(date: string): string {
 }
 
 /**
+ * Converte 'AAAA-MM-DD' em Date no fuso local, sem deslocamento.
+ *
+ * `new Date('2026-01-01')` é interpretado como meia-noite UTC. No Brasil
+ * (UTC−3) isso vira 31/12/2025 21h local, então getMonth() e getFullYear()
+ * devolvem o mês e o ano ANTERIORES. Para datas em 1º de janeiro o ano inteiro
+ * vira — e todas as datas do sistema (início de simulação e início de obra) são
+ * dia 1º.
+ *
+ * Ancorar ao meio-dia mantém a data correta em qualquer fuso entre UTC−11 e
+ * UTC+12. É o mesmo recurso que formatDate/formatDateFull já usavam; esta função
+ * existe para que o cálculo use o mesmo critério, em vez de repetir a string.
+ */
+export function parseDataLocal(iso: string): Date {
+  return new Date(`${iso}T12:00:00`);
+}
+
+/**
  * Clamp a day to the last valid day of the given month/year.
  * E.g. day=31, month=1(Feb), year=2026 → 28
  */

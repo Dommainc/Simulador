@@ -32,7 +32,7 @@ import {
 } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
-import { Loader2, Eye, FileText, PlusCircle, Trash2, PenLine, Copy, FileDown, Search, DollarSign, CheckCircle2, XCircle, Clock, Filter, Building, Map, Send } from 'lucide-react';
+import { Loader2, Eye, FileText, PlusCircle, Trash2, PenLine, Copy, FileDown, Search, DollarSign, CheckCircle2, XCircle, Filter, Building, Map, Send } from 'lucide-react';
 import { format } from 'date-fns';
 import { calculateTotalFamilyIncome } from '@/lib/calculations';
 import { ptBR } from 'date-fns/locale';
@@ -360,7 +360,6 @@ const MeusRegistros = () => {
   const totalVolume = simulacoes.reduce((s, sim) => s + (sim.valor_venda || 0), 0);
   const withPdf = simulacoes.filter(s => s.dados_completos != null).length;
   const withPdfPct = simulacoes.length > 0 ? Math.round((withPdf / simulacoes.length) * 100) : 0;
-  const manualCount = simulacoes.filter(s => hasManualAdjustment(s)).length;
 
   if (isLoading) {
     return (
@@ -413,7 +412,7 @@ const MeusRegistros = () => {
       ) : (
         <>
           {/* Stat Cards */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="stat-card">
               <div className="stat-card-icon bg-primary/[0.08] text-primary">
                 <FileText className="h-[18px] w-[18px]" />
@@ -442,13 +441,6 @@ const MeusRegistros = () => {
               <span className="stat-card-delta text-success">{withPdfPct}% do total</span>
             </div>
 
-            <div className="stat-card">
-              <div className="stat-card-icon bg-muted text-muted-foreground">
-                <Clock className="h-[18px] w-[18px]" />
-              </div>
-              <span className="text-2xl font-bold text-foreground">{manualCount}</span>
-              <span className="text-xs text-muted-foreground">Ajuste manual</span>
-            </div>
           </div>
 
           {/* Table container */}

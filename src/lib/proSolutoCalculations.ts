@@ -6,7 +6,7 @@ import {
   getMonthIndexFromDate,
   type EmpreendimentoData,
 } from '@/data/empreendimentos';
-import { buildPaymentDate } from '@/lib/calculations';
+import { buildPaymentDate, parseDataLocal } from '@/lib/calculations';
 
 export interface ProSolutoFlowRow {
   month: number;
@@ -149,7 +149,11 @@ export function generateIncomeBasedProSolutoFlow(
   // Taxa de Obra always starts 60 days (2 months) after simulation date
   const construction_start_month = 2;
   
-  const startDate = new Date(simulation_start_date);
+  // parseDataLocal e não `new Date(...)`: a data vem como 'AAAA-MM-01' e era
+  // lida como meia-noite UTC, caindo no último dia do mês ANTERIOR em UTC−3.
+  // O `+ month` abaixo compensava esse deslocamento sem que isso estivesse
+  // escrito em lugar nenhum — o cálculo dependia do fuso do navegador.
+  const startDate = parseDataLocal(simulation_start_date);
   const empreendimento = empreendimentoOverride || getEmpreendimentoById(property.empreendimento_id || '');
   const constructionMonths = empreendimento?.constructionMonths || simulationParams.construction_months;
   
@@ -160,7 +164,7 @@ export function generateIncomeBasedProSolutoFlow(
   // The evolution array starts from January of the start_date's year
   let constructionOffset = 0;
   if (empreendimento?.startDate) {
-    const empStartYear = new Date(empreendimento.startDate).getFullYear();
+    const empStartYear = parseDataLocal(empreendimento.startDate).getFullYear();
     const calendarBase = new Date(empStartYear, 0, 1); // January 1st of that year
     const yearDiff = calendarBase.getFullYear() - startDate.getFullYear();
     const monthDiff = calendarBase.getMonth() - startDate.getMonth();
@@ -180,7 +184,11 @@ export function generateIncomeBasedProSolutoFlow(
   const monthData: { date: Date; monthIndex: number; evolutionPercentage: number; constructionFee: number; isDecember: boolean }[] = [];
 
   for (let month = 1; month <= totalMonths; month++) {
-    const targetMonth = startDate.getMonth() + month; // +1: primeira parcela = 1 mês após a simulação
+    // month - 1 porque o mês 1 do fluxo É o mês da data de simulação — que já é
+    // o primeiro dia do mês seguinte ao de hoje (getFirstDayNextMonth). Antes
+    // era `+ month`, que só acertava porque a data chegava deslocada um mês para
+    // trás pelo fuso; o resultado é o mesmo, agora sem depender disso.
+    const targetMonth = startDate.getMonth() + (month - 1);
     const targetYear = startDate.getFullYear() + Math.floor(targetMonth / 12);
     const targetMonthIndex = ((targetMonth % 12) + 12) % 12;
     const currentDate = buildPaymentDate(targetYear, targetMonthIndex, payment_day);
@@ -205,25 +213,38 @@ export function generateIncomeBasedProSolutoFlow(
   }
 
   // --- PHASE 2: Meses com prestação de financiamento ---
-  // A prestação começa quando a obra conclui (evolução = 100%) e acompanha o cliente
-  // até o fim do fluxo: é uma dívida de longo prazo com o banco, não um encargo
-  // temporário. Antes o cálculo interrompia a prestação após alguns meses, o que
-  // subestimava o comprometimento de renda e liberava capacidade inexistente para o
-  // pró-soluto — daí as parcelas voltarem a subir depois da entrega.
-  let lastHighEvolutionMonth = -1;
-  let firstCompletionMonth = -1;
+  //
+  // Regra: a prestação começa UM MÊS APÓS o último mês que consta 100% na
+  // evolução de obra cadastrada do empreendimento. A partir daí acompanha o
+  // cliente até o fim do fluxo — é dívida de longo prazo com o banco, não um
+  // encargo temporário.
+  //
+  // O "consta" é literal e importa: getMonthlyEvolutionPercentage repete o
+  // último percentual cadastrado para todo mês além do cronograma. Se olhássemos
+  // o valor devolvido por ela, o último mês a 100% seria sempre o último mês do
+  // fluxo, e a prestação nunca começaria. Por isso a varredura se limita aos
+  // meses cujo índice cai dentro do array cadastrado em evolucao_obra.
+  const ultimoIndiceCadastrado = (empreendimento?.monthlyEvolutionPercentages.length ?? 0) - 1;
+
+  let ultimoMesDeObra = -1;
+  let ultimoMesCadastrado = -1;
   for (let month = 1; month <= totalMonths; month++) {
     const md = monthData[month - 1];
-    if (md.evolutionPercentage > 100) lastHighEvolutionMonth = month;
-    if (md.evolutionPercentage === 100 && firstCompletionMonth === -1) firstCompletionMonth = month;
+    if (md.monthIndex < 0 || md.monthIndex > ultimoIndiceCadastrado) continue;
+    ultimoMesCadastrado = month;
+    if (md.evolutionPercentage === 100) ultimoMesDeObra = month;
   }
 
   let financingStartMonth = -1;
   if (summary.firstInstallment > 0) {
-    if (lastHighEvolutionMonth > 0) {
-      financingStartMonth = lastHighEvolutionMonth + 1;
-    } else if (firstCompletionMonth > 0) {
-      financingStartMonth = firstCompletionMonth;
+    if (ultimoMesDeObra > 0) {
+      financingStartMonth = ultimoMesDeObra + 1;
+    } else if (ultimoMesCadastrado > 0) {
+      // Cronograma que termina sem nenhum mês a 100% (ex.: cadastro incompleto,
+      // parando em 99%). A obra acabou de qualquer forma no fim do cronograma;
+      // começar ali é melhor do que nunca cobrar a prestação e subestimar o
+      // comprometimento de renda do cliente.
+      financingStartMonth = ultimoMesCadastrado + 1;
     }
   }
 

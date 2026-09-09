@@ -145,6 +145,49 @@ async function autorizarPreCadastro(sb: any, userId: string, pre: any): Promise<
   };
 }
 
+/**
+ * Cadastra a empresa correspondente (CCA) do pré-cadastro, se for inédita.
+ *
+ * O CVCRM não expõe listagem de correspondentes — a sondagem de rotas devolveu
+ * 405 —, então CCA nova não tem como ser puxada por varredura periódica: ela
+ * aparece presa a um pré-cadastro, uma de cada vez. Registrar aqui é o único
+ * ponto em que o dado passa.
+ *
+ * Comparação sem diferenciar maiúsculas nem espaços das pontas, porque é assim
+ * que ClientsStep procura a CCA depois (ilike). Nunca lança: falhar em cadastrar
+ * a CCA não pode derrubar a consulta do pré-cadastro, que é o que o corretor
+ * realmente pediu.
+ */
+async function registrarCcaSeNova(nomeBruto: unknown): Promise<void> {
+  const nome = String(nomeBruto ?? "").trim();
+  if (!nome) return;
+
+  try {
+    const admin = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+      { auth: { autoRefreshToken: false, persistSession: false } }
+    );
+
+    const { data: existente } = await admin
+      .from("cca_companies")
+      .select("id")
+      .ilike("name", nome)
+      .maybeSingle();
+
+    if (existente) return;
+
+    const { error } = await admin.from("cca_companies").insert({ name: nome });
+    if (error) {
+      console.log("[cv-crm-lookup] nao foi possivel cadastrar a CCA:", error.message);
+    } else {
+      console.log("[cv-crm-lookup] CCA cadastrada a partir do pre-cadastro:", nome);
+    }
+  } catch (e) {
+    console.log("[cv-crm-lookup] excecao ao cadastrar CCA:", (e as Error)?.message ?? e);
+  }
+}
+
 serve(async (req) => {
   const origin = req.headers.get("origin") ?? "";
   const corsHeaders = getCorsHeaders(origin);
@@ -307,6 +350,15 @@ serve(async (req) => {
       },
       empreendimento_nome: pre.empreendimento?.nome ?? "",
     };
+
+    // Registra a CCA que veio no pré-cadastro, se ainda não existir.
+    //
+    // O CVCRM não tem rota de listagem de correspondentes (a sondagem devolveu
+    // 405), então não há como puxar CCAs por varredura periódica: elas chegam
+    // uma a uma, presas ao pré-cadastro. Antes, uma CCA desconhecida fazia o
+    // casamento por nome em ClientsStep não encontrar nada, e a proposta seguia
+    // sem vínculo — em silêncio, porque o wizard aceita o nome solto.
+    await registrarCcaSeNova(pre?.empresa_correspondente?.nome);
 
     return new Response(JSON.stringify(resultado), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },

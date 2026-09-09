@@ -132,6 +132,170 @@ async function buscarTodosCorretores(): Promise<{ corretores: any[]; completo: b
 
 const normalizarEmail = (v: unknown) => String(v ?? "").trim().toLowerCase();
 
+/**
+ * Sonda o que o CVCRM oferece para as entidades hoje cadastradas à mão no
+ * simulador: empreendimentos e correspondentes (CCA).
+ *
+ * Devolve APENAS metadados — rota, status, nome dos campos e contagem — nunca os
+ * registros. É o que permite liberar esta ação para a chamada agendada sem abrir
+ * o cadastro da empresa, que era a razão de restringir as demais consultas.
+ *
+ * Sondar em vez de adivinhar: foi assim que se descobriu que a listagem de times
+ * devolve 405 e que o idtime já vem no próprio registro do corretor.
+ */
+async function descobrirCatalogo(corsHeaders: Record<string, string>) {
+  const candidatas = [
+    // Empreendimentos: a rota de detalhe já é usada pelo cv-crm-unidade; falta
+    // saber se existe listagem.
+    "/api/v1/cadastros/empreendimentos",
+    "/api/v1/cadastros/empreendimentos?limit=5",
+    "/api/v2/cadastros/empreendimentos?limit=5",
+    // Correspondentes bancários / CCA — nomes possíveis.
+    "/api/v1/cadastros/correspondentes?limit=5",
+    "/api/v1/cadastros/imobiliarias?limit=5",
+    "/api/v2/configuracoes/correspondentes?limit=5",
+    // Evolução de obra: se existir, muda o desenho do cálculo da taxa de obra.
+    "/api/v1/cadastros/empreendimentos/evolucao?limit=5",
+    "/api/v1/producao/obras?limit=5",
+  ];
+
+  const achados = await Promise.all(
+    candidatas.map(async (caminho) => {
+      const r = await consultar(caminho);
+      const corpo = (r as any)?.corpo;
+
+      // Duas formas aparecem nas rotas do CVCRM: lista sob uma chave nomeada
+      // (ex.: { imobiliarias: [...] }) e objeto indexado por posição
+      // (ex.: { "0": {...}, "1": {...} }, que é como vêm os empreendimentos).
+      let chaveDaLista: string | null = null;
+      let amostra: any = null;
+      let quantidade = 0;
+
+      if (corpo && typeof corpo === "object") {
+        for (const [chave, valor] of Object.entries(corpo)) {
+          if (Array.isArray(valor) && valor.length > 0) {
+            chaveDaLista = chave;
+            amostra = valor[0];
+            quantidade = valor.length;
+            break;
+          }
+        }
+
+        if (!amostra) {
+          const valores = Object.values(corpo).filter(
+            (v) => v && typeof v === "object" && !Array.isArray(v)
+          );
+          if (valores.length > 0) {
+            chaveDaLista = "(objeto indexado por posição)";
+            amostra = valores[0];
+            quantidade = valores.length;
+          }
+        }
+      }
+
+      return {
+        caminho,
+        status: r.status,
+        ok: r.ok,
+        chaveDaLista,
+        quantidadeNaAmostra: quantidade,
+        // Só os NOMES dos campos, nunca os valores.
+        camposDoItem: amostra && typeof amostra === "object" ? Object.keys(amostra) : null,
+        chavesDoTopo: corpo && typeof corpo === "object" ? Object.keys(corpo).slice(0, 15) : null,
+      };
+    })
+  );
+
+  return new Response(JSON.stringify({
+    objetivo: "Quais entidades hoje cadastradas à mão existem no CVCRM e sob qual rota. Só metadados.",
+    rotas: achados,
+  }, null, 2), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+}
+
+/**
+ * Espelha os empreendimentos do CVCRM.
+ *
+ * Até aqui a tabela `empreendimentos_mapa` era preenchida de forma preguiçosa:
+ * a linha só nascia quando alguém abria o mapa daquele empreendimento
+ * (MapaDisponibilidade.tsx). Um lançamento novo ficava invisível até alguém
+ * tropeçar nele — na verificação de 09/09/2026 o CVCRM tinha 7 empreendimentos
+ * e o simulador espelhava 6.
+ *
+ * O que NÃO vem daqui: a curva de evolução de obra mês a mês, que alimenta o
+ * cálculo da taxa de obra. As rotas do CVCRM não a expõem (sondagem devolveu
+ * 400/405), e o campo `andamento` do empreendimento é um percentual único do
+ * momento, não o cronograma. Ela segue cadastrada à mão em Empreendimentos, e é
+ * por isso que esta função também aponta quem está no CVCRM sem cadastro de
+ * cálculo correspondente.
+ */
+async function sincronizarEmpreendimentos(admin: any): Promise<{
+  espelhados: number;
+  novos: string[];
+  semCadastroDeCalculo: string[];
+  falhas: number;
+}> {
+  const r = await consultar("/api/v1/cadastros/empreendimentos");
+  if (!r.ok) return { espelhados: 0, novos: [], semCadastroDeCalculo: [], falhas: 1 };
+
+  // A rota devolve um objeto indexado por posição ({ "0": {...} }), não um array.
+  const corpo = (r as any)?.corpo;
+  const lista: any[] = corpo && typeof corpo === "object"
+    ? Object.values(corpo).filter((v) => v && typeof v === "object" && !Array.isArray(v))
+    : [];
+
+  if (lista.length === 0) return { espelhados: 0, novos: [], semCadastroDeCalculo: [], falhas: 1 };
+
+  const { data: jaEspelhados } = await admin
+    .from("empreendimentos_mapa")
+    .select("id_empreendimento");
+  const conhecidos = new Set((jaEspelhados ?? []).map((e: any) => String(e.id_empreendimento)));
+
+  const novos: string[] = [];
+  let espelhados = 0;
+  let falhas = 0;
+
+  for (const emp of lista) {
+    const id = emp?.idempreendimento;
+    const nome = emp?.nome;
+    if (id === null || id === undefined || !nome) continue;
+
+    const eraNovo = !conhecidos.has(String(id));
+
+    // `ativo` fica de fora do upsert de propósito: é decisão do administrador
+    // sobre o que aparece no simulador, e sobrescrever a cada hora desfaria isso.
+    const { error } = await admin
+      .from("empreendimentos_mapa")
+      .upsert(
+        {
+          id_empreendimento: String(id),
+          nome: String(nome),
+          cidade: emp?.cidade ?? null,
+          estado: emp?.estado ?? null,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "id_empreendimento" }
+      );
+
+    if (error) { falhas++; continue; }
+    espelhados++;
+    if (eraNovo) novos.push(String(nome));
+  }
+
+  // Empreendimento do CVCRM que não tem cadastro em `empreendimentos` não pode
+  // ser simulado: é lá que moram a data de início e a curva de obra. O elo entre
+  // as duas tabelas é o NOME (espaços de id diferentes), então a comparação
+  // também é por nome.
+  const { data: paraCalculo } = await admin.from("empreendimentos").select("name");
+  const nomesDeCalculo = new Set(
+    (paraCalculo ?? []).map((e: any) => String(e.name ?? "").trim().toLowerCase())
+  );
+  const semCadastroDeCalculo = lista
+    .map((e: any) => String(e?.nome ?? "").trim())
+    .filter((nome) => nome && !nomesDeCalculo.has(nome.toLowerCase()));
+
+  return { espelhados, novos, semCadastroDeCalculo, falhas };
+}
+
 /** Cliente com chave de serviço: escreve sem depender de quem chamou. */
 function clienteAdmin() {
   return createClient(
@@ -509,6 +673,10 @@ async function sincronizar(
   )];
   const gerentes = await detectarGerentes(idsDeTime);
 
+  // Empreendimentos: espelha o catálogo do CVCRM para que um lançamento novo
+  // apareça sozinho, em vez de depender de alguém abrir o mapa dele.
+  const empreendimentos = await sincronizarEmpreendimentos(admin);
+
   console.log(
     `[cv-crm-sync] sincronizacao (${origem}): ${criados.length} criados, ${vinculados.length} vinculados, ` +
     `${bloqueados.length} sugeridos para bloqueio, ${semCorrespondencia.length} sem correspondencia, ` +
@@ -533,6 +701,11 @@ async function sincronizar(
       elegiveis: corretores.length,
       gerentesDetectados: gerentes.detectados,
       gerentesComFalha: gerentes.falhas,
+      empreendimentosEspelhados: empreendimentos.espelhados,
+      empreendimentosNovos: empreendimentos.novos,
+      // Está no CVCRM mas não tem cadastro de cálculo (data de início + curva de
+      // obra) no simulador: não dá para simular até alguém cadastrar.
+      empreendimentosSemCadastroDeCalculo: empreendimentos.semCadastroDeCalculo,
       falhaNaBusca: falhaEm ?? null,
       semCorrespondencia: semCorrespondencia.length,
       candidatosABloqueio: bloqueados.length,
@@ -552,6 +725,7 @@ async function sincronizar(
     excluidosPorTime,
     perfisAntes: (perfis ?? []).length,
     gerentesDetectados: gerentes.detectados,
+    empreendimentos,
     criados,
     vinculados,
     // Sugestões, não bloqueios: ninguém perdeu acesso nesta execução.
@@ -588,6 +762,13 @@ serve(async (req) => {
       });
     }
     try {
+      // "descobrir-catalogo" devolve só metadados (rota, status, nomes de campo),
+      // nunca registros — por isso pode vir por este caminho. As demais ações de
+      // consulta continuam exigindo sessão de admin, porque expõem o cadastro.
+      const corpoDaChamada = await req.json().catch(() => ({}));
+      if (corpoDaChamada?.action === "descobrir-catalogo") {
+        return await descobrirCatalogo(corsHeaders);
+      }
       return await sincronizar(clienteAdmin(), corsHeaders, "agendada");
     } catch (e) {
       console.log("[cv-crm-sync] excecao na execucao agendada:", (e as Error)?.message ?? e);
@@ -635,7 +816,7 @@ serve(async (req) => {
 
     const { action, idtime } = await req.json().catch(() => ({ action: "inspecionar" }));
 
-    const acoes = ["inspecionar", "sincronizar", "listar-times", "listar-times-completo", "descobrir-usuarios"];
+    const acoes = ["inspecionar", "sincronizar", "listar-times", "listar-times-completo", "descobrir-usuarios", "descobrir-catalogo"];
     if (!acoes.includes(action)) {
       return new Response(
         JSON.stringify({ error: "Ação não suportada.", suportadas: acoes }),
@@ -712,6 +893,16 @@ serve(async (req) => {
     //
     // Sondar em vez de adivinhar: foi assim que descobrimos que a rota de
     // listagem de times devolve 405 e que o idtime vem no próprio corretor.
+    // Sonda o que o CVCRM oferece para as entidades que hoje são cadastradas à
+    // mão no simulador: empreendimentos e correspondentes (CCA).
+    //
+    // Devolve APENAS metadados — rota, status, nome dos campos e contagem. Nunca
+    // os registros. É o que permite liberar esta ação para a chamada agendada
+    // sem abrir o cadastro da empresa, que era a razão de restringir as demais.
+    if (action === "descobrir-catalogo") {
+      return await descobrirCatalogo(corsHeaders);
+    }
+
     if (action === "descobrir-usuarios") {
       const candidatas = [
         "/api/v1/cadastros/usuarios?limit=5",

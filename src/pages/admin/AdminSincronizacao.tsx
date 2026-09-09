@@ -15,7 +15,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { getUserFriendlyError } from '@/lib/errorHandler';
 import {
-  Loader2, RefreshCw, ShieldBan, Check, AlertTriangle, Clock, UserCog,
+  Loader2, RefreshCw, ShieldBan, Check, AlertTriangle, Clock, UserCog, Building2,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -42,6 +42,11 @@ interface Sugestao {
   email?: string;
 }
 
+interface EmpreendimentoPendente {
+  nome: string;
+  id_empreendimento: string;
+}
+
 interface GerenteDetectado {
   id: string;
   idusuario: string;
@@ -62,6 +67,7 @@ export default function AdminSincronizacao() {
   const [execucoes, setExecucoes] = useState<Execucao[]>([]);
   const [sugestoes, setSugestoes] = useState<Sugestao[]>([]);
   const [gerentes, setGerentes] = useState<GerenteDetectado[]>([]);
+  const [empreendimentosPendentes, setEmpreendimentosPendentes] = useState<EmpreendimentoPendente[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [sincronizando, setSincronizando] = useState(false);
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
@@ -70,14 +76,29 @@ export default function AdminSincronizacao() {
 
   const carregar = useCallback(async () => {
     try {
-      const [exec, fila, ger] = await Promise.all([
+      const [exec, fila, ger, espelho, calculo] = await Promise.all([
         supabase.from('cvcrm_sync_execucoes').select('*').order('iniciada_em', { ascending: false }).limit(10),
         supabase.from('cvcrm_bloqueios_sugeridos').select('*').eq('situacao', 'pendente').order('detectado_em'),
         supabase.from('cvcrm_gerentes_detectados').select('*').order('time_nome'),
+        supabase.from('empreendimentos_mapa').select('nome, id_empreendimento').order('nome'),
+        supabase.from('empreendimentos').select('name'),
       ]);
 
       setExecucoes((exec.data ?? []) as Execucao[]);
       setGerentes((ger.data ?? []) as GerenteDetectado[]);
+
+      // Empreendimento espelhado do CVCRM que não tem cadastro em
+      // `empreendimentos` não pode ser simulado: é lá que ficam a data de início
+      // e a curva de obra, que o CVCRM não fornece. O elo entre as duas tabelas
+      // é o nome, porque os ids pertencem a espaços diferentes.
+      const nomesComCalculo = new Set(
+        (calculo.data ?? []).map((e) => String(e.name ?? '').trim().toLowerCase())
+      );
+      setEmpreendimentosPendentes(
+        (espelho.data ?? [])
+          .filter((e) => !nomesComCalculo.has(String(e.nome ?? '').trim().toLowerCase()))
+          .map((e) => ({ nome: String(e.nome), id_empreendimento: String(e.id_empreendimento) }))
+      );
 
       // A fila guarda só o user_id; nome e e-mail vêm dos perfis, numa consulta
       // separada porque não há FK entre as duas tabelas para o PostgREST juntar.
@@ -361,6 +382,48 @@ export default function AdminSincronizacao() {
           )}
         </CardContent>
       </Card>
+
+      {/* Empreendimentos sem cadastro de cálculo */}
+      {empreendimentosPendentes.length > 0 && (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <Building2 className="h-5 w-5 text-amber-500" />
+              Empreendimentos a cadastrar
+              <Badge className="bg-amber-100 text-amber-800 border-amber-200">
+                {empreendimentosPendentes.length}
+              </Badge>
+            </CardTitle>
+            <p className="text-sm text-muted-foreground">
+              Vieram do CVCRM e já aparecem no mapa de disponibilidade, mas ainda não podem ser
+              simulados: faltam a data de início e a curva de evolução de obra, que o CVCRM não
+              fornece e são cadastradas na aba Empreendimentos.
+            </p>
+          </CardHeader>
+          <CardContent className="p-0">
+            <Table>
+              <TableHeader>
+                <TableRow className="bg-muted/40">
+                  <TableHead>Empreendimento</TableHead>
+                  <TableHead>ID no CVCRM</TableHead>
+                  <TableHead>Falta</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {empreendimentosPendentes.map((e) => (
+                  <TableRow key={e.id_empreendimento} className="hover:bg-muted/30">
+                    <TableCell className="font-medium text-sm">{e.nome}</TableCell>
+                    <TableCell className="text-sm text-muted-foreground font-mono">{e.id_empreendimento}</TableCell>
+                    <TableCell className="text-xs text-muted-foreground">
+                      Data de início e evolução de obra
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Gerentes vindos do CVCRM */}
       <Card>

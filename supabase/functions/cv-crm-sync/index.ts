@@ -97,26 +97,151 @@ async function consultar(caminho: string) {
   }
 }
 
-/** Busca o cadastro completo de corretores, respeitando a paginação da rota. */
-async function buscarTodosCorretores(): Promise<any[]> {
+/**
+ * Busca o cadastro completo de corretores, respeitando a paginação da rota.
+ *
+ * Devolve `completo: false` quando alguma página falhou. Isso importa muito:
+ * a ausência de um corretor na lista é o que indica que ele saiu da empresa, e
+ * uma lista truncada faria centenas de pessoas parecerem desligadas. Antes o
+ * `break` engolia a falha e devolvia o resultado parcial como se fosse a base
+ * inteira — aceitável quando um humano lia o relatório, inaceitável num robô
+ * que roda de hora em hora.
+ */
+async function buscarTodosCorretores(): Promise<{ corretores: any[]; completo: boolean; falhaEm?: string }> {
   const corretores: any[] = [];
   const LIMITE = 500;
   let offset = 0;
 
-  // Sem o laço, uma base maior que o limite seria sincronizada pela metade e
-  // corretores ficariam sem vínculo, sem nada indicar o motivo.
   for (let pagina = 0; pagina < 20; pagina++) {
-    const r = await consultar(`/api/v1/cadastros/corretores?limit=${LIMITE}&offset=${offset}`);
-    if (!r.ok) break;
+    const caminho = `/api/v1/cadastros/corretores?limit=${LIMITE}&offset=${offset}`;
+    const r = await consultar(caminho);
+    if (!r.ok) {
+      return { corretores, completo: false, falhaEm: `${caminho} → HTTP ${r.status}` };
+    }
     const lote = (r as any)?.corpo?.corretores ?? [];
     corretores.push(...lote);
-    if (lote.length < LIMITE) break;
+    if (lote.length < LIMITE) return { corretores, completo: true };
     offset += LIMITE;
   }
-  return corretores;
+
+  // Estourou 20 páginas (10 mil corretores): ou a base cresceu muito além do
+  // previsto, ou a paginação não está terminando. Nos dois casos a lista não é
+  // confiável para decidir quem saiu.
+  return { corretores, completo: false, falhaEm: "limite de 20 páginas atingido" };
 }
 
 const normalizarEmail = (v: unknown) => String(v ?? "").trim().toLowerCase();
+
+/** Cliente com chave de serviço: escreve sem depender de quem chamou. */
+function clienteAdmin() {
+  return createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    { auth: { autoRefreshToken: false, persistSession: false } }
+  );
+}
+
+/**
+ * Registra a execução para o painel mostrar.
+ *
+ * Sem isso, uma sincronização agendada que parasse de rodar passaria
+ * despercebida — ninguém sente falta do que não vê. Nunca lança: falhar ao
+ * gravar o log não pode derrubar a sincronização em si.
+ */
+async function registrarExecucao(dados: {
+  iniciada: string;
+  origem: "agendada" | "manual";
+  sucesso: boolean;
+  buscaCompleta: boolean;
+  corretoresNoCvcrm?: number;
+  criados?: number;
+  vinculados?: number;
+  bloqueiosSugeridos?: number;
+  falhas?: number;
+  detalhe?: unknown;
+}) {
+  try {
+    await clienteAdmin().from("cvcrm_sync_execucoes").insert({
+      iniciada_em: dados.iniciada,
+      concluida_em: new Date().toISOString(),
+      origem: dados.origem,
+      sucesso: dados.sucesso,
+      busca_completa: dados.buscaCompleta,
+      corretores_no_cvcrm: dados.corretoresNoCvcrm ?? null,
+      contas_criadas: dados.criados ?? 0,
+      vinculos_atualizados: dados.vinculados ?? 0,
+      bloqueios_sugeridos: dados.bloqueiosSugeridos ?? 0,
+      falhas: dados.falhas ?? 0,
+      detalhe: dados.detalhe ?? null,
+    });
+  } catch (e) {
+    console.log("[cv-crm-sync] falha ao registrar execucao:", (e as Error)?.message ?? e);
+  }
+}
+
+/**
+ * Espelha os gerentes que o CVCRM declara em cada time.
+ *
+ * Gerente lá é `usuario`, não corretor: vem no array `usuarios` de
+ * /gestoes-time/{id} com idusuario, nome, categoria e nivel — sem e-mail. Sem
+ * e-mail não há como casar com uma conta do simulador de forma segura (casar por
+ * nome erra, e errar aqui libera dado de cliente de outro time).
+ *
+ * O que dá para fazer é DETECTAR e deixar visível: registra cada gerente do
+ * CVCRM e marca se já existe conta vinculada àquele time. A promoção continua
+ * sendo ato humano no painel.
+ */
+async function detectarGerentes(idsDeTime: string[]): Promise<{ detectados: number; falhas: number }> {
+  const admin = clienteAdmin();
+  let detectados = 0;
+  let falhas = 0;
+
+  const resultados = await Promise.all(
+    idsDeTime.map(async (idtime) => {
+      const detalhe = await consultar(`/api/v2/configuracoes/gestoes-time/${idtime}`);
+      if (!detalhe.ok) return { idtime, usuarios: [], nome: null, falhou: true };
+      const dados = (detalhe as any)?.corpo?.data?.[0] ?? null;
+      return {
+        idtime,
+        nome: dados?.nome ?? dados?.time ?? null,
+        usuarios: dados?.usuarios ?? [],
+        falhou: false,
+      };
+    })
+  );
+
+  for (const time of resultados) {
+    if (time.falhou) { falhas++; continue; }
+
+    for (const u of time.usuarios) {
+      const idusuario = u?.idusuario;
+      if (idusuario === null || idusuario === undefined) continue;
+
+      // Alguns cadastros trazem e-mail no usuário; quando vier, guardamos — é o
+      // que permitiria automatizar o vínculo mais adiante.
+      const email = normalizarEmail(u?.email ?? u?.e_mail ?? u?.usuario_email);
+
+      const { error } = await admin
+        .from("cvcrm_gerentes_detectados")
+        .upsert(
+          {
+            idusuario: String(idusuario),
+            nome: String(u?.usuario ?? `Usuário ${idusuario}`),
+            idtime: String(time.idtime),
+            time_nome: time.nome,
+            email: email || null,
+            atualizado_em: new Date().toISOString(),
+          },
+          { onConflict: "idusuario,idtime" }
+        );
+
+      if (error) falhas++;
+      else detectados++;
+    }
+  }
+
+  return { detectados, falhas };
+}
 
 /**
  * Espelha o cadastro de corretores do CVCRM nos perfis do simulador.
@@ -128,9 +253,19 @@ const normalizarEmail = (v: unknown) => String(v ?? "").trim().toLowerCase();
  * Só grava em quem casou. Usuários do simulador sem correspondência são
  * devolvidos na resposta para o admin resolver, em vez de falharem em silêncio.
  */
-async function sincronizar(sb: any, corsHeaders: Record<string, string>) {
-  const todos = await buscarTodosCorretores();
+async function sincronizar(
+  sb: any,
+  corsHeaders: Record<string, string>,
+  origem: "agendada" | "manual" = "manual"
+) {
+  const iniciada = new Date().toISOString();
+  const { corretores: todos, completo: buscaCompleta, falhaEm } = await buscarTodosCorretores();
+
   if (todos.length === 0) {
+    await registrarExecucao({
+      iniciada, origem, sucesso: false, buscaCompleta,
+      detalhe: { erro: "CVCRM não devolveu corretores", falhaEm: falhaEm ?? null },
+    });
     return new Response(
       JSON.stringify({ error: "O CVCRM não devolveu corretores. Sincronização abortada." }),
       { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } }
@@ -193,11 +328,7 @@ async function sincronizar(sb: any, corsHeaders: Record<string, string>) {
   // A conta nasce com senha aleatória que ninguém conhece: o acesso só é liberado
   // quando o admin dispara "Redefinir senha" na tela de Corretores — foi a opção
   // escolhida para não disparar centenas de e-mails de uma vez.
-  const admin = createClient(
-    Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-    { auth: { autoRefreshToken: false, persistSession: false } }
-  );
+  const admin = clienteAdmin();
 
   for (const c of corretores) {
     const email = normalizarEmail(c?.email);
@@ -260,7 +391,11 @@ async function sincronizar(sb: any, corsHeaders: Record<string, string>) {
       alteracao.cvcrm_time_nome = encontrado.time ?? null;
     }
 
-    const { error } = await sb
+    // Chave de serviço, não a identidade de quem chamou: gravar no perfil de
+    // outra pessoa depende de policy de admin, e a execução agendada não tem
+    // usuário nenhum por trás. Enquanto isso usou o cliente do chamador, os
+    // vínculos eram relatados como sucesso sem terem sido gravados.
+    const { error } = await admin
       .from("profiles")
       .update(alteracao)
       .eq("user_id", perfil.user_id);
@@ -276,31 +411,65 @@ async function sincronizar(sb: any, corsHeaders: Record<string, string>) {
     }
   }
 
-  // ── Quem saiu do CVCRM perde o acesso ───────────────────────────────────────
+  // ── Quem saiu do CVCRM entra na fila de bloqueio ────────────────────────────
+  //
+  // Nada é bloqueado aqui. A sincronização só SUGERE, e um admin decide no
+  // painel. O motivo é que a evidência de "saiu da empresa" é uma ausência na
+  // lista do CVCRM — e ausência é exatamente o que uma falha de API produz.
+  // Enquanto isso rodava no botão, o admin lia o relatório e percebia; de hora
+  // em hora, sem ninguém olhando, um bloqueio indevido passaria despercebido
+  // até o corretor tentar entrar.
+  //
   // Restrito a quem TEM papel 'corretor' e JÁ FOI sincronizado antes. Sem essas
-  // duas condições, bloquearíamos admins e gerentes — que legitimamente não
-  // constam no cadastro de corretores — e também qualquer conta ainda não
+  // duas condições, sugeriríamos bloquear admins e gerentes — que legitimamente
+  // não constam no cadastro de corretores — e também qualquer conta ainda não
   // vinculada, que simplesmente nunca passou pela sincronização.
   const { data: papeisCorretor } = await sb
     .from("user_roles").select("user_id").eq("role", "corretor");
   const idsCorretores = new Set((papeisCorretor ?? []).map((r: any) => r.user_id));
 
   const idsElegiveis = new Set(corretores.map((c: any) => String(c.idcorretor)));
+  // Lista COMPLETA, antes dos filtros de time e login. Serve para distinguir
+  // "saiu da empresa" de "continua no CVCRM, mas num time que não usa o
+  // simulador" — situações diferentes, que o admin decide de formas diferentes.
+  const idsNoCvcrm = new Set(todos.map((c: any) => String(c.idcorretor)));
+
+  // Uma leitura só da fila, em vez de uma consulta por corretor: a checagem
+  // roda para centenas de perfis a cada execução horária.
+  const { data: filaAtual } = await admin
+    .from("cvcrm_bloqueios_sugeridos")
+    .select("user_id")
+    .eq("situacao", "pendente");
+  const jaNaFila = new Set((filaAtual ?? []).map((r: any) => r.user_id));
+
+  const novasSugestoes: any[] = [];
+  const regularizados: string[] = [];
 
   for (const perfil of perfis ?? []) {
     if (!idsCorretores.has(perfil.user_id)) continue;
     if (!perfil.cvcrm_corretor_id) continue;
 
-    const continuaNoCvcrm = idsElegiveis.has(String(perfil.cvcrm_corretor_id));
+    const idCvcrm = String(perfil.cvcrm_corretor_id);
+    const continuaNoCvcrm = idsElegiveis.has(idCvcrm);
 
-    if (!continuaNoCvcrm && !perfil.is_blocked) {
-      const { error } = await admin
-        .from("profiles").update({ is_blocked: true }).eq("user_id", perfil.user_id);
-      if (error) {
-        falhas.push({ nome: perfil.full_name, email: perfil.email, motivo: `bloqueio falhou: ${error.message}` });
-      } else {
-        bloqueados.push({ nome: perfil.full_name, email: perfil.email });
+    // Busca incompleta não é evidência de desligamento: pula a sugestão.
+    if (!continuaNoCvcrm && !perfil.is_blocked && buscaCompleta) {
+      if (!jaNaFila.has(perfil.user_id)) {
+        novasSugestoes.push({
+          user_id: perfil.user_id,
+          motivo: idsNoCvcrm.has(idCvcrm)
+            ? `Continua cadastrado no CVCRM (id ${idCvcrm}), mas fora dos critérios de acesso ao simulador — time sem acesso ou login inativo.`
+            : `Não consta mais no cadastro de corretores do CVCRM (id ${idCvcrm}).`,
+          situacao: "pendente",
+        });
       }
+      bloqueados.push({ nome: perfil.full_name, email: perfil.email });
+    }
+
+    // Voltou a aparecer antes de alguém decidir: sai da fila, para o admin não
+    // bloquear quem já regularizou.
+    if (continuaNoCvcrm && jaNaFila.has(perfil.user_id)) {
+      regularizados.push(perfil.user_id);
     }
 
     // Desbloqueio não é automático de propósito: o bloqueio pode ter sido
@@ -311,25 +480,82 @@ async function sincronizar(sb: any, corsHeaders: Record<string, string>) {
     }
   }
 
+  // Insert direto, sem upsert: o índice que garante uma sugestão pendente por
+  // pessoa é PARCIAL (WHERE situacao = 'pendente'), e ON CONFLICT não casa com
+  // índice parcial — o upsert falhava em todas as linhas. A duplicata já está
+  // descartada pelo confronto com `jaNaFila`.
+  if (novasSugestoes.length > 0) {
+    const { error } = await admin.from("cvcrm_bloqueios_sugeridos").insert(novasSugestoes);
+    if (error) {
+      falhas.push({ nome: "(fila de bloqueios)", email: "", motivo: `não foi possível registrar as sugestões: ${error.message}` });
+    }
+  }
+
+  if (regularizados.length > 0) {
+    await admin
+      .from("cvcrm_bloqueios_sugeridos")
+      .update({ situacao: "resolvido", decidido_em: agora })
+      .in("user_id", regularizados)
+      .eq("situacao", "pendente");
+  }
+
+  // Gerentes: espelha quem o CVCRM declara como responsável por cada time. É o
+  // que permite ao painel avisar "time X ganhou um gerente novo" em vez de
+  // depender de alguém reparar.
+  const idsDeTime = [...new Set(
+    corretores
+      .map((c: any) => (c?.idtime === null || c?.idtime === undefined ? null : String(c.idtime)))
+      .filter((v): v is string => v !== null)
+  )];
+  const gerentes = await detectarGerentes(idsDeTime);
+
   console.log(
-    `[cv-crm-sync] sincronizacao: ${criados.length} criados, ${vinculados.length} vinculados, ` +
-    `${bloqueados.length} bloqueados, ${semCorrespondencia.length} sem correspondencia, ` +
-    `${falhas.length} falhas`
+    `[cv-crm-sync] sincronizacao (${origem}): ${criados.length} criados, ${vinculados.length} vinculados, ` +
+    `${bloqueados.length} sugeridos para bloqueio, ${semCorrespondencia.length} sem correspondencia, ` +
+    `${gerentes.detectados} gerentes detectados, ${falhas.length} falhas, busca ${buscaCompleta ? "completa" : "INCOMPLETA"}`
   );
 
   const excluidosPorTime = todos.filter(
     (c: any) => c?.idtime !== null && c?.idtime !== undefined && timesSemAcesso.has(String(c.idtime))
   ).length;
 
+  await registrarExecucao({
+    iniciada, origem, sucesso: true, buscaCompleta,
+    corretoresNoCvcrm: todos.length,
+    criados: criados.length,
+    vinculados: vinculados.length,
+    // Só as sugestões NOVAS desta execução. Contar os candidatos faria o log
+    // dizer "202 sugeridos" toda hora, sobre a mesma fila parada — e um log que
+    // exagera é pior do que não ter log num sistema que ninguém fica olhando.
+    bloqueiosSugeridos: novasSugestoes.length,
+    falhas: falhas.length,
+    detalhe: {
+      elegiveis: corretores.length,
+      gerentesDetectados: gerentes.detectados,
+      gerentesComFalha: gerentes.falhas,
+      falhaNaBusca: falhaEm ?? null,
+      semCorrespondencia: semCorrespondencia.length,
+      candidatosABloqueio: bloqueados.length,
+      // Os motivos, não só a contagem: numa execução sem ninguém olhando, saber
+      // que houve "1 falha" sem saber qual não ajuda a corrigir nada.
+      motivosDasFalhas: falhas.slice(0, 25),
+    },
+  });
+
   return new Response(JSON.stringify({
+    origem,
+    buscaCompleta,
+    falhaNaBusca: falhaEm ?? null,
     corretoresNoCvcrm: todos.length,
     elegiveis: corretores.length,
     timesSemAcesso: [...timesSemAcesso],
     excluidosPorTime,
     perfisAntes: (perfis ?? []).length,
+    gerentesDetectados: gerentes.detectados,
     criados,
     vinculados,
-    bloqueados,
+    // Sugestões, não bloqueios: ninguém perdeu acesso nesta execução.
+    bloqueiosSugeridos: bloqueados,
     voltaramAoCvcrm,
     semCorrespondencia,
     falhas,
@@ -345,6 +571,32 @@ serve(async (req) => {
   const corsHeaders = getCorsHeaders(origin);
 
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+
+  // ── Caminho da execução agendada ─────────────────────────────────────────────
+  // Vem antes da checagem de origem porque o pg_cron chama de servidor para
+  // servidor: não existe Origin nesse caso, e exigi-la só criaria um cabeçalho
+  // de fachada. Quem prova a identidade aqui é o segredo compartilhado.
+  //
+  // O agendamento só pode disparar a sincronização — nenhuma das ações de
+  // consulta, que devolvem o cadastro inteiro da empresa.
+  const segredoCron = Deno.env.get("CRON_SECRET") ?? "";
+  const segredoRecebido = req.headers.get("x-cron-secret") ?? "";
+  if (segredoCron && segredoRecebido) {
+    if (segredoRecebido !== segredoCron) {
+      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+        status: 401, headers: { "Content-Type": "application/json" },
+      });
+    }
+    try {
+      return await sincronizar(clienteAdmin(), corsHeaders, "agendada");
+    } catch (e) {
+      console.log("[cv-crm-sync] excecao na execucao agendada:", (e as Error)?.message ?? e);
+      return new Response(JSON.stringify({ error: "Erro interno" }), {
+        status: 500, headers: { "Content-Type": "application/json" },
+      });
+    }
+  }
+
   if (!isAllowedOrigin(origin)) {
     return new Response(JSON.stringify({ error: "Origin not allowed" }), {
       status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -383,7 +635,7 @@ serve(async (req) => {
 
     const { action, idtime } = await req.json().catch(() => ({ action: "inspecionar" }));
 
-    const acoes = ["inspecionar", "sincronizar", "listar-times", "listar-times-completo"];
+    const acoes = ["inspecionar", "sincronizar", "listar-times", "listar-times-completo", "descobrir-usuarios"];
     if (!acoes.includes(action)) {
       return new Response(
         JSON.stringify({ error: "Ação não suportada.", suportadas: acoes }),
@@ -394,7 +646,7 @@ serve(async (req) => {
     // Times com a composição completa: corretores (do cadastro de corretores) e
     // gerentes (do detalhe do time — os gerentes não aparecem como corretores).
     if (action === "listar-times-completo") {
-      const todos = await buscarTodosCorretores();
+      const { corretores: todos } = await buscarTodosCorretores();
       const semAcesso = new Set(
         (Deno.env.get("TIMES_SEM_ACESSO") ?? "1")
           .split(",").map((v) => v.trim()).filter(Boolean)
@@ -448,7 +700,54 @@ serve(async (req) => {
     }
 
     if (action === "sincronizar") {
-      return await sincronizar(sb, corsHeaders);
+      return await sincronizar(sb, corsHeaders, "manual");
+    }
+
+    // Sonda rotas candidatas a expor USUÁRIOS (gerentes) com e-mail.
+    //
+    // Hoje o gerente só aparece no array `usuarios` de /gestoes-time/{id}, sem
+    // e-mail — e sem e-mail não dá para criar a conta dele automaticamente nem
+    // casar com uma conta existente de forma segura (casar por nome erra, e
+    // errar aqui libera dado de cliente de outro time).
+    //
+    // Sondar em vez de adivinhar: foi assim que descobrimos que a rota de
+    // listagem de times devolve 405 e que o idtime vem no próprio corretor.
+    if (action === "descobrir-usuarios") {
+      const candidatas = [
+        "/api/v1/cadastros/usuarios?limit=5",
+        "/api/v2/cadastros/usuarios?limit=5",
+        "/api/v1/administrativo/usuarios?limit=5",
+        "/api/v2/configuracoes/usuarios?limit=5",
+        "/api/v1/cadastros/corretores?limit=1",
+      ];
+
+      const achados = await Promise.all(
+        candidatas.map(async (caminho) => {
+          const r = await consultar(caminho);
+          const corpo = (r as any)?.corpo;
+          const primeiraLista = corpo && typeof corpo === "object"
+            ? Object.entries(corpo).find(([, v]) => Array.isArray(v) && (v as any[]).length > 0)
+            : undefined;
+          const amostra = primeiraLista ? (primeiraLista[1] as any[])[0] : null;
+
+          return {
+            caminho,
+            status: r.status,
+            ok: r.ok,
+            chaveDaLista: primeiraLista?.[0] ?? null,
+            camposDoItem: amostra ? Object.keys(amostra) : null,
+            // O que decide tudo: existe algum campo de e-mail?
+            temEmail: amostra
+              ? Object.keys(amostra).some((k) => /mail/i.test(k) && amostra[k])
+              : false,
+          };
+        })
+      );
+
+      return new Response(JSON.stringify({
+        objetivo: "Descobrir se o CVCRM expõe e-mail de usuário (gerente). Com e-mail, a conta do gerente passa a ser criada e vinculada automaticamente; sem e-mail, o vínculo continua sendo confirmado por um admin no painel.",
+        rotas: achados,
+      }, null, 2), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
     // Lista os times do CVCRM para o seletor do painel administrativo.
@@ -458,7 +757,7 @@ serve(async (req) => {
     // única forma de enumerá-los — e tem a vantagem de já vir com a contagem de
     // corretores em cada um.
     if (action === "listar-times") {
-      const corretores = await buscarTodosCorretores();
+      const { corretores } = await buscarTodosCorretores();
       const mapa = new Map<string, { idtime: string; nome: string; corretores: number }>();
       for (const c of corretores) {
         if (c?.idtime === null || c?.idtime === undefined) continue;

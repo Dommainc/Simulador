@@ -1,11 +1,12 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Users, BarChart3, Building, Landmark, UsersRound, UserCheck } from 'lucide-react';
+import { Users, BarChart3, Building, Landmark, UsersRound, UserCheck, RefreshCw } from 'lucide-react';
 import AdminUsuarios from './AdminUsuarios';
 import AdminCorretores from './AdminCorretores';
 import AdminSimulacoes from './AdminSimulacoes';
 import AdminEmpreendimentos from './AdminEmpreendimentos';
 import AdminCCA from './AdminCCA';
 import AdminTimes from './AdminTimes';
+import AdminSincronizacao from './AdminSincronizacao';
 
 export default function AdminPanel() {
   return (
@@ -18,7 +19,7 @@ export default function AdminPanel() {
       </div>
 
       <Tabs defaultValue="usuarios" className="space-y-4">
-        <TabsList className="grid w-full grid-cols-6">
+        <TabsList className="grid w-full grid-cols-7">
           <TabsTrigger value="usuarios" className="gap-2">
             <Users className="h-4 w-4" />
             Usuários
@@ -43,6 +44,10 @@ export default function AdminPanel() {
             <UsersRound className="h-4 w-4" />
             Times
           </TabsTrigger>
+          <TabsTrigger value="sincronizacao" className="gap-2">
+            <RefreshCw className="h-4 w-4" />
+            Sincronização
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="usuarios">
@@ -62,6 +67,9 @@ export default function AdminPanel() {
         </TabsContent>
         <TabsContent value="times">
           <AdminTimes />
+        </TabsContent>
+        <TabsContent value="sincronizacao">
+          <AdminSincronizacao />
         </TabsContent>
       </Tabs>
     </div>

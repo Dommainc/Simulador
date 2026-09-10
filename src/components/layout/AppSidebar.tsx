@@ -24,6 +24,7 @@ import {
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { ClipboardList, PlusCircle, User, LogOut, ChevronUp, ShieldCheck, Users, Map, ClipboardCheck } from 'lucide-react';
 import dommaLogo from '@/assets/logo_branca.png';
+import { escopoDeSimulacoes, podeAcessarPainel } from '@/lib/permissoes';
 
 const menuItems = [
   {
@@ -48,8 +49,11 @@ export function AppSidebar() {
   const collapsed = state === 'collapsed';
   const location = useLocation();
   const navigate = useNavigate();
-  const { profile, signOut, isAdmin, isGerente, isAprovador } = useAuth();
-  const canCreateSimulation = isGerente || isAdmin;
+  const { profile, signOut, can } = useAuth();
+  const canCreateSimulation = can('simulacoes.criar_livre');
+  // Meu Time é de quem acompanha um time sem ver todas as simulações — quem vê
+  // todas acompanha pela aba Simulações do painel.
+  const acompanhaTime = can('times.ver') && escopoDeSimulacoes(can) === 'time';
 
   const handleSignOut = async () => {
     await signOut();
@@ -137,7 +141,7 @@ export function AppSidebar() {
               })}
             </SidebarMenu>
 
-            {isGerente && !isAdmin && (
+            {acompanhaTime && (
               <>
                 <SidebarGroupLabel className="px-3 mb-1 mt-4 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/40">
                   Gestão
@@ -158,7 +162,7 @@ export function AppSidebar() {
               </>
             )}
 
-            {isAprovador && (
+            {can('simulacoes.aprovar') && (
               <>
                 <SidebarGroupLabel className="px-3 mb-1 mt-4 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/40">
                   Aprovações
@@ -227,7 +231,7 @@ export function AppSidebar() {
                   <User className="mr-2 h-4 w-4" />
                   Meu Perfil
                 </DropdownMenuItem>
-                {isAdmin && (
+                {podeAcessarPainel(can) && (
                   <DropdownMenuItem onClick={() => navigate('/dashboard/admin')}>
                     <ShieldCheck className="mr-2 h-4 w-4" />
                     Painel Administrativo

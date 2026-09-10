@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -27,39 +27,39 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
-import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
 import { Loader2, UserPlus, Trash2, KeyRound, ShieldBan, ShieldCheck, Users, UserCheck, UserX, ShieldAlert } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { getUserFriendlyError } from '@/lib/errorHandler';
 import { useAuth } from '@/contexts/AuthContext';
+import { PERMISSOES_SENSIVEIS, type Permissao } from '@/lib/permissoes';
 
 interface UserRow {
   user_id: string;
   full_name: string;
   email: string;
-  role: string;
   created_at: string;
   is_blocked: boolean;
-  is_aprovador: boolean;
-  /** Time no CVCRM. Define quais pre-cadastros o gerente enxerga. */
+  perfil_id: string | null;
+  /** Time no CVCRM. Define quais simulações e pré-cadastros quem acompanha time enxerga. */
   cvcrm_idtime: string | null;
   cvcrm_time_nome: string | null;
 }
 
-const ROLE_LABELS: Record<string, string> = {
-  admin: 'Administrador',
-  gerente: 'Gerente',
-  corretor: 'Corretor',
-};
+interface PerfilAcesso {
+  id: string;
+  nome: string;
+  permissoes_fixas: boolean;
+  permissoes: Set<string>;
+}
 
 /**
  * Extrai a mensagem que a edge function devolveu no corpo.
  *
  * Em respostas não-2xx o supabase-js entrega um FunctionsHttpError e descarta o
- * corpo — `data` vem nulo. Sem isto, uma recusa explicada ("é o único
- * administrador ativo") chegaria ao admin como "Operação falhou. Tente novamente."
+ * corpo — `data` vem nulo. Sem isto, uma recusa explicada ("é a única conta capaz
+ * de gerenciar usuários") chegaria como "Operação falhou. Tente novamente."
  */
 async function mensagemDoServidor(error: any): Promise<string | null> {
   try {
@@ -74,17 +74,24 @@ async function mensagemDoServidor(error: any): Promise<string | null> {
   return null;
 }
 
+/**
+ * Usuários de sistema — todos fora do perfil Corretor, que tem aba própria.
+ *
+ * O que cada pessoa pode fazer vem do perfil atribuído aqui; o que cada perfil
+ * permite é montado na aba Perfis.
+ */
 export default function AdminUsuarios() {
   const { toast } = useToast();
   const { user: usuarioAtual } = useAuth();
   const [users, setUsers] = useState<UserRow[]>([]);
+  const [perfis, setPerfis] = useState<Map<string, PerfilAcesso>>(new Map());
+  const [rotulos, setRotulos] = useState<Map<string, string>>(new Map());
   const [isLoading, setIsLoading] = useState(true);
   const [isCreating, setIsCreating] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [resettingUserId, setResettingUserId] = useState<string | null>(null);
   const [togglingUserId, setTogglingUserId] = useState<string | null>(null);
-  const [salvandoPapel, setSalvandoPapel] = useState<string | null>(null);
-  const [salvandoAprovador, setSalvandoAprovador] = useState<string | null>(null);
+  const [salvandoPerfil, setSalvandoPerfil] = useState<string | null>(null);
   const [timesCvcrm, setTimesCvcrm] = useState<{ idtime: string; nome: string; corretores: number }[]>([]);
   const [carregandoTimes, setCarregandoTimes] = useState(false);
   const [salvandoTime, setSalvandoTime] = useState<string | null>(null);
@@ -92,82 +99,143 @@ export default function AdminUsuarios() {
   const [newEmail, setNewEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [newFullName, setNewFullName] = useState('');
-  const [newRole, setNewRole] = useState('gerente');
+  const [newPerfilId, setNewPerfilId] = useState('');
 
-  useEffect(() => { fetchUsers(); }, []);
-
-  async function fetchUsers() {
+  const fetchUsers = useCallback(async () => {
     try {
-      const { data: profiles } = await supabase.from('profiles').select('*').order('full_name');
-      const { data: roles } = await supabase.from('user_roles').select('*');
+      const [contas, vinculos, perfisRes, concessoes, catalogo] = await Promise.all([
+        supabase
+          .from('profiles')
+          .select('user_id, full_name, email, created_at, is_blocked, cvcrm_idtime, cvcrm_time_nome')
+          .order('full_name'),
+        supabase.from('usuario_perfil').select('user_id, perfil_id'),
+        supabase.from('perfis_acesso').select('id, nome, permissoes_fixas'),
+        supabase.from('perfil_permissoes').select('perfil_id, permissao'),
+        supabase.from('permissoes').select('chave, rotulo'),
+      ]);
 
-      const merged: UserRow[] = (profiles || []).map((p) => {
-        const userRole = (roles || []).find((r) => r.user_id === p.user_id);
-        return {
+      const falha = contas.error ?? vinculos.error ?? perfisRes.error ?? concessoes.error ?? catalogo.error;
+      if (falha) throw falha;
+
+      const mapaPerfis = new Map<string, PerfilAcesso>();
+      for (const p of perfisRes.data ?? []) {
+        mapaPerfis.set(p.id, { id: p.id, nome: p.nome, permissoes_fixas: p.permissoes_fixas, permissoes: new Set() });
+      }
+      for (const c of concessoes.data ?? []) {
+        mapaPerfis.get(c.perfil_id)?.permissoes.add(c.permissao);
+      }
+
+      const perfilDe = new Map((vinculos.data ?? []).map((v) => [v.user_id, v.perfil_id]));
+
+      // Conta sem perfil nenhum aparece aqui, para poder ser corrigida.
+      const doSistema: UserRow[] = (contas.data ?? [])
+        .map((p) => ({
           user_id: p.user_id,
           full_name: p.full_name,
           email: p.email,
-          role: userRole?.role || 'corretor',
           created_at: p.created_at,
           is_blocked: p.is_blocked ?? false,
-          is_aprovador: p.is_aprovador ?? false,
+          perfil_id: perfilDe.get(p.user_id) ?? null,
           cvcrm_idtime: p.cvcrm_idtime ?? null,
           cvcrm_time_nome: p.cvcrm_time_nome ?? null,
-        };
-      }).filter((u) => u.role === 'admin' || u.role === 'gerente');
+        }))
+        .filter((u) => !u.perfil_id || !mapaPerfis.get(u.perfil_id)?.permissoes_fixas);
 
-      setUsers(merged);
+      setPerfis(mapaPerfis);
+      setRotulos(new Map((catalogo.data ?? []).map((c) => [c.chave, c.rotulo])));
+      setUsers(doSistema);
     } catch (error) {
       if (import.meta.env.DEV) console.error('Error fetching users:', error);
+      toast({ title: 'Erro ao carregar usuários', description: getUserFriendlyError(error), variant: 'destructive' });
     } finally {
       setIsLoading(false);
     }
-  }
+  }, [toast]);
+
+  useEffect(() => { fetchUsers(); }, [fetchUsers]);
+
+  // Só perfis personalizáveis podem ser atribuídos aqui. Levar alguém para o
+  // perfil Corretor é trabalho da sincronização com o CVCRM, não desta tela.
+  const perfisDoSistema = useMemo(
+    () => [...perfis.values()]
+      .filter((p) => !p.permissoes_fixas)
+      .sort((a, b) => a.permissoes.size - b.permissoes.size || a.nome.localeCompare(b.nome, 'pt-BR')),
+    [perfis]
+  );
+
+  useEffect(() => {
+    if (newPerfilId || perfisDoSistema.length === 0) return;
+    setNewPerfilId((perfisDoSistema.find((p) => p.nome === 'Gerente') ?? perfisDoSistema[0]).id);
+  }, [perfisDoSistema, newPerfilId]);
+
+  const concede = useCallback(
+    (perfilId: string | null, permissao: Permissao) =>
+      !!perfilId && (perfis.get(perfilId)?.permissoes.has(permissao) ?? false),
+    [perfis]
+  );
+
+  /** O time só faz diferença para quem acompanha o time sem ver todas as simulações. */
+  const acompanhaTime = useCallback(
+    (perfilId: string | null) =>
+      concede(perfilId, 'simulacoes.ver_do_time') &&
+      !concede(perfilId, 'simulacoes.ver_todas') &&
+      !concede(perfilId, 'simulacoes.gerenciar_todas'),
+    [concede]
+  );
 
   async function handleCreateUser(e: React.FormEvent) {
     e.preventDefault();
     setIsCreating(true);
     try {
       const response = await supabase.functions.invoke('admin-users', {
-        body: { action: 'create', email: newEmail, password: newPassword, full_name: newFullName, role: newRole },
+        body: { action: 'create', email: newEmail, password: newPassword, full_name: newFullName, perfil_id: newPerfilId },
       });
       if (response.error) throw response.error;
       if (response.data?.error) throw new Error(response.data.error);
       toast({ title: 'Usuário criado com sucesso!' });
       setDialogOpen(false);
-      setNewEmail(''); setNewPassword(''); setNewFullName(''); setNewRole('corretor');
+      setNewEmail(''); setNewPassword(''); setNewFullName('');
       await fetchUsers();
     } catch (error: any) {
-      toast({ title: 'Erro ao criar usuário', description: getUserFriendlyError(error), variant: 'destructive' });
+      const doServidor = await mensagemDoServidor(error);
+      toast({ title: 'Erro ao criar usuário', description: doServidor ?? getUserFriendlyError(error), variant: 'destructive' });
     } finally {
       setIsCreating(false);
     }
   }
 
   /**
-   * Passa pela edge function em vez de gravar direto em `user_roles`.
-   *
-   * A escrita direta funcionava (a policy "Admins can manage roles" permite), mas
-   * contornava as travas de último-administrador e auto-rebaixamento que só existem
-   * no servidor. Havia dois caminhos para a mesma operação, e o do servidor —
-   * a ação `update-role` — estava sem nenhum chamador.
+   * Passa pela edge function, e não por escrita direta em usuario_perfil, porque
+   * é lá que ficam as travas com mensagem clara (a própria conta, a última pessoa
+   * capaz de gerenciar usuários). O banco repete a segunda como rede de segurança.
    */
-  async function handleRoleChange(userId: string, role: string) {
-    const anterior = users.find((u) => u.user_id === userId)?.role;
-    if (anterior === role) return;
+  async function handlePerfilChange(userId: string, perfilId: string) {
+    const alvo = users.find((u) => u.user_id === userId);
+    const anterior = alvo?.perfil_id ?? null;
+    if (!alvo || anterior === perfilId) return;
+    const novo = perfis.get(perfilId);
 
-    setSalvandoPapel(userId);
+    // Mesmo critério da aba Perfis: passar a alcançar dado pessoal de cliente ou o
+    // controle de acesso passa por confirmação. Perder, não — é o lado seguro.
+    const ganhas = PERMISSOES_SENSIVEIS.filter((p) => concede(perfilId, p) && !concede(anterior, p));
+    if (ganhas.length > 0 && !confirm(
+      `Mudar ${alvo.full_name} para o perfil "${novo?.nome ?? ''}"?\n\n` +
+      'Com ele, a pessoa passa a poder:\n' +
+      ganhas.map((p) => `• ${rotulos.get(p) ?? p}`).join('\n')
+    )) return;
+
+    setSalvandoPerfil(userId);
     // Otimista, com reversão: o select já mudou visualmente ao ser clicado.
-    setUsers((prev) => prev.map((u) => (u.user_id === userId ? { ...u, role } : u)));
+    setUsers((prev) => prev.map((u) => (u.user_id === userId ? { ...u, perfil_id: perfilId } : u)));
     try {
       const response = await supabase.functions.invoke('admin-users', {
-        body: { action: 'update-role', user_id: userId, role },
+        body: { action: 'assign-profile', user_id: userId, perfil_id: perfilId },
       });
       if (response.error) throw response.error;
       if (response.data?.error) throw new Error(response.data.error);
-      toast({ title: 'Perfil atualizado!' });
+      toast({ title: 'Perfil atualizado!', description: `${alvo.full_name} agora é ${novo?.nome ?? ''}.` });
     } catch (error: any) {
-      setUsers((prev) => prev.map((u) => (u.user_id === userId ? { ...u, role: anterior ?? u.role } : u)));
+      setUsers((prev) => prev.map((u) => (u.user_id === userId ? { ...u, perfil_id: anterior } : u)));
       const doServidor = await mensagemDoServidor(error);
       toast({
         title: 'Erro ao atualizar',
@@ -176,7 +244,7 @@ export default function AdminUsuarios() {
         duration: 6000,
       });
     } finally {
-      setSalvandoPapel(null);
+      setSalvandoPerfil(null);
     }
   }
 
@@ -265,8 +333,7 @@ export default function AdminUsuarios() {
   /**
    * Gerentes nao existem como corretores no CVCRM (sao "usuarios" do time, e esse
    * cadastro nao traz e-mail), entao a sincronizacao por e-mail nao alcanca eles.
-   * O time e atribuido aqui, a mao, e a regra de acesso ao pre-cadastro usa esse
-   * valor para liberar os pre-cadastros da equipe.
+   * O time e atribuido aqui, a mao, e o recorte por time usa esse valor.
    */
   async function salvarTimeGerente(userId: string, valor: string) {
     const semTime = valor === 'sem-time';
@@ -285,12 +352,12 @@ export default function AdminUsuarios() {
         .select('user_id');
       if (error) throw error;
       if (!atualizados || atualizados.length === 0) {
-        throw new Error('Nenhum registro foi alterado — verifique se sua conta tem permissão de administrador.');
+        throw new Error('Nenhum registro foi alterado — verifique se sua conta tem permissão para gerenciar usuários.');
       }
       setUsers((prev) => prev.map((u) => u.user_id === userId
         ? { ...u, cvcrm_idtime: semTime ? null : valor, cvcrm_time_nome: semTime ? null : (time?.nome ?? null) }
         : u));
-      toast({ title: semTime ? 'Time removido' : 'Time vinculado ao gerente' });
+      toast({ title: semTime ? 'Time removido' : 'Time vinculado' });
     } catch (error: any) {
       toast({ title: 'Erro ao vincular time', description: getUserFriendlyError(error), variant: 'destructive' });
     } finally {
@@ -298,45 +365,9 @@ export default function AdminUsuarios() {
     }
   }
 
-  /**
-   * Aprovador lê TODAS as simulações da base — é o que a policy simulacoes_select
-   * concede, sem recorte de time. Como isso alcança dado pessoal de cliente
-   * (nome, CPF, RG, renda em `dados_completos`), conceder passa por confirmação;
-   * revogar não, que é o lado seguro.
-   */
-  async function toggleAprovador(userId: string, newValue: boolean) {
-    const alvo = users.find((u) => u.user_id === userId);
-    if (newValue && !confirm(
-      `Conceder permissão de aprovador a ${alvo?.full_name ?? 'este usuário'}?\n\n` +
-      'O aprovador passa a enxergar todas as simulações do sistema, incluindo os ' +
-      'dados pessoais dos clientes de qualquer time.'
-    )) return;
-
-    setSalvandoAprovador(userId);
-    try {
-      // Sem conferir as linhas afetadas, uma REVOGAÇÃO de aprovador barrada pelo
-      // RLS apareceria como concluída e a permissão continuaria de pé.
-      const { data: atualizados, error } = await supabase
-        .from('profiles')
-        .update({ is_aprovador: newValue })
-        .eq('user_id', userId)
-        .select('user_id');
-      if (error) throw error;
-      if (!atualizados || atualizados.length === 0) {
-        throw new Error('Nenhum registro foi alterado — verifique se sua conta tem permissão de administrador.');
-      }
-      setUsers((prev) => prev.map((u) => (u.user_id === userId ? { ...u, is_aprovador: newValue } : u)));
-      toast({ title: newValue ? 'Usuário marcado como aprovador' : 'Permissão de aprovador removida' });
-    } catch (error: any) {
-      toast({ title: 'Erro', description: getUserFriendlyError(error), variant: 'destructive' });
-    } finally {
-      setSalvandoAprovador(null);
-    }
-  }
-
   const ativos = users.filter(u => !u.is_blocked).length;
   const bloqueados = users.filter(u => u.is_blocked).length;
-  const admins = users.filter(u => u.role === 'admin').length;
+  const gestores = users.filter(u => concede(u.perfil_id, 'usuarios.gerenciar')).length;
 
   if (isLoading) {
     return (
@@ -354,7 +385,7 @@ export default function AdminUsuarios() {
           { label: 'Total', value: users.length, icon: <Users className="h-4 w-4" />, color: 'text-primary bg-primary/10' },
           { label: 'Ativos', value: ativos, icon: <UserCheck className="h-4 w-4" />, color: 'text-emerald-600 bg-emerald-100' },
           { label: 'Bloqueados', value: bloqueados, icon: <UserX className="h-4 w-4" />, color: 'text-red-500 bg-red-100' },
-          { label: 'Administradores', value: admins, icon: <ShieldAlert className="h-4 w-4" />, color: 'text-purple-600 bg-purple-100' },
+          { label: 'Gerenciam usuários', value: gestores, icon: <ShieldAlert className="h-4 w-4" />, color: 'text-purple-600 bg-purple-100' },
         ].map((s) => (
           <Card key={s.label}>
             <CardContent className="flex items-center gap-3 p-4">
@@ -371,8 +402,10 @@ export default function AdminUsuarios() {
       </div>
 
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">{users.length} usuário(s) cadastrado(s)</p>
+      <div className="flex items-center justify-between gap-4">
+        <p className="text-sm text-muted-foreground">
+          {users.length} usuário(s) de sistema. O que cada perfil permite é definido na aba Perfis.
+        </p>
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogTrigger asChild>
             <Button className="gap-2">
@@ -401,15 +434,16 @@ export default function AdminUsuarios() {
               </div>
               <div className="space-y-2">
                 <Label>Perfil de Acesso</Label>
-                <Select value={newRole} onValueChange={setNewRole}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                <Select value={newPerfilId} onValueChange={setNewPerfilId}>
+                  <SelectTrigger><SelectValue placeholder="Selecione o perfil" /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="gerente">Gerente</SelectItem>
-                    <SelectItem value="admin">Administrador</SelectItem>
+                    {perfisDoSistema.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>{p.nome}</SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
-              <Button type="submit" className="w-full gap-2" disabled={isCreating}>
+              <Button type="submit" className="w-full gap-2" disabled={isCreating || !newPerfilId}>
                 {isCreating && <Loader2 className="h-4 w-4 animate-spin" />}
                 Cadastrar Usuário
               </Button>
@@ -429,7 +463,6 @@ export default function AdminUsuarios() {
                 <TableHead className="font-semibold">Perfil</TableHead>
                 <TableHead className="font-semibold">Status</TableHead>
                 <TableHead className="font-semibold">Time no CVCRM</TableHead>
-                <TableHead className="font-semibold">Aprovador</TableHead>
                 <TableHead className="font-semibold">Cadastro</TableHead>
                 <TableHead className="text-right font-semibold">Ações</TableHead>
               </TableRow>
@@ -437,7 +470,7 @@ export default function AdminUsuarios() {
             <TableBody>
               {users.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="text-center py-12 text-muted-foreground">
+                  <TableCell colSpan={7} className="text-center py-12 text-muted-foreground">
                     <Users className="h-8 w-8 mx-auto mb-2 opacity-30" />
                     Nenhum usuário cadastrado
                   </TableCell>
@@ -459,19 +492,20 @@ export default function AdminUsuarios() {
                   <TableCell className="text-muted-foreground text-sm">{user.email}</TableCell>
                   <TableCell>
                     <Select
-                      value={user.role}
-                      onValueChange={(val) => handleRoleChange(user.user_id, val)}
-                      disabled={ehMinhaConta || salvandoPapel === user.user_id}
+                      value={user.perfil_id ?? undefined}
+                      onValueChange={(val) => handlePerfilChange(user.user_id, val)}
+                      disabled={ehMinhaConta || salvandoPerfil === user.user_id}
                     >
                       <SelectTrigger
-                        className="w-36 h-8 text-xs"
+                        className="w-48 h-8 text-xs"
                         title={ehMinhaConta ? 'Você não pode alterar o próprio perfil de acesso' : undefined}
                       >
-                        <SelectValue />
+                        <SelectValue placeholder="Sem perfil" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="gerente">Gerente</SelectItem>
-                        <SelectItem value="admin">Administrador</SelectItem>
+                        {perfisDoSistema.map((p) => (
+                          <SelectItem key={p.id} value={p.id}>{p.nome}</SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   </TableCell>
@@ -479,11 +513,11 @@ export default function AdminUsuarios() {
                     {user.is_blocked ? (
                       <Badge variant="destructive" className="text-xs">Bloqueado</Badge>
                     ) : (
-                      <Badge className="text-xs bg-emerald-100 text-emerald-700 border-0 hover:bg-emerald-100">Ativo</Badge>
+                      <Badge className="text-xs bg-emerald-100 text-emerald-700 border-0">Ativo</Badge>
                     )}
                   </TableCell>
                   <TableCell>
-                    {user.role === 'gerente' ? (
+                    {acompanhaTime(user.perfil_id) ? (
                       <Select
                         value={user.cvcrm_idtime ?? 'sem-time'}
                         onValueChange={(v) => salvarTimeGerente(user.user_id, v)}
@@ -502,16 +536,13 @@ export default function AdminUsuarios() {
                         </SelectContent>
                       </Select>
                     ) : (
-                      <span className="text-xs text-muted-foreground">—</span>
+                      <span
+                        className="text-xs text-muted-foreground"
+                        title="O time só vale para perfis que acompanham o time sem ver todas as simulações"
+                      >
+                        —
+                      </span>
                     )}
-                  </TableCell>
-                  <TableCell>
-                    <Switch
-                      checked={user.is_aprovador}
-                      onCheckedChange={(v) => toggleAprovador(user.user_id, v)}
-                      disabled={salvandoAprovador === user.user_id}
-                      aria-label="Aprovador"
-                    />
                   </TableCell>
                   <TableCell className="text-sm text-muted-foreground">
                     {format(new Date(user.created_at), 'dd/MM/yyyy', { locale: ptBR })}

@@ -1,5 +1,9 @@
+import type { ComponentType } from 'react';
+import type { LucideIcon } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Users, BarChart3, Building, Landmark, UsersRound, UserCheck, RefreshCw, ShieldCheck } from 'lucide-react';
+import { useAuth } from '@/contexts/AuthContext';
+import type { Pode } from '@/lib/permissoes';
 import AdminUsuarios from './AdminUsuarios';
 import AdminCorretores from './AdminCorretores';
 import AdminSimulacoes from './AdminSimulacoes';
@@ -9,76 +13,71 @@ import AdminTimes from './AdminTimes';
 import AdminSincronizacao from './AdminSincronizacao';
 import AdminPerfis from './AdminPerfis';
 
+interface Aba {
+  valor: string;
+  rotulo: string;
+  Icone: LucideIcon;
+  Conteudo: ComponentType;
+  visivel: (pode: Pode) => boolean;
+}
+
+/**
+ * Cada aba aparece só para quem tem a permissão correspondente. É conveniência
+ * de tela: o que cada aba lê e grava continua barrado pelo RLS para quem não tem.
+ */
+const ABAS: Aba[] = [
+  { valor: 'usuarios', rotulo: 'Usuários', Icone: Users, Conteudo: AdminUsuarios,
+    visivel: (pode) => pode('usuarios.gerenciar') },
+  { valor: 'perfis', rotulo: 'Perfis', Icone: ShieldCheck, Conteudo: AdminPerfis,
+    visivel: (pode) => pode('perfis.gerenciar') },
+  // Criar, bloquear e excluir corretor passa pela mesma função que usuários.
+  { valor: 'corretores', rotulo: 'Corretores', Icone: UserCheck, Conteudo: AdminCorretores,
+    visivel: (pode) => pode('usuarios.gerenciar') },
+  { valor: 'simulacoes', rotulo: 'Simulações', Icone: BarChart3, Conteudo: AdminSimulacoes,
+    visivel: (pode) => pode('simulacoes.ver_todas') || pode('simulacoes.gerenciar_todas') },
+  { valor: 'empreendimentos', rotulo: 'Empreendimentos', Icone: Building, Conteudo: AdminEmpreendimentos,
+    visivel: (pode) => pode('empreendimentos.gerenciar') },
+  { valor: 'cca', rotulo: 'CCA', Icone: Landmark, Conteudo: AdminCCA,
+    visivel: (pode) => pode('cca.gerenciar') },
+  // A composição dos times vem do cadastro de corretores do CVCRM, que a edge
+  // function só entrega a quem executa a sincronização.
+  { valor: 'times', rotulo: 'Times', Icone: UsersRound, Conteudo: AdminTimes,
+    visivel: (pode) => pode('times.ver') && pode('sincronizacao.executar') },
+  { valor: 'sincronizacao', rotulo: 'Sincronização', Icone: RefreshCw, Conteudo: AdminSincronizacao,
+    visivel: (pode) => pode('sincronizacao.executar') },
+];
+
 export default function AdminPanel() {
+  const { can } = useAuth();
+  const abas = ABAS.filter((aba) => aba.visivel(can));
+
   return (
     <div className="p-4 lg:p-6 space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-foreground">Painel Administrativo</h1>
         <p className="text-muted-foreground">
-          Gestão de usuários, corretores, simulações, empreendimentos, CCA e times
+          {abas.map((aba) => aba.rotulo).join(' · ')}
         </p>
       </div>
 
-      <Tabs defaultValue="usuarios" className="space-y-4">
-        <TabsList className="grid w-full grid-cols-8">
-          <TabsTrigger value="usuarios" className="gap-2">
-            <Users className="h-4 w-4" />
-            Usuários
-          </TabsTrigger>
-          <TabsTrigger value="perfis" className="gap-2">
-            <ShieldCheck className="h-4 w-4" />
-            Perfis
-          </TabsTrigger>
-          <TabsTrigger value="corretores" className="gap-2">
-            <UserCheck className="h-4 w-4" />
-            Corretores
-          </TabsTrigger>
-          <TabsTrigger value="simulacoes" className="gap-2">
-            <BarChart3 className="h-4 w-4" />
-            Simulações
-          </TabsTrigger>
-          <TabsTrigger value="empreendimentos" className="gap-2">
-            <Building className="h-4 w-4" />
-            Empreendimentos
-          </TabsTrigger>
-          <TabsTrigger value="cca" className="gap-2">
-            <Landmark className="h-4 w-4" />
-            CCA
-          </TabsTrigger>
-          <TabsTrigger value="times" className="gap-2">
-            <UsersRound className="h-4 w-4" />
-            Times
-          </TabsTrigger>
-          <TabsTrigger value="sincronizacao" className="gap-2">
-            <RefreshCw className="h-4 w-4" />
-            Sincronização
-          </TabsTrigger>
+      <Tabs defaultValue={abas[0]?.valor} className="space-y-4">
+        <TabsList
+          className="grid w-full"
+          style={{ gridTemplateColumns: `repeat(${Math.max(abas.length, 1)}, minmax(0, 1fr))` }}
+        >
+          {abas.map(({ valor, rotulo, Icone }) => (
+            <TabsTrigger key={valor} value={valor} className="gap-2">
+              <Icone className="h-4 w-4" />
+              {rotulo}
+            </TabsTrigger>
+          ))}
         </TabsList>
 
-        <TabsContent value="usuarios">
-          <AdminUsuarios />
-        </TabsContent>
-        <TabsContent value="perfis">
-          <AdminPerfis />
-        </TabsContent>
-        <TabsContent value="corretores">
-          <AdminCorretores />
-        </TabsContent>
-        <TabsContent value="simulacoes">
-          <AdminSimulacoes />
-        </TabsContent>
-        <TabsContent value="empreendimentos">
-          <AdminEmpreendimentos />
-        </TabsContent>
-        <TabsContent value="cca">
-          <AdminCCA />
-        </TabsContent>
-        <TabsContent value="times">
-          <AdminTimes />
-        </TabsContent>
-        <TabsContent value="sincronizacao">
-          <AdminSincronizacao />
-        </TabsContent>
+        {abas.map(({ valor, Conteudo }) => (
+          <TabsContent key={valor} value={valor}>
+            <Conteudo />
+          </TabsContent>
+        ))}
       </Tabs>
     </div>
   );

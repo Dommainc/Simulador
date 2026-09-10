@@ -7,13 +7,13 @@ interface AprovadorRouteProps {
 }
 
 export function AprovadorRoute({ children }: AprovadorRouteProps) {
-  const { isAprovador, isLoading } = useAuth();
+  const { can, isLoading } = useAuth();
 
   if (isLoading) {
     return <PageLoader />;
   }
 
-  if (!isAprovador) {
+  if (!can('simulacoes.aprovar')) {
     return <Navigate to="/dashboard" replace />;
   }
 

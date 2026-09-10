@@ -4,14 +4,9 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { User, Mail, Phone, Shield } from 'lucide-react';
 
-const roleLabels: Record<string, string> = {
-  admin: 'Administrador',
-  gerente: 'Gerente',
-  corretor: 'Corretor',
-};
-
 const Perfil = () => {
-  const { profile, role } = useAuth();
+  const { profile, perfilNome } = useAuth();
+  const nomeDoPerfil = perfilNome ?? 'Sem perfil de acesso';
 
   const getInitials = (name: string) => {
     return name
@@ -54,7 +49,7 @@ const Perfil = () => {
                   {profile?.full_name || 'Usuário'}
                 </h3>
                 <Badge variant="secondary" className="mt-1">
-                  {roleLabels[role] || role}
+                  {nomeDoPerfil}
                 </Badge>
               </div>
             </div>
@@ -80,7 +75,7 @@ const Perfil = () => {
                 <Shield className="h-4 w-4 text-muted-foreground" />
                 <div>
                   <p className="text-muted-foreground">Nível de Acesso</p>
-                  <p className="font-medium">{roleLabels[role] || role}</p>
+                  <p className="font-medium">{nomeDoPerfil}</p>
                 </div>
               </div>
             </div>

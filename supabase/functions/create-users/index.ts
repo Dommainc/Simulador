@@ -85,14 +85,13 @@ serve(async (req) => {
       );
     }
 
-    // Authorization: admin only
-    const { data: roleData } = await supabaseAdmin
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", caller.id)
-      .single();
+    // Authorization: quem gerencia usuários
+    const { data: podeGerenciar } = await supabaseAdmin.rpc("has_permission", {
+      _user_id: caller.id,
+      _permissao: "usuarios.gerenciar",
+    });
 
-    if (!roleData || roleData.role !== "admin") {
+    if (podeGerenciar !== true) {
       return new Response(
         JSON.stringify({ error: "Only administrators can create users" }),
         { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 403 }

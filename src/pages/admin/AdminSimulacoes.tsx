@@ -64,7 +64,10 @@ const STATUS_META: Record<string, { label: string; className: string }> = {
 
 export default function AdminSimulacoes() {
   const { toast } = useToast();
-  const { user } = useAuth();
+  const { user, can } = useAuth();
+  // Ver a aba não é o mesmo que decidir: um perfil só de consulta enxerga tudo
+  // aqui, mas não altera. O banco aplica a mesma regra em simulacoes_update.
+  const podeDecidir = can('simulacoes.gerenciar_todas') || can('simulacoes.aprovar');
   const [simulacoes, setSimulacoes] = useState<SimulacaoRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [filterCliente, setFilterCliente] = useState('');
@@ -362,7 +365,7 @@ export default function AdminSimulacoes() {
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center justify-end gap-1">
-                        {(s.status || 'rascunho') === 'rascunho' && (
+                        {podeDecidir && (s.status || 'rascunho') === 'rascunho' && (
                           <Button
                             variant="ghost" size="icon" className="h-8 w-8"
                             onClick={() => handleEnviarAprovacao(s.id)}
@@ -371,7 +374,7 @@ export default function AdminSimulacoes() {
                             <Send className="h-4 w-4 text-muted-foreground" />
                           </Button>
                         )}
-                        {s.status === 'aguardando_aprovacao' && (
+                        {podeDecidir && s.status === 'aguardando_aprovacao' && (
                           <>
                             <Button
                               variant="ghost" size="icon" className="h-8 w-8"

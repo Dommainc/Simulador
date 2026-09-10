@@ -1,0 +1,121 @@
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import {
+  TODAS_PERMISSOES,
+  PERMISSOES_SENSIVEIS,
+  PERMISSOES_DO_PAINEL,
+  escopoDeSimulacoes,
+  podeAcessarPainel,
+  type Permissao,
+} from '../lib/permissoes';
+
+/**
+ * O catálogo de permissões existe em dois lugares — tabela `permissoes` (via
+ * migrations) e `src/lib/permissoes.ts` — e os dois precisam casar. Uma chave só
+ * no banco é um checkbox que não liga nada; uma só no código é um `can()` que
+ * nunca é verdadeiro.
+ */
+
+const migration = (arquivo: string) =>
+  readFileSync(join(process.cwd(), 'supabase/migrations', arquivo), 'utf-8');
+
+const etapa1 = migration('20260910_perfis_de_acesso.sql');
+const etapa2 = migration('20260910d_perfis_etapa2.sql');
+
+function chavesDoCatalogo(sql: string): string[] {
+  const chaves: string[] = [];
+  for (const bloco of sql.split('INSERT INTO public.permissoes ').slice(1)) {
+    const valores = bloco.slice(0, bloco.indexOf('ON CONFLICT'));
+    for (const m of valores.matchAll(/\(\s*'([a-z_]+\.[a-z_]+)'\s*,/g)) chaves.push(m[1]);
+  }
+  return chaves;
+}
+
+function blocos(sql: string, inicio: string, fim: string): string[] {
+  return sql.split(inicio).slice(1).map((b) => b.slice(0, b.indexOf(fim)));
+}
+
+const pode = (...concedidas: Permissao[]) => (p: Permissao) => concedidas.includes(p);
+
+describe('catálogo de permissões', () => {
+  it('o código e as migrations têm exatamente as mesmas chaves', () => {
+    const doBanco = [...new Set([...chavesDoCatalogo(etapa1), ...chavesDoCatalogo(etapa2)])].sort();
+    expect([...TODAS_PERMISSOES].sort()).toEqual(doBanco);
+  });
+
+  it('sensíveis e permissões do painel são chaves do catálogo', () => {
+    for (const p of [...PERMISSOES_SENSIVEIS, ...PERMISSOES_DO_PAINEL]) {
+      expect(TODAS_PERMISSOES).toContain(p);
+    }
+  });
+});
+
+describe('escopo de simulações', () => {
+  it('segue a precedência do RLS', () => {
+    expect(escopoDeSimulacoes(pode('simulacoes.gerenciar_todas'))).toBe('todas');
+    expect(escopoDeSimulacoes(pode('simulacoes.ver_todas', 'simulacoes.ver_do_time'))).toBe('todas');
+    expect(escopoDeSimulacoes(pode('simulacoes.ver_do_time'))).toBe('time');
+    expect(escopoDeSimulacoes(pode('mapa.ver'))).toBe('proprias');
+  });
+});
+
+describe('acesso ao painel administrativo', () => {
+  it('não abre só com times.ver, que é a permissão do Meu Time', () => {
+    expect(podeAcessarPainel(pode('times.ver', 'simulacoes.ver_do_time'))).toBe(false);
+  });
+
+  it('abre com qualquer permissão de aba', () => {
+    expect(podeAcessarPainel(pode('cca.gerenciar'))).toBe(true);
+  });
+});
+
+describe('migration da etapa 2', () => {
+  it('é atômica e aborta se papel e permissão divergirem', () => {
+    expect(etapa2).toMatch(/^BEGIN;$/m);
+    expect(etapa2).toMatch(/^COMMIT;$/m);
+    expect(etapa2).toContain("RAISE EXCEPTION 'Etapa 2 abortada");
+  });
+
+  it('nenhuma policy recriada decide por papel', () => {
+    const policies = blocos(etapa2, 'CREATE POLICY', ';');
+    expect(policies.length).toBeGreaterThan(15);
+    for (const policy of policies) {
+      expect(policy).not.toContain('has_role');
+      expect(policy).not.toContain('is_aprovador');
+    }
+  });
+
+  it('a decisão de aprovar também deixa de perguntar papel', () => {
+    const [trigger] = blocos(etapa2, 'FUNCTION public.checa_transicao_status_simulacao()', '$$;');
+    expect(trigger).toContain("has_permission(auth.uid(), 'simulacoes.aprovar')");
+    expect(trigger).not.toContain('has_role');
+    expect(trigger).not.toContain('is_aprovador');
+  });
+
+  it('não mexe nas permissões do perfil Corretor', () => {
+    for (const insercao of blocos(etapa2, 'INSERT INTO public.perfil_permissoes', ';')) {
+      expect(insercao).not.toContain("'Corretor'");
+    }
+  });
+
+  it('não devolve ao gerente a edição de valores', () => {
+    for (const insercao of blocos(etapa2, 'INSERT INTO public.perfil_permissoes', ';')) {
+      expect(insercao).not.toContain('mapa.editar_valores');
+    }
+  });
+
+  it('ninguém altera o próprio time, vínculo com o CVCRM, e-mail ou bloqueio', () => {
+    const [trigger] = blocos(etapa2, 'FUNCTION public.protege_colunas_de_acesso()', '$$;');
+    for (const coluna of ['email', 'is_blocked', 'is_aprovador', 'cvcrm_corretor_id', 'cvcrm_idtime']) {
+      expect(trigger).toContain(`NEW.${coluna}`);
+    }
+    expect(trigger).toContain("has_permission(auth.uid(), 'usuarios.gerenciar')");
+    expect(etapa2).toContain('BEFORE UPDATE ON public.profiles');
+  });
+
+  it('toda conta nova recebe um perfil', () => {
+    const [trigger] = blocos(etapa2, 'FUNCTION public.handle_new_user()', '$$;');
+    expect(trigger).toContain('INSERT INTO public.usuario_perfil');
+  });
+});

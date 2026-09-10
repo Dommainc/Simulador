@@ -14,13 +14,12 @@ import { useQueryClient } from '@tanstack/react-query';
 import { exportMapaValoresPdf } from '@/lib/mapaValoresPdf';
 
 export default function MapaDisponibilidade() {
-  const { isAdmin, isGerente, isCorretor } = useAuth() as any;
-  // Ver o mapa por inteiro (incluindo status bloqueada) e exportar: gerente também.
-  const canManage = isAdmin || isGerente;
-  // Gravar valor de unidade é só do administrador, pelos dois caminhos — edição
-  // unitária e carga por planilha. A tela já restringia a edição unitária, mas
-  // deixava a importação em lote aberta ao gerente, que grava na mesma tabela.
-  const podeEditarValores = isAdmin;
+  const { can } = useAuth();
+  // Ver o mapa por inteiro (incluindo status bloqueada) e exportar.
+  const canManage = can('mapa.gerenciar');
+  // Gravar valor de unidade vale para os dois caminhos — edição unitária e carga
+  // por planilha. Os dois gravam na mesma tabela, sob a mesma policy.
+  const podeEditarValores = can('mapa.editar_valores');
   const qc = useQueryClient();
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -31,8 +30,8 @@ export default function MapaDisponibilidade() {
   const { data: mapaRaw, isLoading, error } = useMapaDisponibilidade(selectedId);
   const { data: valores = {} } = useUnidadeValores(selectedId);
 
-  // Para corretores (não admin e não gerente): bloqueada → vendida
-  const isOnlyCorretor = !isAdmin && !isGerente;
+  // Sem gerenciar o mapa, unidade bloqueada aparece como vendida
+  const isOnlyCorretor = !canManage;
   const mapa = useMemo(() => {
     if (!mapaRaw || !isOnlyCorretor) return mapaRaw;
     return {

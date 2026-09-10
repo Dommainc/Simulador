@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { useToast } from '@/hooks/use-toast';
 import { getUserFriendlyError } from '@/lib/errorHandler';
+import { useAuth } from '@/contexts/AuthContext';
 import {
   Loader2, UserPlus, Trash2, KeyRound, ShieldBan, ShieldCheck,
   Users, UserCheck, UserX, Link2,
@@ -42,6 +43,7 @@ interface CorretorRow {
 
 export default function AdminCorretores() {
   const { toast } = useToast();
+  const { can } = useAuth();
 
   const [corretores, setCorretores] = useState<CorretorRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -69,18 +71,27 @@ export default function AdminCorretores() {
   const fetchData = useCallback(async () => {
     setIsLoading(true);
     try {
-      const { data: rolesData } = await supabase
-        .from('user_roles')
-        .select('user_id')
-        .eq('role', 'corretor');
+      // Corretor é quem está no perfil de permissões fixas — o do produto, que a
+      // conta recebe ao nascer. Identificado pela trava, não pelo nome.
+      const { data: perfisFixos, error: erroPerfis } = await supabase
+        .from('perfis_acesso')
+        .select('id')
+        .eq('permissoes_fixas', true);
+      if (erroPerfis) throw erroPerfis;
 
-      if (!rolesData || rolesData.length === 0) {
+      const idsFixos = (perfisFixos ?? []).map((p) => p.id);
+      const { data: vinculos, error: erroVinculos } = idsFixos.length > 0
+        ? await supabase.from('usuario_perfil').select('user_id').in('perfil_id', idsFixos)
+        : { data: [], error: null };
+      if (erroVinculos) throw erroVinculos;
+
+      if (!vinculos || vinculos.length === 0) {
         setCorretores([]);
         setIsLoading(false);
         return;
       }
 
-      const corretorIds = rolesData.map(r => r.user_id);
+      const corretorIds = vinculos.map(r => r.user_id);
 
       const { data: profilesData } = await supabase
         .from('profiles')
@@ -129,7 +140,7 @@ export default function AdminCorretores() {
           email: newEmail,
           password: newPassword,
           full_name: newFullName,
-          role: 'corretor',
+          // Sem perfil_id: a conta nasce no perfil Corretor (handle_new_user).
         },
       });
       if (response.error) throw response.error;
@@ -370,10 +381,12 @@ export default function AdminCorretores() {
           className="max-w-sm"
         />
         <div className="flex items-center gap-2">
-          <Button variant="outline" className="gap-2" disabled={inspecionando} onClick={handleSincronizarCvcrm}>
-            {inspecionando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Link2 className="h-4 w-4" />}
-            Sincronizar com CVCRM
-          </Button>
+          {can('sincronizacao.executar') && (
+            <Button variant="outline" className="gap-2" disabled={inspecionando} onClick={handleSincronizarCvcrm}>
+              {inspecionando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Link2 className="h-4 w-4" />}
+              Sincronizar com CVCRM
+            </Button>
+          )}
           <Button onClick={() => setCreateOpen(true)} className="gap-2">
             <UserPlus className="h-4 w-4" />
             Novo Corretor
@@ -621,7 +634,7 @@ export default function AdminCorretores() {
             </div>
             <div className="space-y-2">
               <Label>Senha *</Label>
-              <Input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required minLength={6} placeholder="Mínimo 6 caracteres" />
+              <Input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required minLength={8} placeholder="Mínimo 8 caracteres" />
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setCreateOpen(false)} disabled={isCreating}>Cancelar</Button>

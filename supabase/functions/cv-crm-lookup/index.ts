@@ -80,22 +80,30 @@ interface DecisaoAcesso {
 }
 
 /**
- * Decide se o usuário logado pode consultar este pré-cadastro.
- *   admin    → sem restrição
- *   gerente  → apenas pré-cadastros de corretores do seu time
- *   corretor → apenas os vinculados a ele
- *   sem dono → negado (não entregamos dado pessoal de origem indefinida)
+ * Decide se o usuário logado pode consultar este pré-cadastro. O alcance segue o
+ * mesmo das simulações, porque o dado pessoal é o mesmo:
+ *   ver todas as simulações → sem restrição
+ *   ver as do time          → apenas pré-cadastros de corretores do seu time
+ *   nenhuma das duas        → apenas os vinculados a ele
+ *   sem dono                → negado (não entregamos dado pessoal de origem indefinida)
  */
 async function autorizarPreCadastro(sb: any, userId: string, pre: any): Promise<DecisaoAcesso> {
   const corretorPreCadastro = extrairIdCorretor(pre);
   console.log("[cv-crm-lookup][autorizacao] corretor recebido do CVCRM:", JSON.stringify(pre?.corretor ?? null));
 
-  const { data: papeis } = await sb.from("user_roles").select("role").eq("user_id", userId);
-  const lista = (papeis ?? []).map((r: any) => r.role);
-  const papel = lista.includes("admin") ? "admin" : lista.includes("gerente") ? "gerente" : "corretor";
+  // Falha na consulta conta como "não tem": cai na regra mais restrita.
+  const pode = async (permissao: string) => {
+    const { data, error } = await sb.rpc("has_permission", { _user_id: userId, _permissao: permissao });
+    if (error) console.log("[cv-crm-lookup][autorizacao] falha ao consultar permissao:", permissao, error.message);
+    return data === true;
+  };
 
-  if (papel === "admin") {
-    return { permitido: true, papel, corretorUsuario: null, corretorPreCadastro, motivo: "admin sem restricao" };
+  const papel = (await pode("simulacoes.ver_todas")) || (await pode("simulacoes.gerenciar_todas"))
+    ? "todas"
+    : (await pode("simulacoes.ver_do_time")) ? "time" : "proprias";
+
+  if (papel === "todas") {
+    return { permitido: true, papel, corretorUsuario: null, corretorPreCadastro, motivo: "perfil ve todos os pre-cadastros" };
   }
 
   if (!corretorPreCadastro) {
@@ -107,7 +115,7 @@ async function autorizarPreCadastro(sb: any, userId: string, pre: any): Promise<
     .eq("user_id", userId).maybeSingle();
   const corretorUsuario = perfil?.cvcrm_corretor_id ?? null;
 
-  if (papel === "corretor") {
+  if (papel === "proprias") {
     if (!corretorUsuario) {
       return { permitido: false, papel, corretorUsuario, corretorPreCadastro, motivo: "usuario sem cvcrm_corretor_id vinculado" };
     }

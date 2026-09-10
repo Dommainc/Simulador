@@ -584,12 +584,19 @@ async function sincronizar(
   // em hora, sem ninguém olhando, um bloqueio indevido passaria despercebido
   // até o corretor tentar entrar.
   //
-  // Restrito a quem TEM papel 'corretor' e JÁ FOI sincronizado antes. Sem essas
-  // duas condições, sugeriríamos bloquear admins e gerentes — que legitimamente
-  // não constam no cadastro de corretores — e também qualquer conta ainda não
-  // vinculada, que simplesmente nunca passou pela sincronização.
-  const { data: papeisCorretor } = await sb
-    .from("user_roles").select("user_id").eq("role", "corretor");
+  // Restrito a quem está no perfil Corretor e JÁ FOI sincronizado antes. Sem
+  // essas duas condições, sugeriríamos bloquear usuários de sistema — que
+  // legitimamente não constam no cadastro de corretores — e também qualquer conta
+  // ainda não vinculada, que simplesmente nunca passou pela sincronização.
+  //
+  // Corretor = perfil de permissões fixas (o do produto). Lido com a chave de
+  // serviço: usuario_perfil só é legível por quem gerencia usuários ou perfis, e
+  // a execução agendada não tem usuário nenhum por trás.
+  const { data: perfisFixos } = await admin
+    .from("perfis_acesso").select("id").eq("permissoes_fixas", true);
+  const { data: papeisCorretor } = await admin
+    .from("usuario_perfil").select("user_id")
+    .in("perfil_id", (perfisFixos ?? []).map((p: any) => p.id));
   const idsCorretores = new Set((papeisCorretor ?? []).map((r: any) => r.user_id));
 
   const idsElegiveis = new Set(corretores.map((c: any) => String(c.idcorretor)));
@@ -805,11 +812,14 @@ serve(async (req) => {
       });
     }
 
-    // Somente admin: a resposta expõe o cadastro de corretores da empresa.
-    const { data: papeis } = await sb.from("user_roles").select("role").eq("user_id", user.id);
-    const ehAdmin = (papeis ?? []).some((r: any) => r.role === "admin");
-    if (!ehAdmin) {
-      return new Response(JSON.stringify({ error: "Apenas administradores." }), {
+    // Só quem executa a sincronização: a resposta expõe o cadastro de corretores
+    // da empresa.
+    const { data: podeSincronizar } = await sb.rpc("has_permission", {
+      _user_id: user.id,
+      _permissao: "sincronizacao.executar",
+    });
+    if (podeSincronizar !== true) {
+      return new Response(JSON.stringify({ error: "Sua conta não tem permissão para a sincronização com o CVCRM." }), {
         status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }

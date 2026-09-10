@@ -42,7 +42,10 @@ const CreateSchema = z.object({
   email: z.string().email(),
   password: z.string().min(8).max(72),
   full_name: z.string().min(2).max(255),
-  role: z.enum(["admin", "gerente", "corretor"]).default("corretor"),
+  // Sem perfil a conta fica no perfil Corretor, que o trigger handle_new_user atribui.
+  perfil_id: z.string().uuid().optional(),
+  // Legado da tela anterior aos perfis. Aceito só durante a troca de versão.
+  role: z.enum(["admin", "gerente", "corretor"]).optional(),
 });
 
 const DeleteSchema = z.object({
@@ -50,6 +53,14 @@ const DeleteSchema = z.object({
   user_id: z.string().uuid(),
 });
 
+const AssignProfileSchema = z.object({
+  action: z.literal("assign-profile"),
+  user_id: z.string().uuid(),
+  perfil_id: z.string().uuid(),
+});
+
+// Legado: substituída por assign-profile. Mantida só durante a troca de versão,
+// para uma aba aberta com a tela antiga não receber "Dados inválidos".
 const UpdateRoleSchema = z.object({
   action: z.literal("update-role"),
   user_id: z.string().uuid(),
@@ -70,10 +81,93 @@ const ToggleBlockSchema = z.object({
 const BodySchema = z.discriminatedUnion("action", [
   CreateSchema,
   DeleteSchema,
+  AssignProfileSchema,
   UpdateRoleSchema,
   ResetPasswordSchema,
   ToggleBlockSchema,
 ]);
+
+const PERFIL_DO_PAPEL_LEGADO: Record<string, string> = {
+  admin: "Administrador",
+  gerente: "Gerente",
+  corretor: "Corretor",
+};
+
+async function temPermissao(sb: any, userId: string, permissao: string): Promise<boolean> {
+  const { data, error } = await sb.rpc("has_permission", { _user_id: userId, _permissao: permissao });
+  if (error) throw error;
+  return data === true;
+}
+
+async function perfilConcede(sb: any, perfilId: string, permissao: string): Promise<boolean> {
+  const { data, error } = await sb
+    .from("perfil_permissoes")
+    .select("permissao")
+    .eq("perfil_id", perfilId)
+    .eq("permissao", permissao)
+    .maybeSingle();
+  if (error) throw error;
+  return !!data;
+}
+
+async function idDoPerfilPorNome(sb: any, nome: string): Promise<string | null> {
+  const { data } = await sb.from("perfis_acesso").select("id").eq("nome", nome).maybeSingle();
+  return data?.id ?? null;
+}
+
+/** Quantas contas ativas, além do alvo, conseguem gerenciar usuários. */
+async function outrosGestoresAtivos(sb: any, alvo: string): Promise<number> {
+  const { data: perfis, error: e1 } = await sb
+    .from("perfil_permissoes").select("perfil_id").eq("permissao", "usuarios.gerenciar");
+  if (e1) throw e1;
+  const idsPerfis = (perfis ?? []).map((p: any) => p.perfil_id);
+  if (idsPerfis.length === 0) return 0;
+
+  // Sem embed do PostgREST: usuario_perfil e profiles não têm FK entre si
+  // (ambas apontam para auth.users).
+  const { data: vinculos, error: e2 } = await sb
+    .from("usuario_perfil").select("user_id").in("perfil_id", idsPerfis);
+  if (e2) throw e2;
+  const outros = (vinculos ?? []).map((v: any) => v.user_id).filter((id: string) => id !== alvo);
+  if (outros.length === 0) return 0;
+
+  // Bloqueados não contam: uma conta banida não consegue administrar.
+  const { data: contas, error: e3 } = await sb
+    .from("profiles").select("user_id, is_blocked").in("user_id", outros);
+  if (e3) throw e3;
+  return (contas ?? []).filter((p: any) => p.is_blocked !== true).length;
+}
+
+async function aplicarPerfil(sb: any, userId: string, perfilId: string, atribuidoPor: string): Promise<void> {
+  const { error } = await sb.from("usuario_perfil").upsert(
+    { user_id: userId, perfil_id: perfilId, atribuido_por: atribuidoPor, atribuido_em: new Date().toISOString() },
+    { onConflict: "user_id" },
+  );
+  if (error) throw error;
+
+  // Espelho legado. Desde a etapa 2 nenhuma policy de tabela em uso lê user_roles
+  // nem is_aprovador — só as das tabelas antigas, que o aplicativo não usa. Mantê-los
+  // coerentes evita que quem consulta o banco tire conclusão errada. Falha aqui
+  // não desfaz o perfil, que é o que vale.
+  try {
+    const { data: perfil } = await sb
+      .from("perfis_acesso").select("permissoes_fixas").eq("id", perfilId).maybeSingle();
+    const papel = perfil?.permissoes_fixas
+      ? "corretor"
+      : (await perfilConcede(sb, perfilId, "usuarios.gerenciar")) ? "admin" : "gerente";
+    const aprova = await perfilConcede(sb, perfilId, "simulacoes.aprovar");
+
+    const passos = [
+      await sb.from("user_roles").upsert({ user_id: userId, role: papel }, { onConflict: "user_id,role" }),
+      await sb.from("user_roles").delete().eq("user_id", userId).neq("role", papel),
+      await sb.from("profiles").update({ is_aprovador: aprova }).eq("user_id", userId),
+    ];
+    const falha = passos.find((p: any) => p.error)?.error;
+    if (falha) console.error("[admin-users] perfil aplicado; espelho legado falhou:", falha.message);
+  } catch (e) {
+    console.error("[admin-users] perfil aplicado; espelho legado falhou:", String(e));
+  }
+}
 
 serve(async (req) => {
   const origin = req.headers.get("origin") ?? "";
@@ -83,27 +177,20 @@ serve(async (req) => {
     return new Response(null, { headers: corsHeaders });
   }
 
-  if (ALLOWED_ORIGINS.length === 0) {
-    return new Response(
-      JSON.stringify({ error: "ALLOWED_ORIGIN not configured" }),
-      { status: 500, headers: { "Content-Type": "application/json" } }
-    );
-  }
+  const json = (corpo: unknown, status = 200) =>
+    new Response(JSON.stringify(corpo), {
+      status,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
 
   if (!ALLOWED_ORIGINS.includes(origin) && !isVercelPreviewOrigin(origin)) {
-    return new Response(
-      JSON.stringify({ error: "Origin not allowed" }),
-      { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-    );
+    return json({ error: "Origin not allowed" }, 403);
   }
 
   try {
     const authHeader = req.headers.get("Authorization");
     if (!authHeader) {
-      return new Response(
-        JSON.stringify({ error: "Not authenticated" }),
-        { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 401 }
-      );
+      return json({ error: "Not authenticated" }, 401);
     }
 
     const supabaseAdmin = createClient(
@@ -117,127 +204,84 @@ serve(async (req) => {
     const { data: { user }, error: userError } = await supabaseAdmin.auth.getUser(token);
 
     if (userError || !user) {
-      return new Response(
-        JSON.stringify({ error: "Invalid user" }),
-        { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 401 }
-      );
+      return json({ error: "Invalid user" }, 401);
     }
 
-    // A tabela permite mais de um papel por usuario -- UNIQUE (user_id, role), nao
-    // UNIQUE (user_id). Com `.single()`, um admin que tivesse tambem a linha
-    // 'corretor' recebia erro e ficava trancado fora de todas as acoes
-    // administrativas. Perguntar pela linha 'admin' diretamente resolve.
-    const { data: adminRole } = await supabaseAdmin
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", user.id)
-      .eq("role", "admin")
-      .maybeSingle();
-
-    if (!adminRole) {
-      return new Response(
-        JSON.stringify({ error: "Unauthorized - admin only" }),
-        { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 403 }
-      );
+    if (!(await temPermissao(supabaseAdmin, user.id, "usuarios.gerenciar"))) {
+      return json({ error: "Sua conta não tem permissão para gerenciar usuários." }, 403);
     }
 
     // Validate input
     const body = await req.json();
     const parsed = BodySchema.safeParse(body);
     if (!parsed.success) {
-      return new Response(
-        JSON.stringify({ error: "Dados inválidos", details: parsed.error.flatten() }),
-        { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 400 }
-      );
+      return json({ error: "Dados inválidos", details: parsed.error.flatten() }, 400);
     }
     const validatedBody = parsed.data;
 
-    // --- Travas contra perda de acesso administrativo ---
-    //
-    // Um admin conseguia excluir, bloquear ou rebaixar a si mesmo, e o ultimo admin
-    // do sistema podia sumir -- deixando ninguem capaz de administrar nada. Nao ha
-    // tela de recuperacao para isso: so restaria mexer direto no banco.
-    //
-    // As duas regras sao independentes. Um admin nao age destrutivamente sobre a
-    // propria conta (mesmo havendo outros admins), e o ultimo admin nao pode ser
-    // removido (mesmo por outro admin).
+    // Perfil de destino, para as ações que definem o perfil de alguém.
+    let perfilDestino: string | null = null;
+    if (validatedBody.action === "assign-profile") {
+      perfilDestino = validatedBody.perfil_id;
+    } else if (validatedBody.action === "update-role") {
+      perfilDestino = await idDoPerfilPorNome(supabaseAdmin, PERFIL_DO_PAPEL_LEGADO[validatedBody.role]);
+    } else if (validatedBody.action === "create") {
+      perfilDestino = validatedBody.perfil_id
+        ?? (validatedBody.role ? await idDoPerfilPorNome(supabaseAdmin, PERFIL_DO_PAPEL_LEGADO[validatedBody.role]) : null);
+    }
 
-    const acoesDestrutivas = ["delete", "toggle-block", "update-role"];
+    const trocaPerfil = validatedBody.action === "assign-profile" || validatedBody.action === "update-role";
+    const pediuPerfil = trocaPerfil ||
+      (validatedBody.action === "create" && (!!validatedBody.perfil_id || !!validatedBody.role));
+
+    if (pediuPerfil) {
+      const { data: existe } = perfilDestino
+        ? await supabaseAdmin.from("perfis_acesso").select("id").eq("id", perfilDestino).maybeSingle()
+        : { data: null };
+      if (!existe) return json({ error: "Perfil de acesso não encontrado." }, 400);
+    }
+
+    // --- Travas contra perda da capacidade de gerenciar usuários ---
+    //
+    // Sem elas, alguém podia tirar o próprio acesso, e a última conta capaz de
+    // gerenciar usuários podia sumir — deixando ninguém capaz de administrar nada.
+    // Não há tela de recuperação para isso: só restaria mexer direto no banco.
+    //
+    // As duas regras são independentes. Ninguém age destrutivamente sobre a própria
+    // conta (mesmo havendo outros gestores), e a última conta gestora não pode ser
+    // removida (mesmo por outra pessoa). O banco repete a segunda num trigger; aqui
+    // ela existe para responder com uma mensagem clara.
+    const negar = (mensagem: string) => json({ error: mensagem }, 409);
     const alvo = "user_id" in validatedBody ? validatedBody.user_id : null;
 
-    const negar = (mensagem: string) =>
-      new Response(
-        JSON.stringify({ error: mensagem }),
-        { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 409 }
-      );
-
-    if (alvo && acoesDestrutivas.includes(validatedBody.action)) {
-      const ehSobreSiMesmo = alvo === user.id;
-
-      // Desbloquear a si mesmo e inofensivo -- e rebaixar-se nao, mesmo para 'admin'
-      // (seria no-op, mas deixar passar convida a confusao).
-      const perdeAcessoProprio =
+    if (alvo) {
+      const perdeGestao =
         validatedBody.action === "delete" ||
         (validatedBody.action === "toggle-block" && validatedBody.is_blocked) ||
-        (validatedBody.action === "update-role" && validatedBody.role !== "admin");
+        (trocaPerfil && perfilDestino !== null &&
+          !(await perfilConcede(supabaseAdmin, perfilDestino, "usuarios.gerenciar")));
 
-      if (ehSobreSiMesmo && perdeAcessoProprio) {
-        return negar(
-          "Você não pode excluir, bloquear ou rebaixar a própria conta de administrador. Peça a outro administrador."
-        );
-      }
+      if (perdeGestao) {
+        if (alvo === user.id) {
+          return negar(
+            "Você não pode excluir, bloquear ou tirar da própria conta a permissão de gerenciar usuários. Peça a outra pessoa que a tenha."
+          );
+        }
 
-      // O alvo perde a condicao de admin nesta operacao?
-      const alvoDeixaDeSerAdmin =
-        validatedBody.action === "delete" ||
-        (validatedBody.action === "toggle-block" && validatedBody.is_blocked) ||
-        (validatedBody.action === "update-role" && validatedBody.role !== "admin");
-
-      if (alvoDeixaDeSerAdmin) {
-        const { data: alvoEhAdmin } = await supabaseAdmin
-          .from("user_roles")
-          .select("user_id")
-          .eq("user_id", alvo)
-          .eq("role", "admin")
-          .maybeSingle();
-
-        if (alvoEhAdmin) {
-          // Sem embed do PostgREST aqui: user_roles e profiles nao tem FK entre si
-          // (ambas apontam para auth.users), entao `profiles!inner(...)` falharia.
-          const { data: todosAdmins } = await supabaseAdmin
-            .from("user_roles")
-            .select("user_id")
-            .eq("role", "admin");
-
-          const outros = (todosAdmins ?? [])
-            .map((a: any) => a.user_id)
-            .filter((id: string) => id !== alvo);
-
-          // Bloqueados nao contam: um admin banido nao consegue administrar.
-          let restantes: string[] = [];
-          if (outros.length > 0) {
-            const { data: perfis } = await supabaseAdmin
-              .from("profiles")
-              .select("user_id, is_blocked")
-              .in("user_id", outros);
-
-            restantes = (perfis ?? [])
-              .filter((p: any) => p.is_blocked !== true)
-              .map((p: any) => p.user_id);
-          }
-
-          if (restantes.length === 0) {
-            return negar(
-              "Esta é a única conta de administrador ativa. Promova outro administrador antes de remover esta."
-            );
-          }
+        if (
+          (await temPermissao(supabaseAdmin, alvo, "usuarios.gerenciar")) &&
+          (await outrosGestoresAtivos(supabaseAdmin, alvo)) === 0
+        ) {
+          return negar(
+            "Esta é a única conta ativa capaz de gerenciar usuários. Dê essa permissão a outra pessoa antes de remover esta."
+          );
         }
       }
     }
 
     switch (validatedBody.action) {
       case "create": {
-        const { email, password, full_name, role } = validatedBody;
+        const { email, password, full_name } = validatedBody;
 
         const { data: authData, error: authError } =
           await supabaseAdmin.auth.admin.createUser({
@@ -249,33 +293,22 @@ serve(async (req) => {
 
         if (authError) throw authError;
 
-        // O trigger on_auth_user_created ja inseriu a linha com 'corretor'. O erro
-        // deste update era descartado: quando ele falhava, a tela dizia "usuario
-        // criado" e o usuario ficava com o papel errado, sem ninguem perceber.
-        // Upsert em vez de update porque um trigger que nao rodou deixaria o update
-        // sem linha para alterar -- e sem erro nenhum.
-        if (role !== "corretor" && authData.user) {
-          const { error: roleError } = await supabaseAdmin
-            .from("user_roles")
-            .upsert({ user_id: authData.user.id, role }, { onConflict: "user_id,role" });
-
-          if (roleError) {
-            // A conta existe mas ficou com o papel padrao. Dizer isso e melhor do
-            // que reportar sucesso e deixar a inconsistencia escondida.
-            return new Response(
-              JSON.stringify({
-                error: "Conta criada, mas o perfil de acesso não pôde ser aplicado. Ajuste o perfil na lista de usuários.",
-                user_id: authData.user.id,
-              }),
-              { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 500 }
-            );
+        // O trigger on_auth_user_created já deixou a conta no perfil Corretor.
+        if (perfilDestino && authData.user) {
+          try {
+            await aplicarPerfil(supabaseAdmin, authData.user.id, perfilDestino, user.id);
+          } catch (e) {
+            console.error("[admin-users] conta criada, perfil nao aplicado:", String(e));
+            // A conta existe mas ficou no perfil padrão. Dizer isso é melhor do
+            // que reportar sucesso e deixar a inconsistência escondida.
+            return json({
+              error: "Conta criada, mas o perfil de acesso não pôde ser aplicado. Ajuste o perfil na lista de usuários.",
+              user_id: authData.user.id,
+            }, 500);
           }
         }
 
-        return new Response(
-          JSON.stringify({ success: true, user_id: authData.user?.id }),
-          { headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
+        return json({ success: true, user_id: authData.user?.id });
       }
 
       case "delete": {
@@ -284,24 +317,13 @@ serve(async (req) => {
           await supabaseAdmin.auth.admin.deleteUser(user_id);
         if (deleteError) throw deleteError;
 
-        return new Response(
-          JSON.stringify({ success: true }),
-          { headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
+        return json({ success: true });
       }
 
+      case "assign-profile":
       case "update-role": {
-        const { user_id, role } = validatedBody;
-        const { error: roleError } = await supabaseAdmin
-          .from("user_roles")
-          .update({ role })
-          .eq("user_id", user_id);
-        if (roleError) throw roleError;
-
-        return new Response(
-          JSON.stringify({ success: true }),
-          { headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
+        await aplicarPerfil(supabaseAdmin, validatedBody.user_id, perfilDestino!, user.id);
+        return json({ success: true });
       }
 
       case "reset-password": {
@@ -324,10 +346,7 @@ serve(async (req) => {
 
         if (linkError) throw linkError;
 
-        return new Response(
-          JSON.stringify({ success: true, message: "E-mail de recuperação enviado." }),
-          { headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
+        return json({ success: true, message: "E-mail de recuperação enviado." });
       }
 
       case "toggle-block": {
@@ -350,20 +369,23 @@ serve(async (req) => {
           });
         }
 
-        return new Response(
-          JSON.stringify({ success: true }),
-          { headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
+        return json({ success: true });
       }
 
       default:
-        return new Response(
-          JSON.stringify({ error: "Invalid action" }),
-          { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 400 }
-        );
+        return json({ error: "Invalid action" }, 400);
     }
   } catch (error) {
     console.error('[Admin Users Error]', error);
+
+    // As travas do banco (trg_garante_gestor_*) respondem com
+    // insufficient_privilege e uma mensagem já escrita para quem usa a tela.
+    const codigo = (error as any)?.code;
+    const mensagem = String((error as any)?.message ?? "");
+    if (codigo === "42501" && mensagem && !mensagem.includes("row-level security")) {
+      return json({ error: mensagem }, 409);
+    }
+
     const errorStr = String(error);
     let safeMessage = 'Operação falhou. Tente novamente.';
     if (errorStr.includes('already') || errorStr.includes('duplicate')) {
@@ -373,9 +395,6 @@ serve(async (req) => {
     } else if (errorStr.includes('permission') || errorStr.includes('denied')) {
       safeMessage = 'Operação não autorizada.';
     }
-    return new Response(
-      JSON.stringify({ error: safeMessage }),
-      { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 500 }
-    );
+    return json({ error: safeMessage }, 500);
   }
 });

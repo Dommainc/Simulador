@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
+import { escopoDeSimulacoes } from '@/lib/permissoes';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -72,8 +73,12 @@ const getInitials = (name: string) =>
   name.split(' ').slice(0, 2).map(n => n[0]).join('').toUpperCase();
 
 const MeusRegistros = () => {
-  const { user, isAdmin, isGerente, isAprovador, isLoading: isAuthLoading } = useAuth();
-  const canCreateSimulation = isGerente || isAdmin;
+  const { user, can, isLoading: isAuthLoading } = useAuth();
+  const canCreateSimulation = can('simulacoes.criar_livre');
+  const escopo = escopoDeSimulacoes(can);
+  // Quem enxerga simulações de outras pessoas precisa saber de quem é cada uma.
+  const veEquipe = escopo !== 'proprias';
+  const podeAprovar = can('simulacoes.aprovar');
   const navigate = useNavigate();
   const { toast } = useToast();
   const [simulacoes, setSimulacoes] = useState<SimulacaoRecord[]>([]);
@@ -129,10 +134,10 @@ const MeusRegistros = () => {
         .select('id, created_at, cliente_nome, empreendimento, valor_venda, pro_soluto_final, dados_completos, status, motivo_rejeicao, aprovado_por, aprovado_em, user_id')
         .order('created_at', { ascending: false });
 
-      if (isAdmin) {
-        // Admin vê todas as simulações
-      } else if (isGerente) {
-        // Gerente vê as próprias e as dos corretores vinculados ao seu time
+      if (escopo === 'todas') {
+        // Perfil que vê todas as simulações
+      } else if (escopo === 'time') {
+        // As próprias e as dos corretores vinculados ao mesmo time
         const allowedIds = await fetchTeamUserIds(user.id);
         if (seq !== requestSeq.current) return;
         query = query.in('user_id', allowedIds);
@@ -147,7 +152,7 @@ const MeusRegistros = () => {
       setSimulacoes(data || []);
 
       // Busca nomes dos corretores e imobiliárias (apenas para gerente/admin)
-      if ((isGerente || isAdmin) && data && data.length > 0) {
+      if (veEquipe && data && data.length > 0) {
         const uniqueUserIds = [...new Set(data.map((s: any) => s.user_id).filter(Boolean))];
         if (uniqueUserIds.length > 0) {
           const { data: profiles } = await supabase
@@ -176,7 +181,7 @@ const MeusRegistros = () => {
     } finally {
       if (seq === requestSeq.current) setIsLoading(false);
     }
-  }, [user, isGerente, isAdmin, fetchTeamUserIds, toast]);
+  }, [user, escopo, veEquipe, fetchTeamUserIds, toast]);
 
   useEffect(() => {
     // Só busca depois que o papel do usuário terminou de carregar,
@@ -485,10 +490,10 @@ const MeusRegistros = () => {
               <TableHeader>
                 <TableRow className="bg-muted/40">
                   <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">Cliente</TableHead>
-                  {(isGerente || isAdmin) && (
+                  {veEquipe && (
                     <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">Corretor</TableHead>
                   )}
-                  {(isGerente || isAdmin) && (
+                  {veEquipe && (
                     <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">Imobiliária</TableHead>
                   )}
                   <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">Empreendimento</TableHead>
@@ -528,14 +533,14 @@ const MeusRegistros = () => {
                           </div>
                         </div>
                       </TableCell>
-                      {(isGerente || isAdmin) && (
+                      {veEquipe && (
                         <TableCell>
                           <span className="text-sm text-foreground">
                             {corretorNames[simulacao.user_id] || '—'}
                           </span>
                         </TableCell>
                       )}
-                      {(isGerente || isAdmin) && (
+                      {veEquipe && (
                         <TableCell>
                           <span className="text-sm text-muted-foreground">
                             {corretorImob[simulacao.id] || '—'}
@@ -597,7 +602,7 @@ const MeusRegistros = () => {
                               <Send className="h-3.5 w-3.5" />
                             </button>
                           )}
-                          {isAprovador && simulacao.status === 'aguardando_aprovacao' && (
+                          {podeAprovar && simulacao.status === 'aguardando_aprovacao' && (
                             <>
                               <button
                                 className="records-action-btn"

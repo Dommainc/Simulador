@@ -36,8 +36,8 @@ const fmtAreaStr = (s: string) => {
 
 export function UnidadeModal({ open, onClose, unidade, empreendimentoId, empreendimentoNome, valorRow }: Props) {
   const navigate = useNavigate();
-  const { isAdmin, user } = useAuth() as any;
-  const canEdit = isAdmin;
+  const { can, user } = useAuth();
+  const canEdit = can('mapa.editar_valores');
   const qc = useQueryClient();
 
   const [editing, setEditing] = useState(false);

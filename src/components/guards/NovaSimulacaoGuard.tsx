@@ -6,14 +6,17 @@ interface Props {
   children: ReactNode;
 }
 
+/**
+ * Sem "iniciar simulação livremente", a simulação começa pela escolha da unidade
+ * no mapa — ou reabrindo uma já existente.
+ */
 export function NovaSimulacaoGuard({ children }: Props) {
-  const { isAdmin, isGerente } = useAuth();
+  const { can } = useAuth();
   const location = useLocation();
   const state = location.state as any;
 
   const canAccess =
-    isGerente ||
-    isAdmin ||
+    can('simulacoes.criar_livre') ||
     state?._fromMapa === true ||
     state?.loadSimulation?._fromMapa === true ||
     state?.simulationId != null;

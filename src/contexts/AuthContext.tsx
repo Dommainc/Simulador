@@ -1,60 +1,75 @@
-import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState, ReactNode } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import type { User, Session } from '@supabase/supabase-js';
-
-type AppRole = 'admin' | 'gerente' | 'corretor';
+import type { Permissao } from '@/lib/permissoes';
 
 interface UserProfile {
   id: string;
   full_name: string;
   email: string;
   phone?: string;
-  is_aprovador?: boolean;
 }
 
 interface AuthContextValue {
   user: User | null;
   session: Session | null;
   profile: UserProfile | null;
-  role: AppRole;
+  /** Nome do perfil de acesso do usuário (ex.: "Gerente"). */
+  perfilNome: string | null;
+  /** Permissões concedidas pelo perfil do usuário. Vazio enquanto carrega. */
+  permissoes: ReadonlySet<Permissao>;
+  /**
+   * Se o usuário tem a permissão.
+   *
+   * É o que a interface usa para mostrar ou esconder. Quem de fato concede ou
+   * nega é o RLS do banco, que pergunta a mesma coisa via has_permission().
+   */
+  can: (permissao: Permissao) => boolean;
+  /** Relê o perfil e as permissões — usado quando o próprio perfil é editado. */
+  recarregarPermissoes: () => Promise<void>;
   isLoading: boolean;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
   signUp: (email: string, password: string, fullName: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
-  hasRole: (role: AppRole) => boolean;
-  isAdmin: boolean;
-  isGerente: boolean;
-  isCorretor: boolean;
-  isAprovador: boolean;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
+
+const SEM_PERMISSOES: ReadonlySet<Permissao> = new Set();
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [role, setRole] = useState<AppRole>('corretor');
-  const [isAprovador, setIsAprovador] = useState(false);
+  const [perfilNome, setPerfilNome] = useState<string | null>(null);
+  const [permissoes, setPermissoes] = useState<ReadonlySet<Permissao>>(SEM_PERMISSOES);
   const [isLoading, setIsLoading] = useState(true);
+  // De quem são as permissões carregadas. Distingue um login novo (precisa
+  // esperar as permissões) da renovação de token do mesmo usuário (não precisa).
+  const carregadoPara = useRef<string | null>(null);
 
   useEffect(() => {
     // Set up auth state listener BEFORE checking session
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (event, newSession) => {
+      async (_event, newSession) => {
         setSession(newSession);
         setUser(newSession?.user ?? null);
 
         if (newSession?.user) {
-          // Fetch profile and role
+          // Quem encerra o carregamento é fetchUserData. Antes isLoading virava
+          // false aqui mesmo, antes de as permissões chegarem — e um guard como o
+          // do painel administrativo redirecionava quem tinha acesso num refresh.
+          if (carregadoPara.current !== newSession.user.id) setIsLoading(true);
           setTimeout(async () => {
             await fetchUserData(newSession.user.id);
           }, 0);
         } else {
+          carregadoPara.current = null;
           setProfile(null);
-          setRole('corretor');
+          setPerfilNome(null);
+          setPermissoes(SEM_PERMISSOES);
+          setIsLoading(false);
         }
-        setIsLoading(false);
       }
     );
 
@@ -62,7 +77,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     supabase.auth.getSession().then(({ data: { session: existingSession } }) => {
       setSession(existingSession);
       setUser(existingSession?.user ?? null);
-      
+
       if (existingSession?.user) {
         fetchUserData(existingSession.user.id);
       } else {
@@ -125,7 +140,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   async function fetchUserData(userId: string) {
     try {
-      // Fetch profile
       const { data: profileData } = await supabase
         .from('profiles')
         .select('*')
@@ -138,21 +152,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           full_name: profileData.full_name,
           email: profileData.email,
           phone: profileData.phone || undefined,
-          is_aprovador: (profileData as any).is_aprovador ?? false,
         });
-        setIsAprovador((profileData as any).is_aprovador ?? false);
       }
 
-      // Fetch role (pick highest privilege if multiple)
-      const { data: roleData } = await supabase
-        .from('user_roles')
-        .select('role')
-        .eq('user_id', userId);
+      // O perfil de acesso decide o que o usuário pode fazer. Um perfil por
+      // usuário (ver usuario_perfil).
+      const { data: vinculo } = await supabase
+        .from('usuario_perfil')
+        .select('perfil_id, perfis_acesso(nome)')
+        .eq('user_id', userId)
+        .maybeSingle();
 
-      if (roleData && roleData.length > 0) {
-        const priorityOrder: AppRole[] = ['admin', 'gerente', 'corretor'];
-        const bestRole = priorityOrder.find(r => roleData.some(rd => rd.role === r)) || 'corretor';
-        setRole(bestRole as AppRole);
+      if (vinculo?.perfil_id) {
+        const { data: concedidas } = await supabase
+          .from('perfil_permissoes')
+          .select('permissao')
+          .eq('perfil_id', vinculo.perfil_id);
+
+        setPermissoes(new Set((concedidas ?? []).map((c) => c.permissao as Permissao)));
+        setPerfilNome(
+          (vinculo as { perfis_acesso?: { nome?: string } | null }).perfis_acesso?.nome ?? null
+        );
+      } else {
+        // Sem perfil, sem permissão: o piso (ver e criar as próprias simulações)
+        // não depende de perfil.
+        setPermissoes(SEM_PERMISSOES);
+        setPerfilNome(null);
       }
     } catch (error) {
       // Only log in development to avoid exposing internal details
@@ -160,6 +185,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         console.error('Error fetching user data:', error);
       }
     } finally {
+      carregadoPara.current = userId;
       setIsLoading(false);
     }
   }
@@ -177,7 +203,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           .eq('user_id', data.user.id)
           .single();
 
-        if (profileData && (profileData as any).is_blocked) {
+        if (profileData && profileData.is_blocked) {
           await supabase.auth.signOut();
           return { error: new Error('Sua conta está bloqueada. Entre em contato com o administrador.') };
         }
@@ -211,32 +237,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.removeItem('simulador_draft_step');
     localStorage.removeItem('simulador_draft_ts');
     await supabase.auth.signOut();
+    carregadoPara.current = null;
     setUser(null);
     setSession(null);
     setProfile(null);
-    setRole('corretor');
+    setPerfilNome(null);
+    setPermissoes(SEM_PERMISSOES);
   };
 
-  const hasRole = (checkRole: AppRole): boolean => {
-    if (role === 'admin') return true;
-    if (role === 'gerente' && checkRole !== 'admin') return true;
-    return role === checkRole;
-  };
+  const can = useCallback((permissao: Permissao) => permissoes.has(permissao), [permissoes]);
+
+  const recarregarPermissoes = useCallback(async () => {
+    if (user?.id) await fetchUserData(user.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
 
   const value: AuthContextValue = {
     user,
     session,
     profile,
-    role,
+    perfilNome,
+    permissoes,
+    can,
+    recarregarPermissoes,
     isLoading,
     signIn,
     signUp,
     signOut,
-    hasRole,
-    isAdmin: role === 'admin',
-    isGerente: role === 'gerente' || role === 'admin',
-    isCorretor: true, // Everyone can act as corretor
-    isAprovador,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

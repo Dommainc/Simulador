@@ -27,7 +27,7 @@ interface Aba {
  */
 const ABAS: Aba[] = [
   { valor: 'usuarios', rotulo: 'Usuários', Icone: Users, Conteudo: AdminUsuarios,
-    visivel: (pode) => pode('usuarios.gerenciar') },
+    visivel: (pode) => pode('usuarios.gerenciar') || pode('usuarios.atribuir_perfil') },
   { valor: 'perfis', rotulo: 'Perfis', Icone: ShieldCheck, Conteudo: AdminPerfis,
     visivel: (pode) => pode('perfis.gerenciar') },
   // Criar, bloquear e excluir corretor passa pela mesma função que usuários.

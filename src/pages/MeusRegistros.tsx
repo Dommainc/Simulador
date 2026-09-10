@@ -73,12 +73,11 @@ const getInitials = (name: string) =>
   name.split(' ').slice(0, 2).map(n => n[0]).join('').toUpperCase();
 
 const MeusRegistros = () => {
-  const { user, can, isLoading: isAuthLoading } = useAuth();
+  const { user, can, podeAprovar, isLoading: isAuthLoading } = useAuth();
   const canCreateSimulation = can('simulacoes.criar_livre');
   const escopo = escopoDeSimulacoes(can);
   // Quem enxerga simulações de outras pessoas precisa saber de quem é cada uma.
   const veEquipe = escopo !== 'proprias';
-  const podeAprovar = can('simulacoes.aprovar');
   const navigate = useNavigate();
   const { toast } = useToast();
   const [simulacoes, setSimulacoes] = useState<SimulacaoRecord[]>([]);

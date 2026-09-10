@@ -49,7 +49,7 @@ export function AppSidebar() {
   const collapsed = state === 'collapsed';
   const location = useLocation();
   const navigate = useNavigate();
-  const { profile, signOut, can } = useAuth();
+  const { profile, signOut, can, podeAprovar } = useAuth();
   const canCreateSimulation = can('simulacoes.criar_livre');
   // Meu Time é de quem acompanha um time sem ver todas as simulações — quem vê
   // todas acompanha pela aba Simulações do painel.
@@ -162,7 +162,7 @@ export function AppSidebar() {
               </>
             )}
 
-            {can('simulacoes.aprovar') && (
+            {podeAprovar && (
               <>
                 <SidebarGroupLabel className="px-3 mb-1 mt-4 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/40">
                   Aprovações

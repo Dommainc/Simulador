@@ -27,6 +27,7 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
+import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
 import { Loader2, UserPlus, Trash2, KeyRound, ShieldBan, ShieldCheck, Users, UserCheck, UserX, ShieldAlert } from 'lucide-react';
 import { format } from 'date-fns';
@@ -42,6 +43,12 @@ interface UserRow {
   created_at: string;
   is_blocked: boolean;
   perfil_id: string | null;
+  /**
+   * Aprova mesmo sem o perfil conceder. Existe ao lado da permissão de perfil,
+   * não em troca dela: dá a UMA pessoa sem mudar o perfil dela — ver
+   * pode_aprovar() na migration da etapa 3.
+   */
+  is_aprovador: boolean;
   /** Time no CVCRM. Define quais simulações e pré-cadastros quem acompanha time enxerga. */
   cvcrm_idtime: string | null;
   cvcrm_time_nome: string | null;
@@ -82,7 +89,8 @@ async function mensagemDoServidor(error: any): Promise<string | null> {
  */
 export default function AdminUsuarios() {
   const { toast } = useToast();
-  const { user: usuarioAtual } = useAuth();
+  const { user: usuarioAtual, can } = useAuth();
+  const podeAtribuirPerfil = can('usuarios.atribuir_perfil');
   const [users, setUsers] = useState<UserRow[]>([]);
   const [perfis, setPerfis] = useState<Map<string, PerfilAcesso>>(new Map());
   const [rotulos, setRotulos] = useState<Map<string, string>>(new Map());
@@ -92,6 +100,7 @@ export default function AdminUsuarios() {
   const [resettingUserId, setResettingUserId] = useState<string | null>(null);
   const [togglingUserId, setTogglingUserId] = useState<string | null>(null);
   const [salvandoPerfil, setSalvandoPerfil] = useState<string | null>(null);
+  const [salvandoAprovador, setSalvandoAprovador] = useState<string | null>(null);
   const [timesCvcrm, setTimesCvcrm] = useState<{ idtime: string; nome: string; corretores: number }[]>([]);
   const [carregandoTimes, setCarregandoTimes] = useState(false);
   const [salvandoTime, setSalvandoTime] = useState<string | null>(null);
@@ -106,7 +115,7 @@ export default function AdminUsuarios() {
       const [contas, vinculos, perfisRes, concessoes, catalogo] = await Promise.all([
         supabase
           .from('profiles')
-          .select('user_id, full_name, email, created_at, is_blocked, cvcrm_idtime, cvcrm_time_nome')
+          .select('user_id, full_name, email, created_at, is_blocked, is_aprovador, cvcrm_idtime, cvcrm_time_nome')
           .order('full_name'),
         supabase.from('usuario_perfil').select('user_id, perfil_id'),
         supabase.from('perfis_acesso').select('id, nome, permissoes_fixas'),
@@ -136,6 +145,7 @@ export default function AdminUsuarios() {
           created_at: p.created_at,
           is_blocked: p.is_blocked ?? false,
           perfil_id: perfilDe.get(p.user_id) ?? null,
+          is_aprovador: p.is_aprovador ?? false,
           cvcrm_idtime: p.cvcrm_idtime ?? null,
           cvcrm_time_nome: p.cvcrm_time_nome ?? null,
         }))
@@ -245,6 +255,45 @@ export default function AdminUsuarios() {
       });
     } finally {
       setSalvandoPerfil(null);
+    }
+  }
+
+  /**
+   * Aprovar dado por pessoa, ao lado da permissão de perfil — não em troca dela
+   * (ver pode_aprovar() na migration da etapa 3). Escreve direto na tabela, como
+   * o time no CVCRM logo abaixo: não é uma troca de perfil, não precisa da edge
+   * function.
+   *
+   * Alcança dado pessoal de cliente de qualquer time, então conceder passa por
+   * confirmação; revogar não, que é o lado seguro.
+   */
+  async function toggleAprovador(userId: string, novoValor: boolean) {
+    const alvo = users.find((u) => u.user_id === userId);
+    if (novoValor && !confirm(
+      `Conceder permissão de aprovador a ${alvo?.full_name ?? 'este usuário'}?\n\n` +
+      'Passa a enxergar e decidir sobre todas as simulações do sistema, incluindo os ' +
+      'dados pessoais dos clientes de qualquer time — independentemente do perfil dela.'
+    )) return;
+
+    setSalvandoAprovador(userId);
+    try {
+      // Confere linhas afetadas: UPDATE barrado por RLS casa com zero linhas e
+      // não gera erro, o que faria a tela confirmar um salvamento que não houve.
+      const { data: atualizados, error } = await supabase
+        .from('profiles')
+        .update({ is_aprovador: novoValor })
+        .eq('user_id', userId)
+        .select('user_id');
+      if (error) throw error;
+      if (!atualizados || atualizados.length === 0) {
+        throw new Error('Nenhum registro foi alterado — verifique se sua conta tem permissão para gerenciar usuários.');
+      }
+      setUsers((prev) => prev.map((u) => (u.user_id === userId ? { ...u, is_aprovador: novoValor } : u)));
+      toast({ title: novoValor ? 'Passou a aprovar' : 'Deixou de aprovar por interruptor individual' });
+    } catch (error: any) {
+      toast({ title: 'Erro', description: getUserFriendlyError(error), variant: 'destructive' });
+    } finally {
+      setSalvandoAprovador(null);
     }
   }
 
@@ -406,6 +455,9 @@ export default function AdminUsuarios() {
         <p className="text-sm text-muted-foreground">
           {users.length} usuário(s) de sistema. O que cada perfil permite é definido na aba Perfis.
         </p>
+        {/* Cadastrar aqui sempre escolhe um perfil — quem só gerencia usuários
+            (sem atribuir perfil) cadastra corretores pela aba Corretores. */}
+        {podeAtribuirPerfil && (
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogTrigger asChild>
             <Button className="gap-2">
@@ -450,6 +502,7 @@ export default function AdminUsuarios() {
             </form>
           </DialogContent>
         </Dialog>
+        )}
       </div>
 
       {/* Tabela */}
@@ -463,6 +516,7 @@ export default function AdminUsuarios() {
                 <TableHead className="font-semibold">Perfil</TableHead>
                 <TableHead className="font-semibold">Status</TableHead>
                 <TableHead className="font-semibold">Time no CVCRM</TableHead>
+                <TableHead className="font-semibold">Aprovador</TableHead>
                 <TableHead className="font-semibold">Cadastro</TableHead>
                 <TableHead className="text-right font-semibold">Ações</TableHead>
               </TableRow>
@@ -470,7 +524,7 @@ export default function AdminUsuarios() {
             <TableBody>
               {users.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center py-12 text-muted-foreground">
+                  <TableCell colSpan={8} className="text-center py-12 text-muted-foreground">
                     <Users className="h-8 w-8 mx-auto mb-2 opacity-30" />
                     Nenhum usuário cadastrado
                   </TableCell>
@@ -491,23 +545,31 @@ export default function AdminUsuarios() {
                   </TableCell>
                   <TableCell className="text-muted-foreground text-sm">{user.email}</TableCell>
                   <TableCell>
-                    <Select
-                      value={user.perfil_id ?? undefined}
-                      onValueChange={(val) => handlePerfilChange(user.user_id, val)}
-                      disabled={ehMinhaConta || salvandoPerfil === user.user_id}
-                    >
-                      <SelectTrigger
-                        className="w-48 h-8 text-xs"
-                        title={ehMinhaConta ? 'Você não pode alterar o próprio perfil de acesso' : undefined}
+                    {podeAtribuirPerfil ? (
+                      <Select
+                        value={user.perfil_id ?? undefined}
+                        onValueChange={(val) => handlePerfilChange(user.user_id, val)}
+                        disabled={ehMinhaConta || salvandoPerfil === user.user_id}
                       >
-                        <SelectValue placeholder="Sem perfil" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {perfisDoSistema.map((p) => (
-                          <SelectItem key={p.id} value={p.id}>{p.nome}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                        <SelectTrigger
+                          className="w-48 h-8 text-xs"
+                          title={ehMinhaConta ? 'Você não pode alterar o próprio perfil de acesso' : undefined}
+                        >
+                          <SelectValue placeholder="Sem perfil" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {perfisDoSistema.map((p) => (
+                            <SelectItem key={p.id} value={p.id}>{p.nome}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    ) : (
+                      // Sem "atribuir perfil": vê o perfil, não troca — é o que
+                      // separa gerenciar usuários de atribuir perfil de acesso.
+                      <span className="text-xs">
+                        {(user.perfil_id && perfis.get(user.perfil_id)?.nome) ?? 'Sem perfil'}
+                      </span>
+                    )}
                   </TableCell>
                   <TableCell>
                     {user.is_blocked ? (
@@ -543,6 +605,15 @@ export default function AdminUsuarios() {
                         —
                       </span>
                     )}
+                  </TableCell>
+                  <TableCell>
+                    <Switch
+                      checked={user.is_aprovador}
+                      onCheckedChange={(v) => toggleAprovador(user.user_id, v)}
+                      disabled={salvandoAprovador === user.user_id}
+                      aria-label="Aprovador"
+                      title="Aprova mesmo que o perfil não conceda, sem mudar o perfil da pessoa"
+                    />
                   </TableCell>
                   <TableCell className="text-sm text-muted-foreground">
                     {format(new Date(user.created_at), 'dd/MM/yyyy', { locale: ptBR })}

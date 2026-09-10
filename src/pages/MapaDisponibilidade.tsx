@@ -15,8 +15,12 @@ import { exportMapaValoresPdf } from '@/lib/mapaValoresPdf';
 
 export default function MapaDisponibilidade() {
   const { can } = useAuth();
-  // Ver o mapa por inteiro (incluindo status bloqueada) e exportar.
+  // Ver o mapa por inteiro, incluindo status bloqueada, e manter o cadastro
+  // local do empreendimento.
   const canManage = can('mapa.gerenciar');
+  // Exportar é permissão própria — o corretor também exporta, mesmo sem
+  // gerenciar o mapa.
+  const podeExportar = can('mapa.exportar_pdf');
   // Gravar valor de unidade vale para os dois caminhos — edição unitária e carga
   // por planilha. Os dois gravam na mesma tabela, sob a mesma policy.
   const podeEditarValores = can('mapa.editar_valores');
@@ -131,23 +135,25 @@ export default function MapaDisponibilidade() {
             <CardContent className="p-4">
               <div className="flex items-center justify-between">
                 <div className="font-semibold text-lg">{empNome}</div>
-                {canManage && (
+                {(podeExportar || podeEditarValores) && (
                   <div className="flex items-center gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={!mapa || (mapa?.blocos ?? []).flatMap(b => b.unidades).length === 0}
-                      onClick={() => {
-                        // Usa `mapa` (e não `mapaRaw`) para o PDF refletir o que o
-                        // usuário vê na tela — corretor não enxerga status bloqueada.
-                        const allUnidades = (mapa?.blocos ?? []).flatMap((b) =>
-                          b.unidades.map((u) => ({ bloco: b.bloco, unidade: u.unidade, status: u.status }))
-                        );
-                        exportMapaValoresPdf(empNome, allUnidades, valores);
-                      }}
-                    >
-                      <FileDown className="h-4 w-4 mr-1" /> Exportar PDF
-                    </Button>
+                    {podeExportar && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={!mapa || (mapa?.blocos ?? []).flatMap(b => b.unidades).length === 0}
+                        onClick={() => {
+                          // Usa `mapa` (e não `mapaRaw`) para o PDF refletir o que o
+                          // usuário vê na tela — corretor não enxerga status bloqueada.
+                          const allUnidades = (mapa?.blocos ?? []).flatMap((b) =>
+                            b.unidades.map((u) => ({ bloco: b.bloco, unidade: u.unidade, status: u.status }))
+                          );
+                          exportMapaValoresPdf(empNome, allUnidades, valores);
+                        }}
+                      >
+                        <FileDown className="h-4 w-4 mr-1" /> Exportar PDF
+                      </Button>
+                    )}
                     {podeEditarValores && (
                       <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
                         <Upload className="h-4 w-4 mr-1" /> Importar valores

@@ -25,6 +25,12 @@ interface AuthContextValue {
    * nega é o RLS do banco, que pergunta a mesma coisa via has_permission().
    */
   can: (permissao: Permissao) => boolean;
+  /**
+   * Aprova mesmo sem o perfil conceder simulacoes.aprovar — vale a soma das
+   * duas portas: a permissão do perfil OU o interruptor por pessoa, atribuído
+   * na aba Usuários. Espelha pode_aprovar() no banco.
+   */
+  podeAprovar: boolean;
   /** Relê o perfil e as permissões — usado quando o próprio perfil é editado. */
   recarregarPermissoes: () => Promise<void>;
   isLoading: boolean;
@@ -43,6 +49,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [perfilNome, setPerfilNome] = useState<string | null>(null);
   const [permissoes, setPermissoes] = useState<ReadonlySet<Permissao>>(SEM_PERMISSOES);
+  const [ehAprovadorIndividual, setEhAprovadorIndividual] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   // De quem são as permissões carregadas. Distingue um login novo (precisa
   // esperar as permissões) da renovação de token do mesmo usuário (não precisa).
@@ -68,6 +75,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setProfile(null);
           setPerfilNome(null);
           setPermissoes(SEM_PERMISSOES);
+          setEhAprovadorIndividual(false);
           setIsLoading(false);
         }
       }
@@ -153,6 +161,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           email: profileData.email,
           phone: profileData.phone || undefined,
         });
+        // Interruptor por pessoa: aprova mesmo que o perfil dela não conceda.
+        setEhAprovadorIndividual(profileData.is_aprovador === true);
       }
 
       // O perfil de acesso decide o que o usuário pode fazer. Um perfil por
@@ -243,9 +253,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setProfile(null);
     setPerfilNome(null);
     setPermissoes(SEM_PERMISSOES);
+    setEhAprovadorIndividual(false);
   };
 
   const can = useCallback((permissao: Permissao) => permissoes.has(permissao), [permissoes]);
+  const podeAprovar = can('simulacoes.aprovar') || ehAprovadorIndividual;
 
   const recarregarPermissoes = useCallback(async () => {
     if (user?.id) await fetchUserData(user.id);
@@ -259,6 +271,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     perfilNome,
     permissoes,
     can,
+    podeAprovar,
     recarregarPermissoes,
     isLoading,
     signIn,

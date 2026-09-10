@@ -19,12 +19,15 @@ export const TODAS_PERMISSOES = [
   'mapa.ver',
   'mapa.gerenciar',
   'mapa.editar_valores',
+  'mapa.exportar_pdf',
   'empreendimentos.gerenciar',
   'cca.gerenciar',
   'times.ver',
   'usuarios.gerenciar',
+  'usuarios.atribuir_perfil',
   'perfis.gerenciar',
   'sincronizacao.executar',
+  'sincronizacao.decidir_bloqueios',
 ] as const;
 
 export type Permissao = (typeof TODAS_PERMISSOES)[number];
@@ -41,7 +44,9 @@ export const PERMISSOES_SENSIVEIS: readonly Permissao[] = [
   'simulacoes.gerenciar_todas',
   'simulacoes.aprovar',
   'usuarios.gerenciar',
+  'usuarios.atribuir_perfil',
   'perfis.gerenciar',
+  'sincronizacao.decidir_bloqueios',
 ];
 
 /**
@@ -53,6 +58,7 @@ export const PERMISSOES_SENSIVEIS: readonly Permissao[] = [
  */
 export const PERMISSOES_DO_PAINEL: readonly Permissao[] = [
   'usuarios.gerenciar',
+  'usuarios.atribuir_perfil',
   'perfis.gerenciar',
   'simulacoes.ver_todas',
   'simulacoes.gerenciar_todas',

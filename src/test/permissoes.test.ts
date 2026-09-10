@@ -22,6 +22,7 @@ const migration = (arquivo: string) =>
 
 const etapa1 = migration('20260910_perfis_de_acesso.sql');
 const etapa2 = migration('20260910d_perfis_etapa2.sql');
+const etapa3 = migration('20260910e_perfis_granulares.sql');
 
 function chavesDoCatalogo(sql: string): string[] {
   const chaves: string[] = [];
@@ -40,7 +41,9 @@ const pode = (...concedidas: Permissao[]) => (p: Permissao) => concedidas.includ
 
 describe('catálogo de permissões', () => {
   it('o código e as migrations têm exatamente as mesmas chaves', () => {
-    const doBanco = [...new Set([...chavesDoCatalogo(etapa1), ...chavesDoCatalogo(etapa2)])].sort();
+    const doBanco = [...new Set([
+      ...chavesDoCatalogo(etapa1), ...chavesDoCatalogo(etapa2), ...chavesDoCatalogo(etapa3),
+    ])].sort();
     expect([...TODAS_PERMISSOES].sort()).toEqual(doBanco);
   });
 
@@ -117,5 +120,53 @@ describe('migration da etapa 2', () => {
   it('toda conta nova recebe um perfil', () => {
     const [trigger] = blocos(etapa2, 'FUNCTION public.handle_new_user()', '$$;');
     expect(trigger).toContain('INSERT INTO public.usuario_perfil');
+  });
+});
+
+describe('migration da etapa 3', () => {
+  it('é atômica e confere que quem aprovava continua aprovando', () => {
+    expect(etapa3).toMatch(/^BEGIN;$/m);
+    expect(etapa3).toMatch(/^COMMIT;$/m);
+    expect(etapa3).toContain("RAISE EXCEPTION 'Etapa 3 abortada");
+    expect(etapa3).toContain('CREATE TEMP TABLE _antes_aprovar');
+  });
+
+  it('aprovar passa a valer pela permissão do perfil OU pelo interruptor da pessoa', () => {
+    const [fn] = blocos(etapa3, 'FUNCTION public.pode_aprovar(_user_id UUID)', '$$;');
+    expect(fn).toContain("has_permission(_user_id, 'simulacoes.aprovar')");
+    expect(fn).toContain('is_aprovador');
+
+    const [trigger] = blocos(etapa3, 'FUNCTION public.checa_transicao_status_simulacao()', '$$;');
+    expect(trigger).toContain('pode_aprovar(auth.uid())');
+    expect(trigger).not.toContain("has_permission(auth.uid(), 'simulacoes.aprovar')");
+
+    for (const policy of blocos(etapa3, 'CREATE POLICY "simulacoes_', ';')) {
+      expect(policy).not.toContain("has_permission(auth.uid(), 'simulacoes.aprovar')");
+    }
+  });
+
+  it('desfaz o perfil "Administrador e aprovador" sem apagar quem aprova', () => {
+    expect(etapa3).toContain("DELETE FROM public.perfis_acesso WHERE nome = 'Administrador e aprovador'");
+    // As pessoas são movidas ANTES do perfil ser apagado — a FK sem ON DELETE
+    // bloquearia o DELETE se ainda houvesse alguém nele.
+    expect(etapa3.indexOf('UPDATE public.usuario_perfil'))
+      .toBeLessThan(etapa3.indexOf("DELETE FROM public.perfis_acesso WHERE nome = 'Administrador e aprovador'"));
+  });
+
+  it('decidir bloqueios da sincronização é permissão separada de executá-la', () => {
+    expect(etapa3).toContain('CREATE POLICY "bloqueios_sugeridos_leitura"');
+    expect(etapa3).toContain('CREATE POLICY "bloqueios_sugeridos_decidir"');
+    const [decidir] = blocos(etapa3, 'CREATE POLICY "bloqueios_sugeridos_decidir"', ';');
+    expect(decidir).toContain("has_permission(auth.uid(), 'sincronizacao.decidir_bloqueios')");
+  });
+
+  it('exportar PDF do mapa é permissão do Corretor', () => {
+    expect(etapa3).toContain('DISABLE TRIGGER trg_impede_alterar_perfil_fixo');
+    const concessao = etapa3.slice(
+      etapa3.indexOf('DISABLE TRIGGER'),
+      etapa3.indexOf('ENABLE TRIGGER trg_impede_alterar_perfil_fixo')
+    );
+    expect(concessao).toContain("'mapa.exportar_pdf'");
+    expect(concessao).toContain("nome = 'Corretor'");
   });
 });

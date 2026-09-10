@@ -62,7 +62,10 @@ const HORAS_ATE_SUSPEITAR = 3;
 
 export default function AdminSincronizacao() {
   const { toast } = useToast();
-  const { user } = useAuth();
+  const { user, can } = useAuth();
+  // Ver a fila é uma coisa (sincronizacao.executar, já exigido pra abrir a
+  // aba); decidir quem é bloqueado é outra.
+  const podeDecidirBloqueios = can('sincronizacao.decidir_bloqueios');
 
   const [execucoes, setExecucoes] = useState<Execucao[]>([]);
   const [sugestoes, setSugestoes] = useState<Sugestao[]>([]);
@@ -318,7 +321,7 @@ export default function AdminSincronizacao() {
                 <Badge className="bg-amber-100 text-amber-800 border-amber-200">{sugestoes.length}</Badge>
               )}
             </CardTitle>
-            {selecionados.size > 0 && (
+            {podeDecidirBloqueios && selecionados.size > 0 && (
               <div className="flex items-center gap-2">
                 <Button variant="outline" size="sm" onClick={dispensar} className="gap-2">
                   <Check className="h-4 w-4" />
@@ -343,6 +346,7 @@ export default function AdminSincronizacao() {
             <Table>
               <TableHeader>
                 <TableRow className="bg-muted/40">
+  {podeDecidirBloqueios && (
                   <TableHead className="w-10">
                     <Checkbox
                       checked={selecionados.size === sugestoes.length && sugestoes.length > 0}
@@ -352,6 +356,7 @@ export default function AdminSincronizacao() {
                       aria-label="Selecionar todos"
                     />
                   </TableHead>
+                )}
                   <TableHead>Pessoa</TableHead>
                   <TableHead>Motivo</TableHead>
                   <TableHead>Detectado em</TableHead>
@@ -360,13 +365,15 @@ export default function AdminSincronizacao() {
               <TableBody>
                 {sugestoes.map((s) => (
                   <TableRow key={s.id} className="hover:bg-muted/30">
-                    <TableCell>
-                      <Checkbox
-                        checked={selecionados.has(s.id)}
-                        onCheckedChange={() => alternar(s.id)}
-                        aria-label={`Selecionar ${s.nome}`}
-                      />
-                    </TableCell>
+                    {podeDecidirBloqueios && (
+                      <TableCell>
+                        <Checkbox
+                          checked={selecionados.has(s.id)}
+                          onCheckedChange={() => alternar(s.id)}
+                          aria-label={`Selecionar ${s.nome}`}
+                        />
+                      </TableCell>
+                    )}
                     <TableCell>
                       <div className="font-medium text-sm">{s.nome}</div>
                       <div className="text-xs text-muted-foreground">{s.email}</div>

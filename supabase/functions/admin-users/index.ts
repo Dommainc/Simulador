@@ -145,22 +145,24 @@ async function aplicarPerfil(sb: any, userId: string, perfilId: string, atribuid
   );
   if (error) throw error;
 
-  // Espelho legado. Desde a etapa 2 nenhuma policy de tabela em uso lê user_roles
-  // nem is_aprovador — só as das tabelas antigas, que o aplicativo não usa. Mantê-los
-  // coerentes evita que quem consulta o banco tire conclusão errada. Falha aqui
-  // não desfaz o perfil, que é o que vale.
+  // Espelho legado em user_roles. Desde a etapa 2 nenhuma policy de tabela em uso
+  // lê esta tabela — só as das tabelas antigas, que o aplicativo não usa. Mantê-la
+  // coerente evita que quem consulta o banco tire conclusão errada. Falha aqui não
+  // desfaz o perfil, que é o que vale.
+  //
+  // profiles.is_aprovador NÃO entra aqui: desde a etapa 3 é um interruptor
+  // independente do perfil (dá a permissão de aprovar a UMA pessoa sem mexer no
+  // perfil dela). Sincronizá-lo com o perfil apagaria essa escolha a cada troca.
   try {
     const { data: perfil } = await sb
       .from("perfis_acesso").select("permissoes_fixas").eq("id", perfilId).maybeSingle();
     const papel = perfil?.permissoes_fixas
       ? "corretor"
       : (await perfilConcede(sb, perfilId, "usuarios.gerenciar")) ? "admin" : "gerente";
-    const aprova = await perfilConcede(sb, perfilId, "simulacoes.aprovar");
 
     const passos = [
       await sb.from("user_roles").upsert({ user_id: userId, role: papel }, { onConflict: "user_id,role" }),
       await sb.from("user_roles").delete().eq("user_id", userId).neq("role", papel),
-      await sb.from("profiles").update({ is_aprovador: aprova }).eq("user_id", userId),
     ];
     const falha = passos.find((p: any) => p.error)?.error;
     if (falha) console.error("[admin-users] perfil aplicado; espelho legado falhou:", falha.message);
@@ -207,7 +209,12 @@ serve(async (req) => {
       return json({ error: "Invalid user" }, 401);
     }
 
-    if (!(await temPermissao(supabaseAdmin, user.id, "usuarios.gerenciar"))) {
+    // A porta de entrada aceita quem tem qualquer uma das duas permissões — o
+    // gate fino por ação vem depois. Sem isto, alguém com só "atribuir perfil"
+    // (e não "gerenciar usuários") ficaria sem conseguir nem tentar.
+    const podeOperar = await temPermissao(supabaseAdmin, user.id, "usuarios.gerenciar");
+    const podeAtribuirPerfil = await temPermissao(supabaseAdmin, user.id, "usuarios.atribuir_perfil");
+    if (!podeOperar && !podeAtribuirPerfil) {
       return json({ error: "Sua conta não tem permissão para gerenciar usuários." }, 403);
     }
 
@@ -239,6 +246,16 @@ serve(async (req) => {
         ? await supabaseAdmin.from("perfis_acesso").select("id").eq("id", perfilDestino).maybeSingle()
         : { data: null };
       if (!existe) return json({ error: "Perfil de acesso não encontrado." }, 400);
+    }
+
+    // Trocar o perfil de alguém (na criação ou depois) é "atribuir perfil";
+    // criar/bloquear/resetar/excluir sem mexer no perfil é "gerenciar usuários".
+    // Gravidades diferentes, permissões diferentes — ver a migration da etapa 3.
+    if (pediuPerfil && !podeAtribuirPerfil) {
+      return json({ error: "Sua conta não tem permissão para atribuir perfil de acesso." }, 403);
+    }
+    if (!pediuPerfil && !podeOperar) {
+      return json({ error: "Sua conta não tem permissão para gerenciar usuários." }, 403);
     }
 
     // --- Travas contra perda da capacidade de gerenciar usuários ---

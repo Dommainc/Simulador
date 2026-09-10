@@ -64,10 +64,10 @@ const STATUS_META: Record<string, { label: string; className: string }> = {
 
 export default function AdminSimulacoes() {
   const { toast } = useToast();
-  const { user, can } = useAuth();
+  const { user, can, podeAprovar } = useAuth();
   // Ver a aba não é o mesmo que decidir: um perfil só de consulta enxerga tudo
   // aqui, mas não altera. O banco aplica a mesma regra em simulacoes_update.
-  const podeDecidir = can('simulacoes.gerenciar_todas') || can('simulacoes.aprovar');
+  const podeDecidir = can('simulacoes.gerenciar_todas') || podeAprovar;
   const [simulacoes, setSimulacoes] = useState<SimulacaoRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [filterCliente, setFilterCliente] = useState('');

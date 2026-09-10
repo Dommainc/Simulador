@@ -34,12 +34,31 @@ Na aba Corretores, cada linha ganha um botão "Editar" (lápis) abrindo um
 diálogo com **nome completo, e-mail e telefone**. O ID no CVCRM continua
 editável como já é hoje, inline na lista — fora deste diálogo.
 
-Grava direto em `profiles` via `supabase-js`, com o mesmo padrão já usado
-nesta tela (`.select()` + checagem de linhas afetadas). Nenhuma mudança de RLS
-é necessária: a policy `profiles_atualizar_por_gestor` já exige
-`usuarios.gerenciar`, que é a mesma permissão que já abre a aba Corretores —
-e o trigger `protege_colunas_de_acesso` já libera todas as colunas, inclusive
-e-mail, para quem tem essa permissão.
+**Nome e telefone** gravam direto em `profiles` via `supabase-js`, com o
+mesmo padrão já usado nesta tela (`.select()` + checagem de linhas afetadas).
+
+**E-mail é o campo que exige cuidado**, achado na revisão deste desenho:
+`profiles.email` é só um espelho — quem o corretor usa para entrar é
+`auth.users.email`, e nada no sistema hoje sincroniza os dois. Gravar só em
+`profiles` deixaria a tela mostrando um e-mail que não é mais o de login, e
+o botão "Resetar Senha" (que já existe nesta aba) continuaria mandando o link
+para o e-mail antigo — uma inconsistência silenciosa, pior do que não editar.
+
+Por isso a troca de e-mail passa por uma ação nova na edge function
+`admin-users` (`update-profile`), que atualiza os dois na mesma chamada:
+
+1. `supabaseAdmin.auth.admin.updateUserById(user_id, { email, email_confirm: true })`
+2. `profiles.full_name`, `profiles.phone`, `profiles.email`
+
+Se o passo 1 for bem-sucedido e o passo 2 falhar, a resposta diz isso
+explicitamente (mesmo padrão já usado na ação `create`, que avisa quando a
+conta foi criada mas o perfil não pôde ser aplicado) — nunca "sucesso" quando
+os dois lados ficaram diferentes. Nome e telefone, que não têm esse risco,
+podem ir na mesma chamada de `update-profile` mesmo quando o e-mail não muda.
+
+Autorização: a mesma permissão que já abre a aba Corretores,
+`usuarios.gerenciar` — sem mudança de RLS, e consistente com o padrão já
+usado por `create`/`delete`/`toggle-block`/`reset-password` nesta função.
 
 Se o e-mail for alterado e a linha já tiver `cvcrm_corretor_id` preenchido, o
 diálogo mostra um aviso não-bloqueante: mudar o e-mail aqui não muda no
@@ -64,13 +83,53 @@ continua sendo Usuários → Novo Usuário primeiro, e depois voltar para
 vincular. Sem criação de conta embutida no diálogo.
 
 As duas ações novas (`vincular-gerente`, `ignorar-gerente`) entram na edge
-function `cv-crm-sync`, autorizadas pela mesma permissão que já abre esta
-aba — `sincronizacao.executar`. Nenhuma permissão nova: resolver uma
-pendência de sincronização é a própria razão de ser dessa permissão.
+function `cv-crm-sync`, autorizadas por uma permissão **nova**:
+`sincronizacao.vincular_gerentes`.
+
+Achado na revisão deste desenho: gatear as duas pela mesma
+`sincronizacao.executar` que já abre a aba quebraria o padrão que o próprio
+sistema estabeleceu nesta sessão para essa tela — `sincronizacao.executar`
+só dá para ver a fila e rodar a sincronização; **decidir** algo sobre ela
+(bloquear alguém) já exige uma permissão à parte,
+`sincronizacao.decidir_bloqueios`, justamente porque decidir é mais sensível
+que olhar. Vincular um gerente é decidir quem passa a enxergar os dados
+pessoais dos clientes de um time inteiro — pelo menos tão sensível quanto
+bloquear uma conta, senão mais. Reaproveitar `sincronizacao.executar` teria
+deixado quem só acompanha a sincronização capaz de reatribuir o acesso de um
+time inteiro.
+
+`sincronizacao.vincular_gerentes` entra em `PERMISSOES_SENSIVEIS` (concede
+passa por confirmação na aba Perfis) e é concedida só ao perfil
+Administrador — o mesmo tratamento que `sincronizacao.decidir_bloqueios` já
+recebeu. `Ignorar`/`Desfazer` usam a mesma permissão: mesmo não concedendo
+acesso, decidem o destino da pendência.
+
+Achado na revisão: `cv-crm-sync` hoje tem **um único portão** antes de
+despachar para qualquer ação — `sincronizacao.executar`, sozinho, decide
+quem entra na função inteira. Criar a permissão nova sem mexer nesse portão
+não teria efeito nenhum: quem tem só `executar` continuaria conseguindo
+chamar `vincular-gerente`. O portão vira igual ao que `admin-users` já faz
+para `usuarios.gerenciar`/`usuarios.atribuir_perfil` — entrada franqueada a
+quem tiver qualquer uma das duas permissões da função, e dentro dela,
+`vincular-gerente`/`ignorar-gerente` conferem especificamente
+`sincronizacao.vincular_gerentes` (recusando quem só tem `executar`); as
+ações existentes continuam conferindo `executar` como sempre.
 
 O seletor manual "Time no CVCRM" em Usuários **continua existindo**, para
 correção pontual, mas ganha uma nota deixando claro que o caminho normal
 passa a ser por aqui.
+
+### Vínculo anterior ao trocar
+
+"Trocar vínculo" grava o time na conta nova escolhida; **não** apaga
+`cvcrm_idtime` da conta antiga automaticamente. Um gerente pode
+legitimamente cuidar de mais de um time, então apagar sem perguntar poderia
+tirar acesso que ainda é válido por outro motivo. Se a conta antiga não deve
+mais ver este time, a remoção continua sendo o mesmo passo manual de sempre:
+Usuários → "Time no CVCRM" → "Sem time" naquela conta. `gerente_do_meu_time()`
+(decisão 3) já lida bem com o meio-tempo: se as duas contas ficarem
+apontando para o mesmo time, ele mostra os dois nomes em vez de escolher um
+errado.
 
 ### Por que não os outros dois caminhos considerados
 
@@ -91,6 +150,27 @@ Quando quem está logado é **Corretor** e tem `cvcrm_idtime` preenchido, o
 campo Gerente chega preenchido com o nome de quem tem perfil Gerente no
 mesmo time — e trava, no mesmo padrão dos campos que já vêm do CVCRM nesta
 tela (`LockedInput`, destravável).
+
+Busca acontece **uma vez**, na inicialização do assistente (`ProposalWizard`,
+junto de onde os outros dados iniciais já são carregados — `data.intermediary`
+etc.), não a cada vez que a etapa Intermediadores é visitada. Achado na
+revisão: essa etapa remonta toda vez que o corretor volta a ela (o
+`ProposalWizard` troca de componente por `switch` a cada etapa), então buscar
+de novo a cada montagem sobrescreveria silenciosamente um valor que o
+corretor já tivesse destravado e editado à mão. Rodando uma vez só no início,
+e gravando o resultado no estado da proposta como qualquer outro dado
+carregado, esse risco não existe.
+
+Segundo achado, no mesmo ponto: `WizardContent` também é onde uma simulação
+**salva** é recarregada (`loadSimulation`, inclusive `data.intermediary` com
+o nome do gerente já gravado na época) — e essa carga é assíncrona, disparada
+no mesmo `useEffect` de inicialização. Sem cuidado, a resposta de
+`gerente_do_meu_time()` podia chegar depois e sobrescrever o nome histórico
+pelo gerente atual do time — o mesmo tipo de sobrescrita silenciosa que a
+correção acima existe para evitar, só que por outro caminho. A busca só roda
+quando **não há** `loadSimulation` (nem o caminho vindo do Mapa,
+`data._fromMapa`, que também dispensa preenchimento de intermediador) — ou
+seja, só numa simulação nova, começada do zero.
 
 Um corretor comum não tem permissão de RLS para ler o cadastro de outra
 pessoa (a policy de leitura de `profiles` exige `ver_do_time`/`ver_todas`,
@@ -144,6 +224,17 @@ meu time" não faz sentido para quem já é gerente).
   gerente vinculado → nome certo; sem `cvcrm_idtime` → vazio; time sem
   gerente → vazio; dois gerentes no mesmo time → nomes concatenados.
 - Teste cobrindo que a edge function recusa `vincular-gerente`/
-  `ignorar-gerente` para quem não tem `sincronizacao.executar`.
+  `ignorar-gerente` para quem tem `sincronizacao.executar` mas não
+  `sincronizacao.vincular_gerentes` — a separação é o ponto central desta
+  decisão, não só "tem alguma permissão".
 - Teste cobrindo que editar e-mail de um corretor sem `usuarios.gerenciar` é
   recusado pelo RLS (mesmo padrão dos testes de segurança já existentes).
+- Teste cobrindo `update-profile`: e-mail alterado grava em `auth.users` e em
+  `profiles`; se a gravação em `profiles` falhar depois do e-mail já ter
+  mudado no Auth, a resposta relata a inconsistência em vez de "sucesso".
+- Teste de catálogo (`permissoes.test.ts`) cobrindo que
+  `sincronizacao.vincular_gerentes` existe nas migrations e no código, e que
+  está em `PERMISSOES_SENSIVEIS`.
+- Teste cobrindo que o preenchimento automático do Gerente **não** roda
+  quando `loadSimulation` (ou `data._fromMapa`) está presente — só em
+  simulação nova.

@@ -27,6 +27,7 @@ const etapa2 = migration('20260910d_perfis_etapa2.sql');
 const etapa3 = migration('20260910e_perfis_granulares.sql');
 const etapa4 = migration('20260910f_permissoes_redundantes.sql');
 const etapa5 = migration('20260910g_gerentes_e_edicao_corretor.sql');
+const etapa6 = migration('20260910h_gerente_por_permissao.sql');
 
 function chavesDoCatalogo(sql: string): string[] {
   const chaves: string[] = [];
@@ -302,5 +303,44 @@ describe('admin-users — update-profile sincroniza e-mail de login e cadastro j
 
   it('não entra na classificação "trocou de perfil" — usuarios.gerenciar continua sendo quem autoriza', () => {
     expect(fn).not.toMatch(/pediuPerfil[\s\S]{0,80}update-profile/);
+  });
+});
+
+describe('migration da etapa 6 — gerente_do_meu_time() por permissão, não por nome', () => {
+  // Achado em produção: o perfil "Gerente" foi renomeado para "Gerente House"
+  // pela própria aba Perfis (a peça que existe para permitir isso), e a versão
+  // anterior da função, que buscava pa.nome = 'Gerente', parou de achar
+  // qualquer gerente. Esta migration substitui a identidade "é gerente" por
+  // uma pergunta de permissão — a mesma que o resto do sistema já usa.
+  it('não depende do nome de nenhum perfil', () => {
+    const [fn] = blocos(etapa6, 'FUNCTION public.gerente_do_meu_time()', '$$;');
+    expect(fn).not.toContain('perfis_acesso');
+    expect(fn).not.toContain('usuario_perfil');
+    expect(fn).not.toMatch(/nome\s*=\s*'/);
+  });
+
+  it('usa a mesma regra de "acompanha o time" que o resto do sistema (ver_do_time sem ver_todas/gerenciar_todas)', () => {
+    const [fn] = blocos(etapa6, 'FUNCTION public.gerente_do_meu_time()', '$$;');
+    expect(fn).toContain("has_permission(g.user_id, 'simulacoes.ver_do_time')");
+    expect(fn).toContain("NOT public.has_permission(g.user_id, 'simulacoes.ver_todas')");
+    expect(fn).toContain("NOT public.has_permission(g.user_id, 'simulacoes.gerenciar_todas')");
+  });
+
+  it('continua sem parâmetro e sem selecionar colunas além do nome', () => {
+    const [fn] = blocos(etapa6, 'FUNCTION public.gerente_do_meu_time()', '$$;');
+    expect(fn).toContain('eu.user_id = auth.uid()');
+    expect(fn).toContain('g.user_id <> eu.user_id');
+    expect(fn).not.toMatch(/g\.(email|phone|cvcrm_corretor_id)/);
+  });
+});
+
+describe('AdminUsuarios — sugestão de perfil ao criar usuário não depende de nome', () => {
+  const fn = readFileSync(
+    join(process.cwd(), 'src/pages/admin/AdminUsuarios.tsx'), 'utf-8'
+  );
+
+  it('escolhe pela forma de "acompanha o time", não por p.nome === \'Gerente\'', () => {
+    expect(fn).not.toContain("p.nome === 'Gerente'");
+    expect(fn).toContain("p.permissoes.has('simulacoes.ver_do_time')");
   });
 });

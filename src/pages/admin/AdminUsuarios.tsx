@@ -175,7 +175,14 @@ export default function AdminUsuarios() {
 
   useEffect(() => {
     if (newPerfilId || perfisDoSistema.length === 0) return;
-    setNewPerfilId((perfisDoSistema.find((p) => p.nome === 'Gerente') ?? perfisDoSistema[0]).id);
+    // Sugestão inicial: um perfil com a forma de "acompanha o time" (a mesma
+    // regra usada em toda a tela para decidir quem vê o seletor de time) —
+    // não um nome fixo, que a aba Perfis existe justamente para poder trocar.
+    const pareceAcompanharTime = (p: PerfilAcesso) =>
+      p.permissoes.has('simulacoes.ver_do_time') &&
+      !p.permissoes.has('simulacoes.ver_todas') &&
+      !p.permissoes.has('simulacoes.gerenciar_todas');
+    setNewPerfilId((perfisDoSistema.find(pareceAcompanharTime) ?? perfisDoSistema[0]).id);
   }, [perfisDoSistema, newPerfilId]);
 
   const concede = useCallback(

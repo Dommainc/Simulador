@@ -1,5 +1,5 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Users, BarChart3, Building, Landmark, UsersRound, UserCheck, RefreshCw } from 'lucide-react';
+import { Users, BarChart3, Building, Landmark, UsersRound, UserCheck, RefreshCw, ShieldCheck } from 'lucide-react';
 import AdminUsuarios from './AdminUsuarios';
 import AdminCorretores from './AdminCorretores';
 import AdminSimulacoes from './AdminSimulacoes';
@@ -7,6 +7,7 @@ import AdminEmpreendimentos from './AdminEmpreendimentos';
 import AdminCCA from './AdminCCA';
 import AdminTimes from './AdminTimes';
 import AdminSincronizacao from './AdminSincronizacao';
+import AdminPerfis from './AdminPerfis';
 
 export default function AdminPanel() {
   return (
@@ -19,10 +20,14 @@ export default function AdminPanel() {
       </div>
 
       <Tabs defaultValue="usuarios" className="space-y-4">
-        <TabsList className="grid w-full grid-cols-7">
+        <TabsList className="grid w-full grid-cols-8">
           <TabsTrigger value="usuarios" className="gap-2">
             <Users className="h-4 w-4" />
             Usuários
+          </TabsTrigger>
+          <TabsTrigger value="perfis" className="gap-2">
+            <ShieldCheck className="h-4 w-4" />
+            Perfis
           </TabsTrigger>
           <TabsTrigger value="corretores" className="gap-2">
             <UserCheck className="h-4 w-4" />
@@ -52,6 +57,9 @@ export default function AdminPanel() {
 
         <TabsContent value="usuarios">
           <AdminUsuarios />
+        </TabsContent>
+        <TabsContent value="perfis">
+          <AdminPerfis />
         </TabsContent>
         <TabsContent value="corretores">
           <AdminCorretores />

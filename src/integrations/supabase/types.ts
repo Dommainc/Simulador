@@ -456,6 +456,90 @@ export type Database = {
         }
         Relationships: []
       }
+      perfil_permissoes: {
+        Row: {
+          perfil_id: string
+          permissao: string
+        }
+        Insert: {
+          perfil_id: string
+          permissao: string
+        }
+        Update: {
+          perfil_id?: string
+          permissao?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "perfil_permissoes_perfil_id_fkey"
+            columns: ["perfil_id"]
+            isOneToOne: false
+            referencedRelation: "perfis_acesso"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "perfil_permissoes_permissao_fkey"
+            columns: ["permissao"]
+            isOneToOne: false
+            referencedRelation: "permissoes"
+            referencedColumns: ["chave"]
+          },
+        ]
+      }
+      perfis_acesso: {
+        Row: {
+          created_at: string
+          descricao: string | null
+          do_sistema: boolean
+          id: string
+          nome: string
+          permissoes_fixas: boolean
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          descricao?: string | null
+          do_sistema?: boolean
+          id?: string
+          nome: string
+          permissoes_fixas?: boolean
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          descricao?: string | null
+          do_sistema?: boolean
+          id?: string
+          nome?: string
+          permissoes_fixas?: boolean
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      permissoes: {
+        Row: {
+          chave: string
+          descricao: string
+          grupo: string
+          ordem: number
+          rotulo: string
+        }
+        Insert: {
+          chave: string
+          descricao: string
+          grupo: string
+          ordem?: number
+          rotulo: string
+        }
+        Update: {
+          chave?: string
+          descricao?: string
+          grupo?: string
+          ordem?: number
+          rotulo?: string
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           created_at: string
@@ -906,6 +990,35 @@ export type Database = {
         }
         Relationships: []
       }
+      usuario_perfil: {
+        Row: {
+          atribuido_em: string
+          atribuido_por: string | null
+          perfil_id: string
+          user_id: string
+        }
+        Insert: {
+          atribuido_em?: string
+          atribuido_por?: string | null
+          perfil_id: string
+          user_id: string
+        }
+        Update: {
+          atribuido_em?: string
+          atribuido_por?: string | null
+          perfil_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "usuario_perfil_perfil_id_fkey"
+            columns: ["perfil_id"]
+            isOneToOne: false
+            referencedRelation: "perfis_acesso"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -922,6 +1035,10 @@ export type Database = {
       get_team_ids_for_user: {
         Args: { _role: string; _user_id: string }
         Returns: string[]
+      }
+      has_permission: {
+        Args: { _permissao: string; _user_id: string }
+        Returns: boolean
       }
       has_role: {
         Args: {

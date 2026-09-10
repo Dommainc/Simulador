@@ -28,6 +28,7 @@ export const TODAS_PERMISSOES = [
   'perfis.gerenciar',
   'sincronizacao.executar',
   'sincronizacao.decidir_bloqueios',
+  'sincronizacao.vincular_gerentes',
 ] as const;
 
 export type Permissao = (typeof TODAS_PERMISSOES)[number];
@@ -47,6 +48,7 @@ export const PERMISSOES_SENSIVEIS: readonly Permissao[] = [
   'usuarios.atribuir_perfil',
   'perfis.gerenciar',
   'sincronizacao.decidir_bloqueios',
+  'sincronizacao.vincular_gerentes',
 ];
 
 /**

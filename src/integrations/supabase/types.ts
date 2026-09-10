@@ -1024,6 +1024,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      gerente_do_meu_time: { Args: never; Returns: string }
       gerente_ve_simulacao: {
         Args: { _dono: string; _gerente: string }
         Returns: boolean
@@ -1047,6 +1048,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      pode_aprovar: { Args: { _user_id: string }; Returns: boolean }
     }
     Enums: {
       app_role: "admin" | "gerente" | "corretor"

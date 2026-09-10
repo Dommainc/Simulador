@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { useProposal, ProposalProvider } from '@/contexts/ProposalContext';
-import { CVCRMLockProvider } from '@/contexts/CVCRMLockContext';
+import { CVCRMLockProvider, useCVCRMLock } from '@/contexts/CVCRMLockContext';
+import { useAuth } from '@/contexts/AuthContext';
+import { supabase } from '@/integrations/supabase/client';
 import { WizardStepper } from './WizardStepper';
 import { WizardNavigation } from './WizardNavigation';
 import { ClientsStep } from './steps/ClientsStep';
@@ -43,7 +45,10 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
   const [completedSteps, setCompletedSteps] = useState<WizardStep[]>([]);
   const [loaded, setLoaded] = useState(false);
   const { toast } = useToast();
+  const { perfilNome } = useAuth();
+  const { lockFields } = useCVCRMLock();
   const summaryActionsRef = useRef<{ save: () => void } | null>(null);
+  const gerentePreenchido = useRef(false);
 
   // Autosave to localStorage
   useAutoSave(state.proposal, state.currentStep);
@@ -101,6 +106,29 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
       }
     }
   }, [loadSimulation, loaded, dispatch, toast]);
+
+  // Gerente automático em Intermediadores: só numa simulação NOVA, nunca ao
+  // reabrir uma salva (nem vinda do Mapa) — as duas chegam por `loadSimulation`,
+  // e sobrescrever o gerente histórico registrado na época seria o mesmo tipo
+  // de perda silenciosa que a trava de "roda uma vez só" (abaixo) existe para
+  // evitar, só que por outro caminho. `gerentePreenchido` garante que, mesmo a
+  // resposta chegando depois de a pessoa já ter mexido no campo, ela não roda
+  // de novo numa revisita à etapa (o componente da etapa remonta a cada troca).
+  useEffect(() => {
+    if (loadSimulation || gerentePreenchido.current) return;
+    if (perfilNome !== 'Corretor') return;
+    gerentePreenchido.current = true;
+
+    supabase.rpc('gerente_do_meu_time').then(({ data, error }) => {
+      if (error || !data) return;
+      dispatch({
+        type: 'UPDATE_INTERMEDIARY',
+        payload: { ...state.proposal.intermediary, manager_name: data },
+      });
+      lockFields(['intermediary.manager_name']);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadSimulation, perfilNome]);
 
   const validateStep = (): boolean => {
     const { clients, intermediary, property, approval_letter, simulation_params } = state.proposal;

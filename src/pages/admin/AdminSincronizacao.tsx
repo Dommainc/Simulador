@@ -4,9 +4,13 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle,
+} from '@/components/ui/dialog';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -16,6 +20,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { getUserFriendlyError } from '@/lib/errorHandler';
 import {
   Loader2, RefreshCw, ShieldBan, Check, AlertTriangle, Clock, UserCog, Building2,
+  Link2, Search,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -55,6 +60,33 @@ interface GerenteDetectado {
   time_nome: string | null;
   email: string | null;
   situacao: string;
+  user_id: string | null;
+}
+
+interface ContaCandidata {
+  user_id: string;
+  full_name: string;
+  email: string;
+}
+
+/**
+ * Extrai a mensagem que a edge function devolveu no corpo.
+ *
+ * Em respostas não-2xx o supabase-js entrega um FunctionsHttpError e descarta
+ * o corpo — `data` vem nulo. Sem isto, uma recusa explicada ("sua conta não
+ * tem permissão para vincular gerentes") chegaria como "Erro desconhecido".
+ */
+async function mensagemDoServidor(error: any): Promise<string | null> {
+  try {
+    const resposta = error?.context;
+    if (resposta && typeof resposta.json === 'function') {
+      const corpo = await resposta.clone().json();
+      if (typeof corpo?.error === 'string') return corpo.error;
+    }
+  } catch {
+    // Corpo ausente ou não-JSON: cai no tratamento genérico do chamador.
+  }
+  return null;
 }
 
 /** Quanto tempo sem sincronizar já é motivo de desconfiança (agenda é horária). */
@@ -66,16 +98,26 @@ export default function AdminSincronizacao() {
   // Ver a fila é uma coisa (sincronizacao.executar, já exigido pra abrir a
   // aba); decidir quem é bloqueado é outra.
   const podeDecidirBloqueios = can('sincronizacao.decidir_bloqueios');
+  // Reatribui quem enxerga os dados de um time inteiro — permissão à parte,
+  // separada de sincronizacao.executar pelo mesmo motivo de decidir_bloqueios.
+  const podeVincularGerentes = can('sincronizacao.vincular_gerentes');
 
   const [execucoes, setExecucoes] = useState<Execucao[]>([]);
   const [sugestoes, setSugestoes] = useState<Sugestao[]>([]);
   const [gerentes, setGerentes] = useState<GerenteDetectado[]>([]);
+  const [nomesPorUserId, setNomesPorUserId] = useState<Map<string, string>>(new Map());
+  const [contasCandidatas, setContasCandidatas] = useState<ContaCandidata[]>([]);
   const [empreendimentosPendentes, setEmpreendimentosPendentes] = useState<EmpreendimentoPendente[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [sincronizando, setSincronizando] = useState(false);
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
   const [confirmandoBloqueio, setConfirmandoBloqueio] = useState(false);
   const [aplicando, setAplicando] = useState(false);
+
+  const [vincularAlvo, setVincularAlvo] = useState<GerenteDetectado | null>(null);
+  const [buscaConta, setBuscaConta] = useState('');
+  const [vinculando, setVinculando] = useState(false);
+  const [alternandoSituacao, setAlternandoSituacao] = useState<string | null>(null);
 
   const carregar = useCallback(async () => {
     try {
@@ -88,7 +130,39 @@ export default function AdminSincronizacao() {
       ]);
 
       setExecucoes((exec.data ?? []) as Execucao[]);
-      setGerentes((ger.data ?? []) as GerenteDetectado[]);
+      const gerentesDetectados = (ger.data ?? []) as GerenteDetectado[];
+      setGerentes(gerentesDetectados);
+
+      // Candidatas ao vínculo: contas fora do perfil Corretor (o mesmo critério
+      // já usado em Usuários e Corretores — identificado pela trava do perfil,
+      // não pelo nome). Só busca quem pode decidir o vínculo: ninguém mais usa
+      // essa lista.
+      if (podeVincularGerentes) {
+        const { data: perfisFixos } = await supabase
+          .from('perfis_acesso').select('id').eq('permissoes_fixas', true);
+        const idsFixos = (perfisFixos ?? []).map((p) => p.id);
+        const { data: vinculosNaoFixos } = idsFixos.length > 0
+          ? await supabase.from('usuario_perfil').select('user_id').not('perfil_id', 'in', `(${idsFixos.join(',')})`)
+          : await supabase.from('usuario_perfil').select('user_id');
+        const idsCandidatos = new Set((vinculosNaoFixos ?? []).map((v) => v.user_id));
+        const idsLigados = gerentesDetectados.map((g) => g.user_id).filter((id): id is string => !!id);
+        const idsTodos = [...new Set([...idsCandidatos, ...idsLigados])];
+
+        if (idsTodos.length > 0) {
+          const { data: perfis } = await supabase
+            .from('profiles').select('user_id, full_name, email').in('user_id', idsTodos);
+          setNomesPorUserId(new Map((perfis ?? []).map((p) => [p.user_id, p.full_name])));
+          setContasCandidatas(
+            (perfis ?? [])
+              .filter((p) => idsCandidatos.has(p.user_id))
+              .map((p) => ({ user_id: p.user_id, full_name: p.full_name, email: p.email }))
+              .sort((a, b) => a.full_name.localeCompare(b.full_name, 'pt-BR'))
+          );
+        } else {
+          setNomesPorUserId(new Map());
+          setContasCandidatas([]);
+        }
+      }
 
       // Empreendimento espelhado do CVCRM que não tem cadastro em
       // `empreendimentos` não pode ser simulado: é lá que ficam a data de início
@@ -125,7 +199,7 @@ export default function AdminSincronizacao() {
     } finally {
       setCarregando(false);
     }
-  }, []);
+  }, [podeVincularGerentes]);
 
   useEffect(() => { carregar(); }, [carregar]);
 
@@ -212,6 +286,55 @@ export default function AdminSincronizacao() {
     setSelecionados(new Set());
     await carregar();
     toast({ title: `${ids.length} sugestão(ões) dispensada(s)`, description: 'Estas contas seguem com acesso.' });
+  }
+
+  /** Aponta qual conta do simulador é o gerente detectado — grava o time nela e fecha a pendência. */
+  async function vincularGerente(userId: string) {
+    if (!vincularAlvo) return;
+    setVinculando(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const { data, error } = await supabase.functions.invoke('cv-crm-sync', {
+        body: { action: 'vincular-gerente', gerente_detectado_id: vincularAlvo.id, user_id: userId },
+        headers: session?.access_token ? { Authorization: 'Bearer ' + session.access_token } : {},
+      });
+      if (error) throw error;
+      if ((data as any)?.error) throw new Error((data as any).error);
+      toast({ title: 'Gerente vinculado', description: `${vincularAlvo.nome} agora aponta para esta conta.` });
+      setVincularAlvo(null);
+      setBuscaConta('');
+      await carregar();
+    } catch (error: any) {
+      const doServidor = await mensagemDoServidor(error);
+      toast({
+        title: 'Erro ao vincular',
+        description: doServidor ?? error?.message ?? 'Erro desconhecido',
+        variant: 'destructive',
+        duration: 6000,
+      });
+    } finally {
+      setVinculando(false);
+    }
+  }
+
+  /** "Ignorar" (times sem gerente a vincular, ex.: Viabilizador) e o "Desfazer" que volta a pendente. */
+  async function alterarSituacaoGerente(g: GerenteDetectado, acao: 'ignorar-gerente' | 'reabrir-gerente') {
+    setAlternandoSituacao(g.id);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const { data, error } = await supabase.functions.invoke('cv-crm-sync', {
+        body: { action: acao, gerente_detectado_id: g.id },
+        headers: session?.access_token ? { Authorization: 'Bearer ' + session.access_token } : {},
+      });
+      if (error) throw error;
+      if ((data as any)?.error) throw new Error((data as any).error);
+      await carregar();
+    } catch (error: any) {
+      const doServidor = await mensagemDoServidor(error);
+      toast({ title: 'Erro', description: doServidor ?? error?.message ?? 'Erro desconhecido', variant: 'destructive', duration: 6000 });
+    } finally {
+      setAlternandoSituacao(null);
+    }
   }
 
   const alternar = (id: string) =>
@@ -444,8 +567,8 @@ export default function AdminSincronizacao() {
           </CardTitle>
           <p className="text-sm text-muted-foreground">
             Quem o CVCRM aponta como responsável por cada time. O cadastro de gerente lá não traz
-            e-mail, então o vínculo com a conta do simulador é feito por você — e promover a gerente
-            dá acesso aos dados dos clientes do time inteiro.
+            e-mail, então o vínculo com a conta do simulador é feito por você — e vincular dá acesso
+            aos dados dos clientes do time inteiro.
           </p>
         </CardHeader>
         <CardContent className="p-0">
@@ -461,6 +584,7 @@ export default function AdminSincronizacao() {
                   <TableHead>Time</TableHead>
                   <TableHead>E-mail</TableHead>
                   <TableHead>Situação</TableHead>
+                  {podeVincularGerentes && <TableHead className="text-right">Ações</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -475,13 +599,48 @@ export default function AdminSincronizacao() {
                     </TableCell>
                     <TableCell>
                       {g.situacao === 'vinculado' ? (
-                        <Badge className="bg-emerald-100 text-emerald-700 border-emerald-200 text-xs">Vinculado</Badge>
+                        <div className="space-y-0.5">
+                          <Badge className="bg-emerald-100 text-emerald-700 border-emerald-200 text-xs">Vinculado</Badge>
+                          <p className="text-xs text-muted-foreground">
+                            {g.user_id ? (nomesPorUserId.get(g.user_id) ?? 'conta removida') : '—'}
+                          </p>
+                        </div>
                       ) : g.situacao === 'ignorado' ? (
                         <Badge variant="outline" className="text-xs">Ignorado</Badge>
                       ) : (
                         <Badge variant="outline" className="text-amber-600 text-xs">A vincular</Badge>
                       )}
                     </TableCell>
+                    {podeVincularGerentes && (
+                      <TableCell className="text-right">
+                        {g.situacao === 'pendente' && (
+                          <div className="flex items-center justify-end gap-1">
+                            <Button variant="outline" size="sm" className="h-7 text-xs gap-1"
+                              onClick={() => setVincularAlvo(g)}>
+                              <Link2 className="h-3 w-3" /> Vincular
+                            </Button>
+                            <Button variant="ghost" size="sm" className="h-7 text-xs text-muted-foreground"
+                              disabled={alternandoSituacao === g.id}
+                              onClick={() => alterarSituacaoGerente(g, 'ignorar-gerente')}>
+                              {alternandoSituacao === g.id ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Ignorar'}
+                            </Button>
+                          </div>
+                        )}
+                        {g.situacao === 'vinculado' && (
+                          <Button variant="ghost" size="sm" className="h-7 text-xs"
+                            onClick={() => setVincularAlvo(g)}>
+                            Trocar vínculo
+                          </Button>
+                        )}
+                        {g.situacao === 'ignorado' && (
+                          <Button variant="ghost" size="sm" className="h-7 text-xs"
+                            disabled={alternandoSituacao === g.id}
+                            onClick={() => alterarSituacaoGerente(g, 'reabrir-gerente')}>
+                            {alternandoSituacao === g.id ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Desfazer'}
+                          </Button>
+                        )}
+                      </TableCell>
+                    )}
                   </TableRow>
                 ))}
               </TableBody>
@@ -489,6 +648,61 @@ export default function AdminSincronizacao() {
           )}
         </CardContent>
       </Card>
+
+      {/* Vincular gerente a uma conta */}
+      <Dialog open={!!vincularAlvo} onOpenChange={(open) => { if (!open && !vinculando) { setVincularAlvo(null); setBuscaConta(''); } }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Vincular {vincularAlvo?.nome}</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground -mt-2">
+            Time: {vincularAlvo?.time_nome ?? `Time ${vincularAlvo?.idtime}`}. Escolha qual conta do
+            simulador é esta pessoa — o time é gravado nela na hora.
+          </p>
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              placeholder="Buscar por nome ou e-mail…"
+              value={buscaConta}
+              onChange={(e) => setBuscaConta(e.target.value)}
+              className="pl-10"
+              autoFocus
+            />
+          </div>
+          <div className="max-h-72 overflow-y-auto space-y-1">
+            {contasCandidatas
+              .filter((c) => {
+                const termo = buscaConta.trim().toLowerCase();
+                return !termo || c.full_name.toLowerCase().includes(termo) || c.email.toLowerCase().includes(termo);
+              })
+              .map((c) => (
+                <button
+                  key={c.user_id}
+                  type="button"
+                  disabled={vinculando}
+                  onClick={() => vincularGerente(c.user_id)}
+                  className="w-full flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-sm hover:bg-muted/50 disabled:opacity-50"
+                >
+                  <span>
+                    <span className="font-medium">{c.full_name}</span>
+                    <span className="text-muted-foreground"> · {c.email}</span>
+                  </span>
+                  {vincularAlvo?.user_id === c.user_id && <Check className="h-4 w-4 text-emerald-600 flex-shrink-0" />}
+                </button>
+              ))}
+            {contasCandidatas.length === 0 && (
+              <p className="text-sm text-muted-foreground py-4 text-center">
+                Nenhuma conta fora do perfil Corretor cadastrada ainda.
+              </p>
+            )}
+          </div>
+          {vinculando && (
+            <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground py-1">
+              <Loader2 className="h-4 w-4 animate-spin" /> Vinculando…
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog open={confirmandoBloqueio} onOpenChange={setConfirmandoBloqueio}>
         <AlertDialogContent>

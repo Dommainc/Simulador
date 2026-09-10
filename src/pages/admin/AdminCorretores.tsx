@@ -23,7 +23,7 @@ import { getUserFriendlyError } from '@/lib/errorHandler';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   Loader2, UserPlus, Trash2, KeyRound, ShieldBan, ShieldCheck,
-  Users, UserCheck, UserX, Link2,
+  Users, UserCheck, UserX, Link2, Pencil,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -32,6 +32,7 @@ interface CorretorRow {
   user_id: string;
   full_name: string;
   email: string;
+  phone: string | null;
   created_at: string;
   is_blocked: boolean;
   simulacoes_count: number;
@@ -60,6 +61,12 @@ export default function AdminCorretores() {
   const [salvandoCvcrm, setSalvandoCvcrm] = useState<string | null>(null);
   const [inspecionando, setInspecionando] = useState(false);
   const [inspecaoResultado, setInspecaoResultado] = useState<string | null>(null);
+
+  const [editTarget, setEditTarget] = useState<CorretorRow | null>(null);
+  const [editNome, setEditNome] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [editTelefone, setEditTelefone] = useState('');
+  const [salvandoEdicao, setSalvandoEdicao] = useState(false);
 
 
   const [createOpen, setCreateOpen] = useState(false);
@@ -95,7 +102,7 @@ export default function AdminCorretores() {
 
       const { data: profilesData } = await supabase
         .from('profiles')
-        .select('user_id, full_name, email, created_at, is_blocked, cvcrm_corretor_id, cvcrm_time_nome')
+        .select('user_id, full_name, email, phone, created_at, is_blocked, cvcrm_corretor_id, cvcrm_time_nome')
         .in('user_id', corretorIds)
         .order('full_name');
 
@@ -110,6 +117,7 @@ export default function AdminCorretores() {
           user_id: p.user_id,
           full_name: p.full_name,
           email: p.email,
+          phone: p.phone ?? null,
           created_at: p.created_at,
           is_blocked: p.is_blocked ?? false,
           simulacoes_count: simCount,
@@ -242,6 +250,55 @@ export default function AdminCorretores() {
       });
     } finally {
       setInspecionando(false);
+    }
+  }
+
+  function abrirEdicao(corretor: CorretorRow) {
+    setEditTarget(corretor);
+    setEditNome(corretor.full_name);
+    setEditEmail(corretor.email);
+    setEditTelefone(corretor.phone ?? '');
+  }
+
+  /**
+   * Passa pela edge function (não por UPDATE direto) porque o e-mail precisa
+   * mudar em dois lugares: `auth.users.email`, que é o que o corretor usa para
+   * entrar, e `profiles.email`, que é só o espelho mostrado na tela. Gravar só
+   * o segundo deixaria a tela certa e o login errado.
+   */
+  async function handleSalvarEdicao(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editTarget) return;
+    const emailMudou = editEmail.trim() !== editTarget.email;
+
+    if (emailMudou && editTarget.cvcrm_corretor_id && !confirm(
+      'Este corretor já está vinculado ao CVCRM pelo e-mail atual. Mudar o e-mail aqui não muda no CVCRM — ' +
+      'a próxima sincronização pode não reconhecer mais esta conta pelo e-mail antigo. Continuar mesmo assim?'
+    )) return;
+
+    setSalvandoEdicao(true);
+    try {
+      const response = await supabase.functions.invoke('admin-users', {
+        body: {
+          action: 'update-profile',
+          user_id: editTarget.user_id,
+          full_name: editNome.trim(),
+          phone: editTelefone.trim() || null,
+          ...(emailMudou ? { email: editEmail.trim() } : {}),
+        },
+      });
+      if (response.error) throw response.error;
+      if (response.data?.error) throw new Error(response.data.error);
+
+      setCorretores((prev) => prev.map((c) => c.user_id === editTarget.user_id
+        ? { ...c, full_name: editNome.trim(), email: emailMudou ? editEmail.trim() : c.email, phone: editTelefone.trim() || null }
+        : c));
+      toast({ title: 'Cadastro atualizado!' });
+      setEditTarget(null);
+    } catch (error: any) {
+      toast({ title: 'Erro ao salvar', description: getUserFriendlyError(error), variant: 'destructive', duration: 6000 });
+    } finally {
+      setSalvandoEdicao(false);
     }
   }
 
@@ -575,6 +632,14 @@ export default function AdminCorretores() {
                       <Button
                         variant="ghost"
                         size="sm"
+                        onClick={() => abrirEdicao(corretor)}
+                        title="Editar cadastro"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
                         onClick={() => handleResetPassword(corretor.user_id)}
                         disabled={resettingUserId === corretor.user_id}
                         title="Resetar Senha"
@@ -615,7 +680,43 @@ export default function AdminCorretores() {
         </CardContent>
       </Card>
 
-      {/* Modal Vincular Gerente/Time */}
+      {/* Editar cadastro */}
+      <Dialog open={!!editTarget} onOpenChange={(open) => { if (!open && !salvandoEdicao) setEditTarget(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Editar cadastro</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleSalvarEdicao} className="space-y-4">
+            <div className="space-y-2">
+              <Label>Nome Completo *</Label>
+              <Input value={editNome} onChange={(e) => setEditNome(e.target.value)} required />
+            </div>
+            <div className="space-y-2">
+              <Label>E-mail *</Label>
+              <Input type="email" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} required />
+              {editTarget?.cvcrm_corretor_id && editEmail.trim() !== editTarget.email && (
+                <p className="text-xs text-amber-600">
+                  Mudar o e-mail não atualiza o cadastro no CVCRM — a próxima sincronização pode não
+                  reconhecer mais esta conta pelo e-mail antigo.
+                </p>
+              )}
+            </div>
+            <div className="space-y-2">
+              <Label>Telefone</Label>
+              <Input value={editTelefone} onChange={(e) => setEditTelefone(e.target.value)} placeholder="Não informado" />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setEditTarget(null)} disabled={salvandoEdicao}>
+                Cancelar
+              </Button>
+              <Button type="submit" disabled={salvandoEdicao || !editNome.trim() || !editEmail.trim()}>
+                {salvandoEdicao && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+                Salvar
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       {/* Modal Novo Corretor */}
       <Dialog open={createOpen} onOpenChange={(open) => { if (!isCreating) setCreateOpen(open); }}>

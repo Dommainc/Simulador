@@ -26,6 +26,7 @@ const etapa1 = migration('20260910_perfis_de_acesso.sql');
 const etapa2 = migration('20260910d_perfis_etapa2.sql');
 const etapa3 = migration('20260910e_perfis_granulares.sql');
 const etapa4 = migration('20260910f_permissoes_redundantes.sql');
+const etapa5 = migration('20260910g_gerentes_e_edicao_corretor.sql');
 
 function chavesDoCatalogo(sql: string): string[] {
   const chaves: string[] = [];
@@ -45,7 +46,7 @@ const pode = (...concedidas: Permissao[]) => (p: Permissao) => concedidas.includ
 describe('catálogo de permissões', () => {
   it('o código e as migrations têm exatamente as mesmas chaves', () => {
     const doBanco = [...new Set([
-      ...chavesDoCatalogo(etapa1), ...chavesDoCatalogo(etapa2), ...chavesDoCatalogo(etapa3),
+      ...chavesDoCatalogo(etapa1), ...chavesDoCatalogo(etapa2), ...chavesDoCatalogo(etapa3), ...chavesDoCatalogo(etapa5),
     ])].sort();
     expect([...TODAS_PERMISSOES].sort()).toEqual(doBanco);
   });
@@ -221,5 +222,85 @@ describe('migration da etapa 4 — permissões redundantes', () => {
     const [leitura] = blocos(etapa4, 'CREATE POLICY "bloqueios_sugeridos_leitura"', ';');
     expect(leitura).toContain("has_permission(auth.uid(), 'sincronizacao.executar')");
     expect(leitura).toContain("has_permission(auth.uid(), 'sincronizacao.decidir_bloqueios')");
+  });
+});
+
+describe('migration da etapa 5 — vínculo de gerente e gerente automático', () => {
+  it('sincronizacao.vincular_gerentes existe, é sensível e só o Administrador tem', () => {
+    expect(TODAS_PERMISSOES).toContain('sincronizacao.vincular_gerentes');
+    expect(PERMISSOES_SENSIVEIS).toContain('sincronizacao.vincular_gerentes');
+    const concessoes = blocos(etapa5, 'INSERT INTO public.perfil_permissoes', ';');
+    expect(concessoes.some((c) => c.includes('sincronizacao.vincular_gerentes'))).toBe(true);
+    for (const c of concessoes) {
+      if (c.includes('sincronizacao.vincular_gerentes')) {
+        expect(c).toContain("nome = 'Administrador'");
+      }
+    }
+  });
+
+  it('gerente_do_meu_time() usa auth.uid() internamente e devolve só o nome', () => {
+    const [fn] = blocos(etapa5, 'FUNCTION public.gerente_do_meu_time()', '$$;');
+    expect(fn).toContain('SECURITY DEFINER');
+    expect(fn).toContain('eu.user_id = auth.uid()');
+    expect(fn).toContain('g.full_name');
+    // Não seleciona nenhuma outra coluna do gerente (e-mail, telefone, etc.).
+    expect(fn).not.toMatch(/g\.(email|phone|cvcrm_corretor_id)/);
+    // Exclui a própria pessoa — nunca "gerente de si mesmo".
+    expect(fn).toContain('g.user_id <> eu.user_id');
+  });
+});
+
+describe('cv-crm-sync — vincular gerente é permissão separada de executar', () => {
+  const fn = readFileSync(
+    join(process.cwd(), 'supabase/functions/cv-crm-sync/index.ts'), 'utf-8'
+  );
+
+  it('a porta de entrada aceita executar OU vincular_gerentes', () => {
+    expect(fn).toContain('_permissao: "sincronizacao.executar"');
+    expect(fn).toContain('_permissao: "sincronizacao.vincular_gerentes"');
+    expect(fn).toContain('podeExecutar !== true && podeVincularGerentes !== true');
+  });
+
+  it('vincular-gerente/ignorar-gerente/reabrir-gerente exigem especificamente vincular_gerentes', () => {
+    expect(fn).toContain('acoesDeGerente.includes(action) && podeVincularGerentes !== true');
+    expect(fn).toContain('"vincular-gerente", "ignorar-gerente", "reabrir-gerente"');
+  });
+
+  it('as três ações escrevem com a chave de serviço (clienteAdmin), não com a sessão do chamador', () => {
+    const bloco = fn.slice(fn.indexOf('if (acoesDeGerente.includes(action)) {'), fn.indexOf('switch ('));
+    expect(bloco).toContain('const admin = clienteAdmin();');
+    expect(bloco).toContain('await admin');
+  });
+
+  it('vincular-gerente não apaga o cvcrm_idtime da conta vinculada anteriormente', () => {
+    const bloco = fn.slice(fn.indexOf('if (action === "vincular-gerente")'), fn.indexOf('if (action === "ignorar-gerente"'));
+    // Só um UPDATE em profiles nesta ação, e é a conta ALVO (userIdAlvo), não
+    // uma varredura por quem tinha o mesmo idtime antes.
+    const updates = bloco.match(/\.from\("profiles"\)/g) ?? [];
+    expect(updates.length).toBe(1);
+    expect(bloco).toContain('.eq("user_id", userIdAlvo)');
+  });
+});
+
+describe('admin-users — update-profile sincroniza e-mail de login e cadastro juntos', () => {
+  const fn = readFileSync(
+    join(process.cwd(), 'supabase/functions/admin-users/index.ts'), 'utf-8'
+  );
+  const [caso] = blocos(fn, 'case "update-profile": {', 'case "toggle-block"');
+
+  it('atualiza auth.users.email antes de gravar profiles', () => {
+    const iAuth = caso.indexOf('auth.admin.updateUserById');
+    const iProfiles = caso.indexOf('.from("profiles")');
+    expect(iAuth).toBeGreaterThan(-1);
+    expect(iProfiles).toBeGreaterThan(-1);
+    expect(iAuth).toBeLessThan(iProfiles);
+  });
+
+  it('relata separadamente quando o e-mail muda no Auth mas profiles falha', () => {
+    expect(caso).toContain('O e-mail foi atualizado para login, mas os demais dados do cadastro não puderam ser salvos');
+  });
+
+  it('não entra na classificação "trocou de perfil" — usuarios.gerenciar continua sendo quem autoriza', () => {
+    expect(fn).not.toMatch(/pediuPerfil[\s\S]{0,80}update-profile/);
   });
 });

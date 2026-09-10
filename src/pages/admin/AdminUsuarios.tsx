@@ -505,6 +505,12 @@ export default function AdminUsuarios() {
         )}
       </div>
 
+      <p className="text-xs text-muted-foreground">
+        O caminho normal para vincular um gerente ao time é Sincronização → "Gerentes no CVCRM" —
+        lá o time já vem certo, só falta apontar a conta. O seletor de time abaixo é para correção
+        pontual.
+      </p>
+
       {/* Tabela */}
       <Card>
         <CardContent className="p-0">

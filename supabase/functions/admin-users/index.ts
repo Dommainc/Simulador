@@ -78,6 +78,17 @@ const ToggleBlockSchema = z.object({
   is_blocked: z.boolean(),
 });
 
+// Nome/telefone não têm risco nenhum de ficarem fora de sincronia com o Auth;
+// e-mail tem — é ele que a pessoa usa para entrar — então recebe tratamento à
+// parte no case abaixo. Os três são opcionais: a tela manda só o que mudou.
+const UpdateProfileSchema = z.object({
+  action: z.literal("update-profile"),
+  user_id: z.string().uuid(),
+  full_name: z.string().min(2).max(255).optional(),
+  phone: z.string().max(30).nullable().optional(),
+  email: z.string().email().optional(),
+});
+
 const BodySchema = z.discriminatedUnion("action", [
   CreateSchema,
   DeleteSchema,
@@ -85,6 +96,7 @@ const BodySchema = z.discriminatedUnion("action", [
   UpdateRoleSchema,
   ResetPasswordSchema,
   ToggleBlockSchema,
+  UpdateProfileSchema,
 ]);
 
 const PERFIL_DO_PAPEL_LEGADO: Record<string, string> = {
@@ -364,6 +376,44 @@ serve(async (req) => {
         if (linkError) throw linkError;
 
         return json({ success: true, message: "E-mail de recuperação enviado." });
+      }
+
+      case "update-profile": {
+        const { user_id, full_name, phone, email } = validatedBody;
+
+        // O e-mail é o que a pessoa usa para logar (auth.users.email) —
+        // profiles.email é só um espelho. Gravar um sem o outro deixaria a
+        // tela mostrando um e-mail que não é mais o de login, e o botão
+        // "Resetar Senha" desta mesma tela mandaria o link para o antigo.
+        if (email) {
+          const { error: emailError } =
+            await supabaseAdmin.auth.admin.updateUserById(user_id, { email, email_confirm: true });
+          if (emailError) throw emailError;
+        }
+
+        const patch: Record<string, unknown> = {};
+        if (full_name !== undefined) patch.full_name = full_name;
+        if (phone !== undefined) patch.phone = phone;
+        if (email !== undefined) patch.email = email;
+
+        if (Object.keys(patch).length > 0) {
+          const { error: profileError } = await supabaseAdmin
+            .from("profiles")
+            .update(patch)
+            .eq("user_id", user_id);
+
+          if (profileError) {
+            // Quando o e-mail já mudou no Auth, a conta ficou com os dois
+            // lados diferentes. Dizer isso é melhor do que "sucesso".
+            return json({
+              error: email
+                ? "O e-mail foi atualizado para login, mas os demais dados do cadastro não puderam ser salvos. Tente novamente."
+                : "Não foi possível salvar os dados do cadastro.",
+            }, 500);
+          }
+        }
+
+        return json({ success: true });
       }
 
       case "toggle-block": {

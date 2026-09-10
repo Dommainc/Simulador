@@ -123,7 +123,10 @@ export function IntermediariesStep() {
           <CardContent className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="manager">Nome do Gerente <span className="text-destructive">*</span></Label>
-              <Input
+              <LockedInput
+                locked={isLocked('intermediary.manager_name')}
+                fieldLabel="Nome do Gerente"
+                motivo={{ bloqueio: 'preenchido com o gerente do seu time', dica: 'Preenchido pelo seu time' }}
                 id="manager"
                 value={intermediary.manager_name || ''}
                 onChange={(e) => updateField('manager_name', e.target.value.replace(/[0-9]/g, ''))}

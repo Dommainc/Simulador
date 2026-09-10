@@ -812,26 +812,128 @@ serve(async (req) => {
       });
     }
 
-    // Só quem executa a sincronização: a resposta expõe o cadastro de corretores
-    // da empresa.
-    const { data: podeSincronizar } = await sb.rpc("has_permission", {
-      _user_id: user.id,
-      _permissao: "sincronizacao.executar",
-    });
-    if (podeSincronizar !== true) {
+    // Porta de entrada: quem executa a sincronização (a resposta expõe o
+    // cadastro de corretores da empresa) OU quem decide o vínculo de um
+    // gerente a um time. O gate fino por ação vem depois — mesmo padrão de
+    // admin-users para usuarios.gerenciar/usuarios.atribuir_perfil, e pela
+    // mesma razão: sem isto, alguém com só "vincular_gerentes" (e não
+    // "executar") ficaria sem nem conseguir tentar.
+    const [{ data: podeExecutar }, { data: podeVincularGerentes }] = await Promise.all([
+      sb.rpc("has_permission", { _user_id: user.id, _permissao: "sincronizacao.executar" }),
+      sb.rpc("has_permission", { _user_id: user.id, _permissao: "sincronizacao.vincular_gerentes" }),
+    ]);
+    if (podeExecutar !== true && podeVincularGerentes !== true) {
       return new Response(JSON.stringify({ error: "Sua conta não tem permissão para a sincronização com o CVCRM." }), {
         status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    const { action, idtime } = await req.json().catch(() => ({ action: "inspecionar" }));
+    const { action, idtime, gerente_detectado_id, user_id: userIdAlvo } = await req.json().catch(() => ({ action: "inspecionar" }));
 
-    const acoes = ["inspecionar", "sincronizar", "listar-times", "listar-times-completo", "descobrir-usuarios", "descobrir-catalogo"];
+    const acoes = [
+      "inspecionar", "sincronizar", "listar-times", "listar-times-completo",
+      "descobrir-usuarios", "descobrir-catalogo",
+      "vincular-gerente", "ignorar-gerente", "reabrir-gerente",
+    ];
     if (!acoes.includes(action)) {
       return new Response(
         JSON.stringify({ error: "Ação não suportada.", suportadas: acoes }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
+    }
+
+    // Decidir o vínculo de um gerente é mais sensível que só ver a fila —
+    // reatribui quem enxerga os dados pessoais dos clientes de um time
+    // inteiro. Mesmo separação de "ver" e "decidir" já usada na fila de
+    // bloqueios (sincronizacao.executar vs. sincronizacao.decidir_bloqueios).
+    const acoesDeGerente = ["vincular-gerente", "ignorar-gerente", "reabrir-gerente"];
+    if (acoesDeGerente.includes(action) && podeVincularGerentes !== true) {
+      return new Response(JSON.stringify({ error: "Sua conta não tem permissão para vincular gerentes a times." }), {
+        status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    if (!acoesDeGerente.includes(action) && podeExecutar !== true) {
+      return new Response(JSON.stringify({ error: "Sua conta não tem permissão para a sincronização com o CVCRM." }), {
+        status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    // As três ações abaixo escrevem com a chave de serviço: gravar no perfil de
+    // outra pessoa (profiles.cvcrm_idtime) depende de policy de admin, e quem
+    // está vinculando não é necessariamente quem vai ganhar o time.
+    if (acoesDeGerente.includes(action)) {
+      const admin = clienteAdmin();
+
+      if (!gerente_detectado_id || typeof gerente_detectado_id !== "string") {
+        return new Response(JSON.stringify({ error: "gerente_detectado_id é obrigatório." }), {
+          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const { data: detectado, error: erroDetectado } = await admin
+        .from("cvcrm_gerentes_detectados")
+        .select("id, idtime, time_nome")
+        .eq("id", gerente_detectado_id)
+        .maybeSingle();
+      if (erroDetectado || !detectado) {
+        return new Response(JSON.stringify({ error: "Gerente detectado não encontrado." }), {
+          status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      if (action === "vincular-gerente") {
+        if (!userIdAlvo || typeof userIdAlvo !== "string") {
+          return new Response(JSON.stringify({ error: "user_id é obrigatório para vincular." }), {
+            status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+
+        // Não apaga o cvcrm_idtime de quem estava vinculado antes: um gerente
+        // pode legitimamente cuidar de mais de um time. Quem não deve mais ver
+        // este time é desvinculado à mão, em Usuários — "Time no CVCRM" → "Sem
+        // time" — o mesmo caminho manual que já existe para qualquer correção.
+        const { error: erroPerfil } = await admin
+          .from("profiles")
+          .update({ cvcrm_idtime: detectado.idtime, cvcrm_time_nome: detectado.time_nome })
+          .eq("user_id", userIdAlvo);
+        if (erroPerfil) {
+          return new Response(JSON.stringify({ error: "Não foi possível vincular o time a esta conta." }), {
+            status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+
+        const { error: erroDetectadoUpd } = await admin
+          .from("cvcrm_gerentes_detectados")
+          .update({ situacao: "vinculado", user_id: userIdAlvo, atualizado_em: new Date().toISOString() })
+          .eq("id", gerente_detectado_id);
+        if (erroDetectadoUpd) {
+          // O time já foi vinculado à conta; só o registro da fila não
+          // atualizou. Diz isso em vez de reportar sucesso pela metade.
+          return new Response(JSON.stringify({
+            error: "O time foi vinculado à conta, mas a fila de pendências não pôde ser atualizada. Atualize a página.",
+          }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        }
+
+        return new Response(JSON.stringify({ success: true }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      if (action === "ignorar-gerente" || action === "reabrir-gerente") {
+        const novaSituacao = action === "ignorar-gerente" ? "ignorado" : "pendente";
+        const { error: erroSituacao } = await admin
+          .from("cvcrm_gerentes_detectados")
+          .update({ situacao: novaSituacao, atualizado_em: new Date().toISOString() })
+          .eq("id", gerente_detectado_id);
+        if (erroSituacao) {
+          return new Response(JSON.stringify({ error: "Não foi possível atualizar a pendência." }), {
+            status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+        return new Response(JSON.stringify({ success: true }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
     }
 
     // Times com a composição completa: corretores (do cadastro de corretores) e

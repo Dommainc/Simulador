@@ -3,7 +3,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import { getUserFriendlyError } from '@/lib/errorHandler';
-import { PERMISSOES_SENSIVEIS } from '@/lib/permissoes';
+import { PERMISSOES_SENSIVEIS, permissoesJaIncluidas, type Permissao as PermissaoChave } from '@/lib/permissoes';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -151,6 +151,31 @@ export default function AdminPerfis() {
     }
     return [...mapa.entries()];
   }, [permissoes]);
+
+  const rotuloDe = useCallback(
+    (chave: string) => permissoes.find((p) => p.chave === chave)?.rotulo ?? chave,
+    [permissoes]
+  );
+
+  /**
+   * Por perfil, quais permissões marcadas já não mudam nada porque outra
+   * permissão marcada no MESMO perfil já garante o mesmo resultado — ex.:
+   * marcar "Ver todas as simulações" ao lado de "Editar e decidir sobre
+   * qualquer simulação" é redundante, a segunda já inclui a primeira. Avisa
+   * em vez de impedir: a combinação não é proibida, só não soma nada.
+   */
+  const redundanciasPorPerfil = useMemo(() => {
+    const mapa = new Map<string, Map<PermissaoChave, PermissaoChave>>();
+    for (const perfil of perfisOrdenados) {
+      const concedidasDoPerfil = new Set(
+        permissoes
+          .filter((p) => concedidas.has(`${perfil.id}::${p.chave}`))
+          .map((p) => p.chave as PermissaoChave)
+      );
+      mapa.set(perfil.id, permissoesJaIncluidas(concedidasDoPerfil));
+    }
+    return mapa;
+  }, [perfisOrdenados, permissoes, concedidas]);
 
   const pessoas = (perfil: Perfil) => usuariosPorPerfil.get(perfil.id) ?? 0;
   const descreverPessoas = (n: number) => `${n} ${n === 1 ? 'pessoa' : 'pessoas'}`;
@@ -455,15 +480,25 @@ export default function AdminPerfis() {
                           const editavel = podeEditar && !perfil.permissoes_fixas;
                           // O banco recusa; travar aqui mostra a regra antes do clique.
                           const travaPropria = perfil.id === meuPerfilId && perm.chave === 'usuarios.gerenciar' && tem;
+                          // Marcada, mas outra permissão do mesmo perfil já garante o
+                          // mesmo resultado — não é proibido, só não muda nada.
+                          const incluidaPor = tem
+                            ? redundanciasPorPerfil.get(perfil.id)?.get(perm.chave as PermissaoChave)
+                            : undefined;
 
                           return (
                             <td key={perfil.id} className="px-3 py-3 text-center">
                               {!editavel ? (
                                 tem ? (
-                                  <Check
-                                    className="h-4 w-4 mx-auto text-emerald-600"
-                                    aria-label={`${perfil.nome} tem ${perm.rotulo}`}
-                                  />
+                                  <span className="inline-flex items-center gap-1" title={incluidaPor
+                                    ? `Já incluída por "${rotuloDe(incluidaPor)}" neste perfil`
+                                    : undefined}
+                                  >
+                                    <Check
+                                      className={`h-4 w-4 ${incluidaPor ? 'text-emerald-600/40' : 'text-emerald-600'}`}
+                                      aria-label={`${perfil.nome} tem ${perm.rotulo}`}
+                                    />
+                                  </span>
                                 ) : (
                                   <span
                                     className="text-muted-foreground/40"
@@ -475,18 +510,25 @@ export default function AdminPerfis() {
                               ) : salvandoCelula === chave ? (
                                 <Loader2 className="h-4 w-4 mx-auto animate-spin text-muted-foreground" />
                               ) : (
-                                <span
-                                  className="inline-flex"
-                                  title={travaPropria
-                                    ? 'Você não pode remover do seu próprio perfil a permissão de gerenciar usuários'
-                                    : undefined}
-                                >
-                                  <Checkbox
-                                    checked={tem}
-                                    disabled={travaPropria || salvandoCelula !== null}
-                                    onCheckedChange={(v) => alternar(perfil, perm, v === true)}
-                                    aria-label={`${tem ? 'Remover' : 'Conceder'} ${perm.rotulo} ${tem ? 'de' : 'a'} ${perfil.nome}`}
-                                  />
+                                <span className="inline-flex items-center gap-1">
+                                  <span
+                                    className="inline-flex"
+                                    title={travaPropria
+                                      ? 'Você não pode remover do seu próprio perfil a permissão de gerenciar usuários'
+                                      : undefined}
+                                  >
+                                    <Checkbox
+                                      checked={tem}
+                                      disabled={travaPropria || salvandoCelula !== null}
+                                      onCheckedChange={(v) => alternar(perfil, perm, v === true)}
+                                      aria-label={`${tem ? 'Remover' : 'Conceder'} ${perm.rotulo} ${tem ? 'de' : 'a'} ${perfil.nome}`}
+                                    />
+                                  </span>
+                                  {incluidaPor && (
+                                    <span title={`Já incluída por "${rotuloDe(incluidaPor)}" neste perfil — marcada ou não, não muda o acesso.`}>
+                                      <Info className="h-3 w-3 text-muted-foreground/60" aria-hidden="true" />
+                                    </span>
+                                  )}
                                 </span>
                               )}
                             </td>
@@ -502,6 +544,11 @@ export default function AdminPerfis() {
         </CardContent>
       </Card>
 
+      <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+        <Info className="h-3 w-3 flex-shrink-0" />
+        Uma marca esmaecida com <Info className="h-3 w-3 inline" /> ao lado significa que outra
+        permissão do mesmo perfil já garante o mesmo acesso — desmarcá-la não tira nada.
+      </p>
       <p className="text-xs text-muted-foreground">
         Ver e criar as próprias simulações não aparece na lista porque vale para qualquer usuário:
         é o ponto de partida de todo perfil, não uma permissão a conceder.

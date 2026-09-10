@@ -79,3 +79,46 @@ export function escopoDeSimulacoes(pode: Pode): EscopoSimulacoes {
   if (pode('simulacoes.ver_do_time')) return 'time';
   return 'proprias';
 }
+
+/**
+ * Ver o mapa de disponibilidade. Além da permissão de piso, qualquer permissão
+ * que só faz sentido a partir da tela do mapa também abre a página — sem isto,
+ * marcar "Gerenciar o mapa" e esquecer de marcar "Ver o mapa" deixaria a pessoa
+ * com o poder e sem a porta para usá-lo.
+ */
+export function podeVerMapa(pode: Pode): boolean {
+  return pode('mapa.ver') || pode('mapa.gerenciar') || pode('mapa.editar_valores') || pode('mapa.exportar_pdf');
+}
+
+/**
+ * O que cada permissão já garante sozinha, então marcar a outra do lado dela no
+ * mesmo perfil não muda nada — a matriz de perfis usa isto para avisar em vez de
+ * deixar um checkbox redundante parecer independente.
+ *
+ * É uma relação sobre o RESULTADO do RLS (quem consegue ver ou fazer o quê), não
+ * sobre a definição de uma permissão em termos da outra: `has_permission()`
+ * continua perguntando por uma chave de cada vez.
+ */
+export const PERMISSOES_IMPLICITAS: Partial<Record<Permissao, readonly Permissao[]>> = {
+  'simulacoes.gerenciar_todas': ['simulacoes.ver_todas', 'simulacoes.ver_do_time'],
+  'simulacoes.ver_todas': ['simulacoes.ver_do_time'],
+  'simulacoes.aprovar': ['simulacoes.ver_todas', 'simulacoes.ver_do_time'],
+  'mapa.gerenciar': ['mapa.ver'],
+  'mapa.editar_valores': ['mapa.ver'],
+  'mapa.exportar_pdf': ['mapa.ver'],
+};
+
+/** Fecho transitivo de PERMISSOES_IMPLICITAS para as permissões concedidas. */
+export function permissoesJaIncluidas(concedidas: ReadonlySet<Permissao>): Map<Permissao, Permissao> {
+  const incluidaPor = new Map<Permissao, Permissao>();
+  const visitar = (origem: Permissao, chave: Permissao) => {
+    for (const implicita of PERMISSOES_IMPLICITAS[chave] ?? []) {
+      if (!incluidaPor.has(implicita)) {
+        incluidaPor.set(implicita, origem);
+        visitar(origem, implicita);
+      }
+    }
+  };
+  for (const chave of concedidas) visitar(chave, chave);
+  return incluidaPor;
+}

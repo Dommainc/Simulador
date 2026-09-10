@@ -7,6 +7,8 @@ import {
   PERMISSOES_DO_PAINEL,
   escopoDeSimulacoes,
   podeAcessarPainel,
+  podeVerMapa,
+  permissoesJaIncluidas,
   type Permissao,
 } from '../lib/permissoes';
 
@@ -23,6 +25,7 @@ const migration = (arquivo: string) =>
 const etapa1 = migration('20260910_perfis_de_acesso.sql');
 const etapa2 = migration('20260910d_perfis_etapa2.sql');
 const etapa3 = migration('20260910e_perfis_granulares.sql');
+const etapa4 = migration('20260910f_permissoes_redundantes.sql');
 
 function chavesDoCatalogo(sql: string): string[] {
   const chaves: string[] = [];
@@ -60,6 +63,35 @@ describe('escopo de simulações', () => {
     expect(escopoDeSimulacoes(pode('simulacoes.ver_todas', 'simulacoes.ver_do_time'))).toBe('todas');
     expect(escopoDeSimulacoes(pode('simulacoes.ver_do_time'))).toBe('time');
     expect(escopoDeSimulacoes(pode('mapa.ver'))).toBe('proprias');
+  });
+});
+
+describe('ver o mapa', () => {
+  it('abre com a permissão de piso ou com qualquer permissão que só faz sentido a partir da tela', () => {
+    expect(podeVerMapa(pode('mapa.ver'))).toBe(true);
+    expect(podeVerMapa(pode('mapa.gerenciar'))).toBe(true);
+    expect(podeVerMapa(pode('mapa.editar_valores'))).toBe(true);
+    expect(podeVerMapa(pode('mapa.exportar_pdf'))).toBe(true);
+    expect(podeVerMapa(pode('cca.gerenciar'))).toBe(false);
+  });
+});
+
+describe('permissões já incluídas por outra do mesmo perfil', () => {
+  it('editar/decidir qualquer simulação já inclui ver todas e ver do time', () => {
+    const incluidas = permissoesJaIncluidas(new Set<Permissao>(['simulacoes.gerenciar_todas']));
+    expect(incluidas.get('simulacoes.ver_todas')).toBe('simulacoes.gerenciar_todas');
+    expect(incluidas.get('simulacoes.ver_do_time')).toBe('simulacoes.gerenciar_todas');
+  });
+
+  it('não marca nada como incluído quando não há sobreposição', () => {
+    const incluidas = permissoesJaIncluidas(new Set<Permissao>(['cca.gerenciar', 'times.ver']));
+    expect(incluidas.size).toBe(0);
+  });
+
+  it('gerenciar/editar/exportar o mapa já incluem ver o mapa', () => {
+    for (const ampla of ['mapa.gerenciar', 'mapa.editar_valores', 'mapa.exportar_pdf'] as const) {
+      expect(permissoesJaIncluidas(new Set<Permissao>([ampla])).get('mapa.ver')).toBe(ampla);
+    }
   });
 });
 
@@ -168,5 +200,26 @@ describe('migration da etapa 3', () => {
     );
     expect(concessao).toContain("'mapa.exportar_pdf'");
     expect(concessao).toContain("nome = 'Corretor'");
+  });
+});
+
+describe('migration da etapa 4 — permissões redundantes', () => {
+  it('é atômica e confere que ninguém muda de acesso', () => {
+    expect(etapa4).toMatch(/^BEGIN;$/m);
+    expect(etapa4).toMatch(/^COMMIT;$/m);
+    expect(etapa4).toContain("RAISE EXCEPTION 'Correção abortada");
+    expect(etapa4).toContain('CREATE TEMP TABLE _antes_redundancia');
+  });
+
+  it('tira do Administrador o que "editar e decidir qualquer simulação" já garante', () => {
+    expect(etapa4).toContain("DELETE FROM public.perfil_permissoes");
+    expect(etapa4).toContain("'simulacoes.ver_todas', 'simulacoes.ver_do_time'");
+    expect(etapa4).toContain("nome = 'Administrador'");
+  });
+
+  it('decidir bloqueios também dá o direito de ler a fila, não só de decidir às cegas', () => {
+    const [leitura] = blocos(etapa4, 'CREATE POLICY "bloqueios_sugeridos_leitura"', ';');
+    expect(leitura).toContain("has_permission(auth.uid(), 'sincronizacao.executar')");
+    expect(leitura).toContain("has_permission(auth.uid(), 'sincronizacao.decidir_bloqueios')");
   });
 });

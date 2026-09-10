@@ -10,6 +10,7 @@ import { PageLoader } from "@/components/layout/PageLoader";
 import { AdminRoute } from "@/components/guards/AdminRoute";
 import { AprovadorRoute } from "@/components/guards/AprovadorRoute";
 import { NovaSimulacaoGuard } from "@/components/guards/NovaSimulacaoGuard";
+import { MapaGuard } from "@/components/guards/MapaGuard";
 
 // Cada página vira um chunk separado, buscado só quando a rota é visitada.
 // Antes disso o build inteiro saía num arquivo só de ~2,3 MB: um corretor
@@ -63,7 +64,7 @@ const App = () => (
                 <Route path="perfil" element={<Perfil />} />
                 <Route path="admin" element={<AdminRoute><AdminPanel /></AdminRoute>} />
                 <Route path="meu-time" element={<GerenteMeuTime />} />
-                <Route path="mapa-disponibilidade" element={<MapaDisponibilidade />} />
+                <Route path="mapa-disponibilidade" element={<MapaGuard><MapaDisponibilidade /></MapaGuard>} />
                 <Route path="aprovacoes" element={<AprovadorRoute><Aprovacoes /></AprovadorRoute>} />
               </Route>
 

@@ -24,7 +24,7 @@ import {
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { ClipboardList, PlusCircle, User, LogOut, ChevronUp, ShieldCheck, Users, Map, ClipboardCheck } from 'lucide-react';
 import dommaLogo from '@/assets/logo_branca.png';
-import { escopoDeSimulacoes, podeAcessarPainel } from '@/lib/permissoes';
+import { escopoDeSimulacoes, podeAcessarPainel, podeVerMapa } from '@/lib/permissoes';
 
 const menuItems = [
   {
@@ -100,9 +100,11 @@ export function AppSidebar() {
               Menu
             </SidebarGroupLabel>
             <SidebarMenu>
-              {menuItems.filter((item) =>
-                item.url !== '/dashboard/nova-simulacao' || canCreateSimulation
-              ).map((item) => {
+              {menuItems.filter((item) => {
+                if (item.url === '/dashboard/nova-simulacao') return canCreateSimulation;
+                if (item.url === '/dashboard/mapa-disponibilidade') return podeVerMapa(can);
+                return true;
+              }).map((item) => {
                 const isActive = location.pathname === item.url;
                 return (
                   <SidebarMenuItem key={item.title}>

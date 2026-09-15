@@ -65,4 +65,33 @@ describe('cv-crm-sync — casa corretor pelo id do CVCRM, não só por e-mail', 
     const semCorrespondencia = blocoEntre('// ── Quem não bateu', '// ── Quem saiu do CVCRM');
     expect(semCorrespondencia).toContain('idsCorretorTratados.has(String(perfil.cvcrm_corretor_id))');
   });
+
+  // Achado em produção: uma conta de Administrador tinha um id de teste do
+  // CVCRM preso nela havia meses. Como o passo 1 confiava em QUALQUER conta
+  // com cvcrm_corretor_id preenchido, isso bloqueava para sempre a conta de
+  // verdade daquele corretor — e, se o CVCRM mudasse o e-mail desse id, o
+  // sync teria "corrigido" o e-mail de LOGIN da conta de admin para
+  // acompanhar. cvcrm_corretor_id só é fonte de verdade em conta do perfil
+  // Corretor.
+  it('só confia em cvcrm_corretor_id de conta do perfil Corretor (permissoes_fixas)', () => {
+    const montaMapa = blocoEntre('const perfilPorIdCorretor = new Map', '// idcorretor já resolvido');
+    expect(montaMapa).toContain('idsCorretores.has(p.user_id)');
+
+    // idsCorretores precisa estar calculado ANTES do mapa usá-lo, e a conta de
+    // serviço (admin = clienteAdmin(), dentro de sincronizar()) precisa
+    // existir antes de ser usada nessa busca — `const` usado antes de
+    // declarado derruba a função inteira em runtime. `sincronizar` tem sua
+    // própria instância de `admin`; a busca é sempre a mais próxima ANTES de
+    // idsCorretores, não a primeira do arquivo (há outras em outras funções).
+    const iSincronizar = fn.indexOf('async function sincronizar(');
+    const iIdsCorretores = fn.indexOf('const idsCorretores = new Set', iSincronizar);
+    const iMontaMapa = fn.indexOf('const perfilPorIdCorretor = new Map', iSincronizar);
+    const iAdmin = fn.lastIndexOf('const admin = clienteAdmin();', iIdsCorretores);
+
+    expect(iSincronizar).toBeGreaterThan(-1);
+    expect(iIdsCorretores).toBeGreaterThan(iSincronizar);
+    expect(iIdsCorretores).toBeLessThan(iMontaMapa);
+    expect(iAdmin).toBeGreaterThan(iSincronizar);
+    expect(iAdmin).toBeLessThan(iIdsCorretores);
+  });
 });

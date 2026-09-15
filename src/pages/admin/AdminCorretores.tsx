@@ -60,7 +60,6 @@ export default function AdminCorretores() {
   const [rascunhoCvcrm, setRascunhoCvcrm] = useState<Record<string, string>>({});
   const [salvandoCvcrm, setSalvandoCvcrm] = useState<string | null>(null);
   const [inspecionando, setInspecionando] = useState(false);
-  const [inspecaoResultado, setInspecaoResultado] = useState<string | null>(null);
 
   const [editTarget, setEditTarget] = useState<CorretorRow | null>(null);
   const [editNome, setEditNome] = useState('');
@@ -218,7 +217,6 @@ export default function AdminCorretores() {
    */
   async function handleSincronizarCvcrm() {
     setInspecionando(true);
-    setInspecaoResultado(null);
     try {
       const { data: { session } } = await supabase.auth.getSession();
       const { data, error } = await supabase.functions.invoke('cv-crm-sync', {
@@ -233,13 +231,32 @@ export default function AdminCorretores() {
         } catch { /* sem corpo legível */ }
         throw new Error(detalhe);
       }
-      setInspecaoResultado(JSON.stringify(data, null, 2));
+      // O corpo completo fica só no console, pra quem for investigar — a
+      // tela mostra um resumo direto, não mais um dump de JSON.
+      if (import.meta.env.DEV) console.log('[sincronizar-cvcrm]', data);
       await fetchData();
-      const v = (data as any)?.vinculados?.length ?? 0;
-      const s2 = (data as any)?.semCorrespondencia?.length ?? 0;
+
+      const criados = (data as any)?.criados?.length ?? 0;
+      const vinculados = (data as any)?.vinculados?.length ?? 0;
+      const atualizados = (data as any)?.atualizados?.length ?? 0;
+      const falhas = ((data as any)?.falhas ?? []) as { nome?: string }[];
+
+      const partes: string[] = [];
+      if (criados > 0) partes.push(`${criados} conta(s) criada(s)`);
+      if (vinculados > 0) partes.push(`${vinculados} vínculo(s) atualizado(s)`);
+      if (atualizados > 0) partes.push(`${atualizados} e-mail(s) corrigido(s)`);
+
+      let descricao = partes.length > 0 ? partes.join(', ') : 'Nada novo desde a última vez.';
+      if (falhas.length > 0) {
+        const nomes = falhas.slice(0, 2).map((f) => f.nome).filter(Boolean).join(', ');
+        descricao += ` · ${falhas.length} pendência(s) precisam de você: ${nomes}${falhas.length > 2 ? '…' : ''}`;
+      }
+
       toast({
-        title: `${v} usuario(s) vinculado(s) ao CVCRM`,
-        description: s2 > 0 ? `${s2} sem correspondencia por e-mail — veja o detalhe abaixo.` : undefined,
+        title: 'Sincronização concluída',
+        description: descricao,
+        variant: falhas.length > 0 ? 'destructive' : undefined,
+        duration: falhas.length > 0 ? 8000 : undefined,
       });
     } catch (error: any) {
       toast({
@@ -450,29 +467,6 @@ export default function AdminCorretores() {
           </Button>
         </div>
       </div>
-
-      {/* Resultado da inspeção — passo de descoberta do formato das rotas do CVCRM */}
-      {inspecaoResultado && (
-        <Card className="mb-4 border-primary/30">
-          <CardContent className="p-4 space-y-2">
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-semibold">Resultado da sincronização</p>
-              <Button variant="ghost" size="sm" onClick={() => setInspecaoResultado(null)}>
-                Fechar
-              </Button>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Quem já tinha vínculo teve os dados atualizados pelo id do CVCRM (inclusive o e-mail,
-              se foi corrigido lá); quem ainda não tinha, casou por e-mail ou foi criado agora.
-              Confira "atualizados" para quem teve o e-mail corrigido, e semCorrespondencia:
-              são usuários do simulador sem corretor equivalente no CVCRM.
-            </p>
-            <pre className="max-h-80 overflow-auto rounded bg-muted p-3 text-[11px] leading-relaxed">
-              {inspecaoResultado}
-            </pre>
-          </CardContent>
-        </Card>
-      )}
 
       {/* Filtros */}
       <div className="flex flex-wrap items-center gap-2 mb-3">

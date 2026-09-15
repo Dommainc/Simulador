@@ -500,20 +500,39 @@ async function sincronizar(
   const voltaramAoCvcrm: any[] = [];
 
   const emailsDosPerfis = new Set((perfis ?? []).map((p: any) => normalizarEmail(p.email)));
-  const perfilPorIdCorretor = new Map<string, any>();
-  for (const p of perfis ?? []) {
-    if (p.cvcrm_corretor_id) perfilPorIdCorretor.set(String(p.cvcrm_corretor_id), p);
-  }
-  // idcorretor já resolvido nesta execução — pelo passo 1 (já vinculado) ou
-  // pelo passo 2 (vínculo novo/conta criada). Marca o que não precisa mais
-  // ser tentado, e o que sobra em `perfis` sem marca é "sem correspondência".
-  const idsCorretorTratados = new Set<string>();
 
   // Criar usuário exige a chave de serviço; a chave anônima não tem esse poder.
   // A conta nasce com senha aleatória que ninguém conhece: o acesso só é liberado
   // quando o admin dispara "Redefinir senha" na tela de Corretores — foi a opção
   // escolhida para não disparar centenas de e-mails de uma vez.
   const admin = clienteAdmin();
+
+  // Só conta em campo é do perfil Corretor: `cvcrm_corretor_id` existe para
+  // autorizar a consulta de pré-cadastro de quem realmente é corretor. Uma
+  // conta de sistema (Administrador, Gerente, perfil próprio) não devia ter
+  // esse campo preenchido — se tiver, é resíduo de teste ou engano manual, e
+  // não vale como "é a mesma pessoa" para casar id do CVCRM. Achado em
+  // produção: uma conta de admin com um id de teste preso nela bloqueava para
+  // sempre a criação da conta de verdade daquele corretor — e, pior, se o
+  // e-mail daquele id mudasse no CVCRM, o sync teria "corrigido" o e-mail de
+  // login da conta de admin para acompanhar.
+  const { data: perfisFixos } = await admin
+    .from("perfis_acesso").select("id").eq("permissoes_fixas", true);
+  const { data: papeisCorretor } = await admin
+    .from("usuario_perfil").select("user_id")
+    .in("perfil_id", (perfisFixos ?? []).map((p: any) => p.id));
+  const idsCorretores = new Set((papeisCorretor ?? []).map((r: any) => r.user_id));
+
+  const perfilPorIdCorretor = new Map<string, any>();
+  for (const p of perfis ?? []) {
+    if (p.cvcrm_corretor_id && idsCorretores.has(p.user_id)) {
+      perfilPorIdCorretor.set(String(p.cvcrm_corretor_id), p);
+    }
+  }
+  // idcorretor já resolvido nesta execução — pelo passo 1 (já vinculado) ou
+  // pelo passo 2 (vínculo novo/conta criada). Marca o que não precisa mais
+  // ser tentado, e o que sobra em `perfis` sem marca é "sem correspondência".
+  const idsCorretorTratados = new Set<string>();
 
   // ── Passo 1: quem já está vinculado por idcorretor ──────────────────────────
   // A fonte de verdade sobre "é a mesma pessoa" é o id do CVCRM. Corrige o
@@ -645,17 +664,8 @@ async function sincronizar(
   // essas duas condições, sugeriríamos bloquear usuários de sistema — que
   // legitimamente não constam no cadastro de corretores — e também qualquer conta
   // ainda não vinculada, que simplesmente nunca passou pela sincronização.
-  //
-  // Corretor = perfil de permissões fixas (o do produto). Lido com a chave de
-  // serviço: usuario_perfil só é legível por quem gerencia usuários ou perfis, e
-  // a execução agendada não tem usuário nenhum por trás.
-  const { data: perfisFixos } = await admin
-    .from("perfis_acesso").select("id").eq("permissoes_fixas", true);
-  const { data: papeisCorretor } = await admin
-    .from("usuario_perfil").select("user_id")
-    .in("perfil_id", (perfisFixos ?? []).map((p: any) => p.id));
-  const idsCorretores = new Set((papeisCorretor ?? []).map((r: any) => r.user_id));
-
+  // `idsCorretores` já foi calculado mais acima, para a mesma finalidade de
+  // separar conta de corretor de conta de sistema.
   const idsElegiveis = new Set(corretores.map((c: any) => String(c.idcorretor)));
   // Lista COMPLETA, antes dos filtros de time e login. Serve para distinguir
   // "saiu da empresa" de "continua no CVCRM, mas num time que não usa o

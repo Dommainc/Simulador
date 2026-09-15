@@ -28,12 +28,23 @@ const etapa3 = migration('20260910e_perfis_granulares.sql');
 const etapa4 = migration('20260910f_permissoes_redundantes.sql');
 const etapa5 = migration('20260910g_gerentes_e_edicao_corretor.sql');
 const etapa6 = migration('20260910h_gerente_por_permissao.sql');
+const etapa7 = migration('20260915_simplifica_permissoes_sincronizacao.sql');
 
 function chavesDoCatalogo(sql: string): string[] {
   const chaves: string[] = [];
   for (const bloco of sql.split('INSERT INTO public.permissoes ').slice(1)) {
     const valores = bloco.slice(0, bloco.indexOf('ON CONFLICT'));
     for (const m of valores.matchAll(/\(\s*'([a-z_]+\.[a-z_]+)'\s*,/g)) chaves.push(m[1]);
+  }
+  return chaves;
+}
+
+// Uma migration pode remover chave do catálogo (ver etapa 7) — não só somar.
+function chavesRemovidasDoCatalogo(sql: string): string[] {
+  const chaves: string[] = [];
+  for (const bloco of sql.split('DELETE FROM public.permissoes').slice(1)) {
+    const trecho = bloco.slice(0, bloco.indexOf(';'));
+    for (const m of trecho.matchAll(/'([a-z_]+\.[a-z_]+)'/g)) chaves.push(m[1]);
   }
   return chaves;
 }
@@ -46,9 +57,11 @@ const pode = (...concedidas: Permissao[]) => (p: Permissao) => concedidas.includ
 
 describe('catálogo de permissões', () => {
   it('o código e as migrations têm exatamente as mesmas chaves', () => {
-    const doBanco = [...new Set([
+    const adicionadas = new Set([
       ...chavesDoCatalogo(etapa1), ...chavesDoCatalogo(etapa2), ...chavesDoCatalogo(etapa3), ...chavesDoCatalogo(etapa5),
-    ])].sort();
+    ]);
+    const removidas = new Set(chavesRemovidasDoCatalogo(etapa7));
+    const doBanco = [...adicionadas].filter((c) => !removidas.has(c)).sort();
     expect([...TODAS_PERMISSOES].sort()).toEqual(doBanco);
   });
 
@@ -227,18 +240,6 @@ describe('migration da etapa 4 — permissões redundantes', () => {
 });
 
 describe('migration da etapa 5 — vínculo de gerente e gerente automático', () => {
-  it('sincronizacao.vincular_gerentes existe, é sensível e só o Administrador tem', () => {
-    expect(TODAS_PERMISSOES).toContain('sincronizacao.vincular_gerentes');
-    expect(PERMISSOES_SENSIVEIS).toContain('sincronizacao.vincular_gerentes');
-    const concessoes = blocos(etapa5, 'INSERT INTO public.perfil_permissoes', ';');
-    expect(concessoes.some((c) => c.includes('sincronizacao.vincular_gerentes'))).toBe(true);
-    for (const c of concessoes) {
-      if (c.includes('sincronizacao.vincular_gerentes')) {
-        expect(c).toContain("nome = 'Administrador'");
-      }
-    }
-  });
-
   it('gerente_do_meu_time() usa auth.uid() internamente e devolve só o nome', () => {
     const [fn] = blocos(etapa5, 'FUNCTION public.gerente_do_meu_time()', '$$;');
     expect(fn).toContain('SECURITY DEFINER');
@@ -251,20 +252,14 @@ describe('migration da etapa 5 — vínculo de gerente e gerente automático', (
   });
 });
 
-describe('cv-crm-sync — vincular gerente é permissão separada de executar', () => {
+describe('cv-crm-sync — ações de gerente exigem sincronizacao.executar', () => {
   const fn = readFileSync(
     join(process.cwd(), 'supabase/functions/cv-crm-sync/index.ts'), 'utf-8'
   );
 
-  it('a porta de entrada aceita executar OU vincular_gerentes', () => {
-    expect(fn).toContain('_permissao: "sincronizacao.executar"');
-    expect(fn).toContain('_permissao: "sincronizacao.vincular_gerentes"');
-    expect(fn).toContain('podeExecutar !== true && podeVincularGerentes !== true');
-  });
-
-  it('vincular-gerente/ignorar-gerente/reabrir-gerente exigem especificamente vincular_gerentes', () => {
-    expect(fn).toContain('acoesDeGerente.includes(action) && podeVincularGerentes !== true');
-    expect(fn).toContain('"vincular-gerente", "ignorar-gerente", "reabrir-gerente"');
+  it('uma permissão só gate a função inteira, sem checagem por ação', () => {
+    const ocorrencias = fn.match(/_permissao: "sincronizacao\.\w+"/g) ?? [];
+    expect(ocorrencias.every((o) => o === '_permissao: "sincronizacao.executar"')).toBe(true);
   });
 
   it('as três ações escrevem com a chave de serviço (clienteAdmin), não com a sessão do chamador', () => {
@@ -342,5 +337,56 @@ describe('AdminUsuarios — sugestão de perfil ao criar usuário não depende d
   it('escolhe pela forma de "acompanha o time", não por p.nome === \'Gerente\'', () => {
     expect(fn).not.toContain("p.nome === 'Gerente'");
     expect(fn).toContain("p.permissoes.has('simulacoes.ver_do_time')");
+  });
+});
+
+describe('migration da etapa 7 — simplifica permissões de sincronização', () => {
+  // Achado em produção: fragmentar sincronizacao.executar em três permissões
+  // (executar / decidir_bloqueios / vincular_gerentes) deixou a aba
+  // Sincronização quase toda somente-leitura para qualquer conta fora dos 5
+  // Administradores — ninguém teve as três de propósito, era só quem sempre
+  // teve tudo. Sem ganho real de segurança (a decisão fica registrada por
+  // quem a tomou), com confusão real. Volta a ser uma permissão só.
+  it('é atômica e confere que ninguém que decidia perde sincronizacao.executar', () => {
+    expect(etapa7).toMatch(/^BEGIN;$/m);
+    expect(etapa7).toMatch(/^COMMIT;$/m);
+    expect(etapa7).toContain("RAISE EXCEPTION 'Migração abortada");
+    expect(etapa7).toContain('CREATE TEMP TABLE _antes_simplificacao');
+  });
+
+  it('remove as duas permissões do catálogo', () => {
+    expect(etapa7).toContain("DELETE FROM public.permissoes");
+    expect(etapa7).toContain("'sincronizacao.decidir_bloqueios', 'sincronizacao.vincular_gerentes'");
+  });
+
+  it('as duas permissões não existem mais no código', () => {
+    expect(TODAS_PERMISSOES).not.toContain('sincronizacao.decidir_bloqueios' as Permissao);
+    expect(TODAS_PERMISSOES).not.toContain('sincronizacao.vincular_gerentes' as Permissao);
+    expect(PERMISSOES_SENSIVEIS).not.toContain('sincronizacao.decidir_bloqueios' as Permissao);
+    expect(PERMISSOES_SENSIVEIS).not.toContain('sincronizacao.vincular_gerentes' as Permissao);
+  });
+
+  it('decidir bloqueios volta a valer para quem executa a sincronização', () => {
+    const [decidir] = blocos(etapa7, 'CREATE POLICY "bloqueios_sugeridos_decidir"', ';');
+    expect(decidir).toContain("has_permission(auth.uid(), 'sincronizacao.executar')");
+    expect(decidir).not.toContain('decidir_bloqueios');
+  });
+});
+
+describe('AdminSincronizacao — uma permissão só controla a tela inteira', () => {
+  const fn = readFileSync(
+    join(process.cwd(), 'src/pages/admin/AdminSincronizacao.tsx'), 'utf-8'
+  );
+
+  it('não existe mais checagem separada por decidir_bloqueios ou vincular_gerentes', () => {
+    expect(fn).not.toContain('decidir_bloqueios');
+    expect(fn).not.toContain('vincular_gerentes');
+  });
+
+  it('todo controle interativo depende só de podeAgir', () => {
+    expect(fn).toContain("can('sincronizacao.executar')");
+    // Pelo menos os pontos que antes eram gateados por três permissões
+    // diferentes agora usam a mesma variável.
+    expect((fn.match(/podeAgir/g) ?? []).length).toBeGreaterThanOrEqual(6);
   });
 });

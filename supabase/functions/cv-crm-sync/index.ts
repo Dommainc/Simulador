@@ -872,17 +872,16 @@ serve(async (req) => {
       });
     }
 
-    // Porta de entrada: quem executa a sincronização (a resposta expõe o
-    // cadastro de corretores da empresa) OU quem decide o vínculo de um
-    // gerente a um time. O gate fino por ação vem depois — mesmo padrão de
-    // admin-users para usuarios.gerenciar/usuarios.atribuir_perfil, e pela
-    // mesma razão: sem isto, alguém com só "vincular_gerentes" (e não
-    // "executar") ficaria sem nem conseguir tentar.
-    const [{ data: podeExecutar }, { data: podeVincularGerentes }] = await Promise.all([
-      sb.rpc("has_permission", { _user_id: user.id, _permissao: "sincronizacao.executar" }),
-      sb.rpc("has_permission", { _user_id: user.id, _permissao: "sincronizacao.vincular_gerentes" }),
-    ]);
-    if (podeExecutar !== true && podeVincularGerentes !== true) {
+    // Uma permissão só para a aba inteira: quem executa a sincronização
+    // também decide sobre o que ela encontra (bloqueios sugeridos, vínculo de
+    // gerente). Já existiu separado em três permissões — na prática isso só
+    // deixava a tela sem nenhum botão para quem não fosse Administrador, sem
+    // ganho real de segurança (a decisão já fica registrada por quem a tomou).
+    const { data: podeExecutar } = await sb.rpc("has_permission", {
+      _user_id: user.id,
+      _permissao: "sincronizacao.executar",
+    });
+    if (podeExecutar !== true) {
       return new Response(JSON.stringify({ error: "Sua conta não tem permissão para a sincronização com o CVCRM." }), {
         status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -902,21 +901,7 @@ serve(async (req) => {
       );
     }
 
-    // Decidir o vínculo de um gerente é mais sensível que só ver a fila —
-    // reatribui quem enxerga os dados pessoais dos clientes de um time
-    // inteiro. Mesmo separação de "ver" e "decidir" já usada na fila de
-    // bloqueios (sincronizacao.executar vs. sincronizacao.decidir_bloqueios).
     const acoesDeGerente = ["vincular-gerente", "ignorar-gerente", "reabrir-gerente"];
-    if (acoesDeGerente.includes(action) && podeVincularGerentes !== true) {
-      return new Response(JSON.stringify({ error: "Sua conta não tem permissão para vincular gerentes a times." }), {
-        status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-    if (!acoesDeGerente.includes(action) && podeExecutar !== true) {
-      return new Response(JSON.stringify({ error: "Sua conta não tem permissão para a sincronização com o CVCRM." }), {
-        status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
 
     // As três ações abaixo escrevem com a chave de serviço: gravar no perfil de
     // outra pessoa (profiles.cvcrm_idtime) depende de policy de admin, e quem

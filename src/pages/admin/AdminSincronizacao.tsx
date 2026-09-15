@@ -98,12 +98,11 @@ const HORAS_ATE_SUSPEITAR = 26;
 export default function AdminSincronizacao() {
   const { toast } = useToast();
   const { user, can } = useAuth();
-  // Ver a fila é uma coisa (sincronizacao.executar, já exigido pra abrir a
-  // aba); decidir quem é bloqueado é outra.
-  const podeDecidirBloqueios = can('sincronizacao.decidir_bloqueios');
-  // Reatribui quem enxerga os dados de um time inteiro — permissão à parte,
-  // separada de sincronizacao.executar pelo mesmo motivo de decidir_bloqueios.
-  const podeVincularGerentes = can('sincronizacao.vincular_gerentes');
+  // Uma permissão só para a aba inteira: quem chega até aqui (já exigido para
+  // abrir a aba) também decide sobre o que a sincronização encontra.
+  const podeAgir = can('sincronizacao.executar');
+  const [mostrarHistorico, setMostrarHistorico] = useState(false);
+  const [mostrarGerentesResolvidos, setMostrarGerentesResolvidos] = useState(false);
 
   const [execucoes, setExecucoes] = useState<Execucao[]>([]);
   const [sugestoes, setSugestoes] = useState<Sugestao[]>([]);
@@ -140,7 +139,7 @@ export default function AdminSincronizacao() {
       // já usado em Usuários e Corretores — identificado pela trava do perfil,
       // não pelo nome). Só busca quem pode decidir o vínculo: ninguém mais usa
       // essa lista.
-      if (podeVincularGerentes) {
+      if (podeAgir) {
         const { data: perfisFixos } = await supabase
           .from('perfis_acesso').select('id').eq('permissoes_fixas', true);
         const idsFixos = (perfisFixos ?? []).map((p) => p.id);
@@ -202,7 +201,7 @@ export default function AdminSincronizacao() {
     } finally {
       setCarregando(false);
     }
-  }, [podeVincularGerentes]);
+  }, [podeAgir]);
 
   useEffect(() => { carregar(); }, [carregar]);
 
@@ -348,6 +347,8 @@ export default function AdminSincronizacao() {
     });
 
   const gerentesPendentes = gerentes.filter((g) => g.situacao === 'pendente');
+  const resolvidosCount = gerentes.length - gerentesPendentes.length;
+  const gerentesExibidos = mostrarGerentesResolvidos ? gerentes : gerentesPendentes;
 
   if (carregando) {
     return <div className="flex justify-center py-12"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
@@ -355,13 +356,13 @@ export default function AdminSincronizacao() {
 
   return (
     <div className="space-y-5">
-      {/* Estado da automação */}
+      {/* Estado da automação — o essencial em uma linha; o histórico completo é opcional */}
       <Card>
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between flex-wrap gap-3">
             <CardTitle className="flex items-center gap-2 text-lg">
               <Clock className="h-5 w-5 text-primary" />
-              Sincronização automática
+              Sincronização com o CVCRM
             </CardTitle>
             <Button onClick={sincronizarAgora} disabled={sincronizando} className="gap-2">
               {sincronizando ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
@@ -369,15 +370,23 @@ export default function AdminSincronizacao() {
             </Button>
           </div>
           <p className="text-sm text-muted-foreground">
-            Roda sozinha uma vez por dia, às 12h. Cria contas e atualiza times sem intervenção;
-            retirar acesso de alguém sempre passa por aqui.
+            Roda sozinha uma vez por dia, às 12h — cria contas e atualiza times sem intervenção.
+            Bloquear alguém nunca acontece sozinho: sempre passa pela fila abaixo.
           </p>
         </CardHeader>
-        <CardContent className="space-y-3">
+        <CardContent className="space-y-2">
           {!ultima ? (
             <p className="text-sm text-muted-foreground">Nenhuma execução registrada ainda.</p>
           ) : (
             <>
+              <p className="text-sm">
+                Última execução: {format(new Date(ultima.iniciada_em), "dd/MM 'às' HH:mm", { locale: ptBR })}
+                {' — '}
+                {ultima.contas_criadas ?? 0} conta(s) criada(s), {ultima.vinculos_atualizados ?? 0} vínculo(s) atualizado(s)
+                {(ultima.falhas ?? 0) > 0 && (
+                  <span className="text-destructive">, {ultima.falhas} falha(s)</span>
+                )}.
+              </p>
               {agendaParada && (
                 <div className="flex items-start gap-2 rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-800">
                   <AlertTriangle className="h-4 w-4 flex-shrink-0 mt-px" />
@@ -397,40 +406,50 @@ export default function AdminSincronizacao() {
                 </div>
               )}
 
-              <Table>
-                <TableHeader>
-                  <TableRow className="bg-muted/40">
-                    <TableHead>Quando</TableHead>
-                    <TableHead>Origem</TableHead>
-                    <TableHead className="text-right">Contas criadas</TableHead>
-                    <TableHead className="text-right">Vínculos</TableHead>
-                    <TableHead className="text-right">Sugestões</TableHead>
-                    <TableHead className="text-right">Falhas</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {execucoes.map((e) => (
-                    <TableRow key={e.id}>
-                      <TableCell className="text-sm">
-                        {format(new Date(e.iniciada_em), "dd/MM 'às' HH:mm", { locale: ptBR })}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="outline" className="text-xs">
-                          {e.origem === 'agendada' ? 'Automática' : 'Manual'}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right font-mono text-sm">{e.contas_criadas ?? 0}</TableCell>
-                      <TableCell className="text-right font-mono text-sm">{e.vinculos_atualizados ?? 0}</TableCell>
-                      <TableCell className="text-right font-mono text-sm">{e.bloqueios_sugeridos ?? 0}</TableCell>
-                      <TableCell className="text-right font-mono text-sm">
-                        {(e.falhas ?? 0) > 0
-                          ? <span className="text-destructive">{e.falhas}</span>
-                          : <span className="text-muted-foreground">0</span>}
-                      </TableCell>
+              <button
+                type="button"
+                className="text-xs text-primary hover:underline"
+                onClick={() => setMostrarHistorico((v) => !v)}
+              >
+                {mostrarHistorico ? 'Ocultar histórico' : `Ver histórico (${execucoes.length} execuções)`}
+              </button>
+
+              {mostrarHistorico && (
+                <Table>
+                  <TableHeader>
+                    <TableRow className="bg-muted/40">
+                      <TableHead>Quando</TableHead>
+                      <TableHead>Origem</TableHead>
+                      <TableHead className="text-right">Contas criadas</TableHead>
+                      <TableHead className="text-right">Vínculos</TableHead>
+                      <TableHead className="text-right">Sugestões</TableHead>
+                      <TableHead className="text-right">Falhas</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                  </TableHeader>
+                  <TableBody>
+                    {execucoes.map((e) => (
+                      <TableRow key={e.id}>
+                        <TableCell className="text-sm">
+                          {format(new Date(e.iniciada_em), "dd/MM 'às' HH:mm", { locale: ptBR })}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="outline" className="text-xs">
+                            {e.origem === 'agendada' ? 'Automática' : 'Manual'}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-right font-mono text-sm">{e.contas_criadas ?? 0}</TableCell>
+                        <TableCell className="text-right font-mono text-sm">{e.vinculos_atualizados ?? 0}</TableCell>
+                        <TableCell className="text-right font-mono text-sm">{e.bloqueios_sugeridos ?? 0}</TableCell>
+                        <TableCell className="text-right font-mono text-sm">
+                          {(e.falhas ?? 0) > 0
+                            ? <span className="text-destructive">{e.falhas}</span>
+                            : <span className="text-muted-foreground">0</span>}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
             </>
           )}
         </CardContent>
@@ -447,7 +466,7 @@ export default function AdminSincronizacao() {
                 <Badge className="bg-amber-100 text-amber-800 border-amber-200">{sugestoes.length}</Badge>
               )}
             </CardTitle>
-            {podeDecidirBloqueios && selecionados.size > 0 && (
+            {podeAgir && selecionados.size > 0 && (
               <div className="flex items-center gap-2">
                 <Button variant="outline" size="sm" onClick={dispensar} className="gap-2">
                   <Check className="h-4 w-4" />
@@ -472,7 +491,7 @@ export default function AdminSincronizacao() {
             <Table>
               <TableHeader>
                 <TableRow className="bg-muted/40">
-  {podeDecidirBloqueios && (
+  {podeAgir && (
                   <TableHead className="w-10">
                     <Checkbox
                       checked={selecionados.size === sugestoes.length && sugestoes.length > 0}
@@ -491,7 +510,7 @@ export default function AdminSincronizacao() {
               <TableBody>
                 {sugestoes.map((s) => (
                   <TableRow key={s.id} className="hover:bg-muted/30">
-                    {podeDecidirBloqueios && (
+                    {podeAgir && (
                       <TableCell>
                         <Checkbox
                           checked={selecionados.has(s.id)}
@@ -512,6 +531,119 @@ export default function AdminSincronizacao() {
                 ))}
               </TableBody>
             </Table>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Gerentes vindos do CVCRM */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <UserCog className="h-5 w-5 text-primary" />
+            Gerentes no CVCRM
+            {gerentesPendentes.length > 0 && (
+              <Badge variant="outline">{gerentesPendentes.length} a vincular</Badge>
+            )}
+          </CardTitle>
+          <p className="text-sm text-muted-foreground">
+            Quem o CVCRM aponta como responsável por cada time. O cadastro de gerente lá não traz
+            e-mail, então o vínculo com a conta do simulador é feito por você — e vincular dá acesso
+            aos dados dos clientes do time inteiro.
+          </p>
+        </CardHeader>
+        <CardContent className={gerentes.length === 0 ? undefined : 'p-0'}>
+          {gerentes.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Nenhum gerente detectado ainda. Rode uma sincronização.
+            </p>
+          ) : (
+            <>
+              {resolvidosCount > 0 && (
+                <button
+                  type="button"
+                  className="text-xs text-primary hover:underline px-6 pt-4 pb-2 block"
+                  onClick={() => setMostrarGerentesResolvidos((v) => !v)}
+                >
+                  {mostrarGerentesResolvidos
+                    ? 'Mostrar só quem falta decidir'
+                    : `Mostrar também os ${resolvidosCount} já decididos`}
+                </button>
+              )}
+              {gerentesExibidos.length === 0 ? (
+                <p className="px-6 pb-6 text-sm text-muted-foreground">
+                  Nenhum gerente pendente — todos já foram decididos.
+                </p>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow className="bg-muted/40">
+                      <TableHead>Nome no CVCRM</TableHead>
+                      <TableHead>Time</TableHead>
+                      <TableHead>E-mail</TableHead>
+                      <TableHead>Situação</TableHead>
+                      {podeAgir && <TableHead className="text-right">Ações</TableHead>}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {gerentesExibidos.map((g) => (
+                  <TableRow key={g.id} className="hover:bg-muted/30">
+                    <TableCell className="font-medium text-sm">{g.nome}</TableCell>
+                    <TableCell className="text-sm text-muted-foreground">
+                      {g.time_nome ?? `Time ${g.idtime}`}
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground">
+                      {g.email ?? <span className="italic">não informado pelo CVCRM</span>}
+                    </TableCell>
+                    <TableCell>
+                      {g.situacao === 'vinculado' ? (
+                        <div className="space-y-0.5">
+                          <Badge className="bg-emerald-100 text-emerald-700 border-emerald-200 text-xs">Vinculado</Badge>
+                          <p className="text-xs text-muted-foreground">
+                            {g.user_id ? (nomesPorUserId.get(g.user_id) ?? 'conta removida') : '—'}
+                          </p>
+                        </div>
+                      ) : g.situacao === 'ignorado' ? (
+                        <Badge variant="outline" className="text-xs">Ignorado</Badge>
+                      ) : (
+                        <Badge variant="outline" className="text-amber-600 text-xs">A vincular</Badge>
+                      )}
+                    </TableCell>
+                    {podeAgir && (
+                      <TableCell className="text-right">
+                        {g.situacao === 'pendente' && (
+                          <div className="flex items-center justify-end gap-1">
+                            <Button variant="outline" size="sm" className="h-7 text-xs gap-1"
+                              onClick={() => setVincularAlvo(g)}>
+                              <Link2 className="h-3 w-3" /> Vincular
+                            </Button>
+                            <Button variant="ghost" size="sm" className="h-7 text-xs text-muted-foreground"
+                              disabled={alternandoSituacao === g.id}
+                              onClick={() => alterarSituacaoGerente(g, 'ignorar-gerente')}>
+                              {alternandoSituacao === g.id ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Ignorar'}
+                            </Button>
+                          </div>
+                        )}
+                        {g.situacao === 'vinculado' && (
+                          <Button variant="ghost" size="sm" className="h-7 text-xs"
+                            onClick={() => setVincularAlvo(g)}>
+                            Trocar vínculo
+                          </Button>
+                        )}
+                        {g.situacao === 'ignorado' && (
+                          <Button variant="ghost" size="sm" className="h-7 text-xs"
+                            disabled={alternandoSituacao === g.id}
+                            onClick={() => alterarSituacaoGerente(g, 'reabrir-gerente')}>
+                            {alternandoSituacao === g.id ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Desfazer'}
+                          </Button>
+                        )}
+                      </TableCell>
+                    )}
+                  </TableRow>
+                ))}
+                </TableBody>
+                </Table>
+              )}
+            </>
           )}
         </CardContent>
       </Card>
@@ -557,100 +689,6 @@ export default function AdminSincronizacao() {
           </CardContent>
         </Card>
       )}
-
-      {/* Gerentes vindos do CVCRM */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="flex items-center gap-2 text-lg">
-            <UserCog className="h-5 w-5 text-primary" />
-            Gerentes no CVCRM
-            {gerentesPendentes.length > 0 && (
-              <Badge variant="outline">{gerentesPendentes.length} a vincular</Badge>
-            )}
-          </CardTitle>
-          <p className="text-sm text-muted-foreground">
-            Quem o CVCRM aponta como responsável por cada time. O cadastro de gerente lá não traz
-            e-mail, então o vínculo com a conta do simulador é feito por você — e vincular dá acesso
-            aos dados dos clientes do time inteiro.
-          </p>
-        </CardHeader>
-        <CardContent className="p-0">
-          {gerentes.length === 0 ? (
-            <p className="px-6 pb-6 text-sm text-muted-foreground">
-              Nenhum gerente detectado ainda. Rode uma sincronização.
-            </p>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow className="bg-muted/40">
-                  <TableHead>Nome no CVCRM</TableHead>
-                  <TableHead>Time</TableHead>
-                  <TableHead>E-mail</TableHead>
-                  <TableHead>Situação</TableHead>
-                  {podeVincularGerentes && <TableHead className="text-right">Ações</TableHead>}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {gerentes.map((g) => (
-                  <TableRow key={g.id} className="hover:bg-muted/30">
-                    <TableCell className="font-medium text-sm">{g.nome}</TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
-                      {g.time_nome ?? `Time ${g.idtime}`}
-                    </TableCell>
-                    <TableCell className="text-xs text-muted-foreground">
-                      {g.email ?? <span className="italic">não informado pelo CVCRM</span>}
-                    </TableCell>
-                    <TableCell>
-                      {g.situacao === 'vinculado' ? (
-                        <div className="space-y-0.5">
-                          <Badge className="bg-emerald-100 text-emerald-700 border-emerald-200 text-xs">Vinculado</Badge>
-                          <p className="text-xs text-muted-foreground">
-                            {g.user_id ? (nomesPorUserId.get(g.user_id) ?? 'conta removida') : '—'}
-                          </p>
-                        </div>
-                      ) : g.situacao === 'ignorado' ? (
-                        <Badge variant="outline" className="text-xs">Ignorado</Badge>
-                      ) : (
-                        <Badge variant="outline" className="text-amber-600 text-xs">A vincular</Badge>
-                      )}
-                    </TableCell>
-                    {podeVincularGerentes && (
-                      <TableCell className="text-right">
-                        {g.situacao === 'pendente' && (
-                          <div className="flex items-center justify-end gap-1">
-                            <Button variant="outline" size="sm" className="h-7 text-xs gap-1"
-                              onClick={() => setVincularAlvo(g)}>
-                              <Link2 className="h-3 w-3" /> Vincular
-                            </Button>
-                            <Button variant="ghost" size="sm" className="h-7 text-xs text-muted-foreground"
-                              disabled={alternandoSituacao === g.id}
-                              onClick={() => alterarSituacaoGerente(g, 'ignorar-gerente')}>
-                              {alternandoSituacao === g.id ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Ignorar'}
-                            </Button>
-                          </div>
-                        )}
-                        {g.situacao === 'vinculado' && (
-                          <Button variant="ghost" size="sm" className="h-7 text-xs"
-                            onClick={() => setVincularAlvo(g)}>
-                            Trocar vínculo
-                          </Button>
-                        )}
-                        {g.situacao === 'ignorado' && (
-                          <Button variant="ghost" size="sm" className="h-7 text-xs"
-                            disabled={alternandoSituacao === g.id}
-                            onClick={() => alterarSituacaoGerente(g, 'reabrir-gerente')}>
-                            {alternandoSituacao === g.id ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Desfazer'}
-                          </Button>
-                        )}
-                      </TableCell>
-                    )}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
 
       {/* Vincular gerente a uma conta */}
       <Dialog open={!!vincularAlvo} onOpenChange={(open) => { if (!open && !vinculando) { setVincularAlvo(null); setBuscaConta(''); } }}>

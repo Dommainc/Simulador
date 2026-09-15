@@ -89,8 +89,11 @@ async function mensagemDoServidor(error: any): Promise<string | null> {
   return null;
 }
 
-/** Quanto tempo sem sincronizar já é motivo de desconfiança (agenda é horária). */
-const HORAS_ATE_SUSPEITAR = 3;
+// Quanto tempo sem sincronizar já é motivo de desconfiança. A agenda é
+// diária (12h); 26h dá folga para o job atrasar um pouco sem disparar um
+// alarme falso toda manhã, e ainda assim avisa bem antes de faltar um dia
+// inteiro sem rodar.
+const HORAS_ATE_SUSPEITAR = 26;
 
 export default function AdminSincronizacao() {
   const { toast } = useToast();
@@ -366,7 +369,7 @@ export default function AdminSincronizacao() {
             </Button>
           </div>
           <p className="text-sm text-muted-foreground">
-            Roda sozinha a cada hora (minuto 17). Cria contas e atualiza times sem intervenção;
+            Roda sozinha uma vez por dia, às 12h. Cria contas e atualiza times sem intervenção;
             retirar acesso de alguém sempre passa por aqui.
           </p>
         </CardHeader>
@@ -379,7 +382,7 @@ export default function AdminSincronizacao() {
                 <div className="flex items-start gap-2 rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-800">
                   <AlertTriangle className="h-4 w-4 flex-shrink-0 mt-px" />
                   <span>
-                    Última execução há {Math.floor(horasDesdeUltima!)}h, e a agenda é de hora em hora.
+                    Última execução há {Math.floor(horasDesdeUltima!)}h, e a agenda é diária, às 12h.
                     Vale verificar se o agendamento continua ativo no banco.
                   </span>
                 </div>

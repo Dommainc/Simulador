@@ -105,7 +105,7 @@ async function consultar(caminho: string) {
  * uma lista truncada faria centenas de pessoas parecerem desligadas. Antes o
  * `break` engolia a falha e devolvia o resultado parcial como se fosse a base
  * inteira — aceitável quando um humano lia o relatório, inaceitável num robô
- * que roda de hora em hora.
+ * que roda sozinho, uma vez por dia, sem ninguém conferindo.
  */
 async function buscarTodosCorretores(): Promise<{ corretores: any[]; completo: boolean; falhaEm?: string }> {
   const corretores: any[] = [];
@@ -467,6 +467,18 @@ async function sincronizar(
     else porEmail.set(email, c);
   }
 
+  // O id do corretor no CVCRM é o identificador estável de "é a mesma
+  // pessoa" — o e-mail não é: uma correção de digitação ou uma troca de
+  // sobrenome muda o e-mail sem a pessoa ter saído da empresa. Casar só por
+  // e-mail fazia o sync tratar isso como gente nova, tentar criar uma
+  // segunda conta e falhar sempre no mesmo lugar (o id já pertence à conta
+  // antiga) — foi exatamente o que aconteceu com um corretor cujo e-mail foi
+  // corrigido no CVCRM. Por isso o id do CVCRM é conferido primeiro; e-mail
+  // vira critério só na primeira sincronização de cada pessoa, quando ainda
+  // não existe id nenhum para comparar.
+  const porIdCorretor = new Map<string, any>();
+  for (const c of corretores) porIdCorretor.set(String(c.idcorretor), c);
+
   const { data: perfis, error: erroPerfis } = await sb
     .from("profiles")
     .select("user_id, full_name, email, cvcrm_corretor_id, is_blocked");
@@ -479,6 +491,8 @@ async function sincronizar(
 
   const agora = new Date().toISOString();
   const vinculados: any[] = [];
+  // E-mail corrigido numa conta que já existia — não é "gente nova".
+  const atualizados: any[] = [];
   const semCorrespondencia: any[] = [];
   const falhas: any[] = [];
   const criados: any[] = [];
@@ -486,18 +500,99 @@ async function sincronizar(
   const voltaramAoCvcrm: any[] = [];
 
   const emailsDosPerfis = new Set((perfis ?? []).map((p: any) => normalizarEmail(p.email)));
+  const perfilPorIdCorretor = new Map<string, any>();
+  for (const p of perfis ?? []) {
+    if (p.cvcrm_corretor_id) perfilPorIdCorretor.set(String(p.cvcrm_corretor_id), p);
+  }
+  // idcorretor já resolvido nesta execução — pelo passo 1 (já vinculado) ou
+  // pelo passo 2 (vínculo novo/conta criada). Marca o que não precisa mais
+  // ser tentado, e o que sobra em `perfis` sem marca é "sem correspondência".
+  const idsCorretorTratados = new Set<string>();
 
-  // ── Criação das contas que ainda não existem ────────────────────────────────
   // Criar usuário exige a chave de serviço; a chave anônima não tem esse poder.
   // A conta nasce com senha aleatória que ninguém conhece: o acesso só é liberado
   // quando o admin dispara "Redefinir senha" na tela de Corretores — foi a opção
   // escolhida para não disparar centenas de e-mails de uma vez.
   const admin = clienteAdmin();
 
-  for (const c of corretores) {
-    const email = normalizarEmail(c?.email);
-    if (!email || emailsDosPerfis.has(email)) continue;
+  // ── Passo 1: quem já está vinculado por idcorretor ──────────────────────────
+  // A fonte de verdade sobre "é a mesma pessoa" é o id do CVCRM. Corrige o
+  // e-mail aqui quando ele mudou lá, em vez de tratar como gente nova.
+  for (const [idCorretorStr, perfil] of perfilPorIdCorretor) {
+    const encontrado = porIdCorretor.get(idCorretorStr);
+    if (!encontrado) continue; // saiu do CVCRM ou ficou inelegível — tratado na fila de bloqueio, abaixo
 
+    idsCorretorTratados.add(idCorretorStr);
+    const emailNovo = normalizarEmail(encontrado.email);
+    const alteracao: Record<string, unknown> = {
+      cvcrm_sincronizado_em: agora,
+      cvcrm_idtime: String(encontrado.idtime),
+      cvcrm_time_nome: encontrado.time ?? null,
+    };
+
+    if (emailNovo && emailNovo !== normalizarEmail(perfil.email)) {
+      // Já existe outra conta com o e-mail novo: provavelmente um duplicado
+      // antigo (criado antes desta correção existir). Gravar aqui criaria uma
+      // colisão de e-mail no Auth; melhor parar e pedir para o admin decidir
+      // qual das duas contas é a certa, do que tentar adivinhar.
+      const emJaUsado = (perfis ?? []).some(
+        (p: any) => p.user_id !== perfil.user_id && normalizarEmail(p.email) === emailNovo
+      );
+      if (emJaUsado) {
+        falhas.push({
+          nome: perfil.full_name,
+          email: perfil.email,
+          motivo: `O CVCRM mudou o e-mail para ${emailNovo}, mas já existe outra conta com esse e-mail no simulador — decida manualmente qual conta manter.`,
+        });
+      } else {
+        alteracao.email = emailNovo;
+      }
+    }
+
+    const { error } = await admin.from("profiles").update(alteracao).eq("user_id", perfil.user_id);
+    if (error) {
+      falhas.push({ nome: perfil.full_name, email: perfil.email, motivo: error.message });
+    } else if (alteracao.email) {
+      atualizados.push({ nome: perfil.full_name, emailAntigo: perfil.email, emailNovo: alteracao.email });
+    } else {
+      vinculados.push({ nome: perfil.full_name, idcorretor: idCorretorStr, time: encontrado.time ?? null });
+    }
+  }
+
+  // ── Passo 2: primeira sincronização de cada pessoa — casa por e-mail, ou cria ──
+  for (const c of corretores) {
+    const idCorretorStr = String(c.idcorretor);
+    if (idsCorretorTratados.has(idCorretorStr)) continue;
+
+    const email = normalizarEmail(c?.email);
+    if (!email) continue;
+
+    // Conta que já existe no simulador (por exemplo, criada antes de haver
+    // qualquer sincronização) e nunca foi ligada a um id do CVCRM.
+    const perfilExistente = (perfis ?? []).find(
+      (p: any) => !p.cvcrm_corretor_id && normalizarEmail(p.email) === email
+    );
+
+    if (perfilExistente) {
+      const { error } = await admin.from("profiles").update({
+        cvcrm_corretor_id: idCorretorStr,
+        cvcrm_idtime: String(c.idtime),
+        cvcrm_time_nome: c?.time ?? null,
+        cvcrm_sincronizado_em: agora,
+      }).eq("user_id", perfilExistente.user_id);
+
+      if (error) falhas.push({ nome: perfilExistente.full_name, email, motivo: error.message });
+      else vinculados.push({ nome: perfilExistente.full_name, idcorretor: idCorretorStr, time: c?.time ?? null });
+
+      idsCorretorTratados.add(idCorretorStr);
+      continue;
+    }
+
+    // E-mail já pertence a alguém, mas essa conta tem outro idcorretor (ou o
+    // laço acima já teria tratado) — ambíguo demais para decidir sozinho.
+    if (emailsDosPerfis.has(email)) continue;
+
+    // Nem por id, nem por e-mail: corretor genuinamente novo.
     const senhaAleatoria = crypto.randomUUID() + crypto.randomUUID();
     const { data: novo, error: erroCriacao } = await admin.auth.admin.createUser({
       email,
@@ -516,7 +611,7 @@ async function sincronizar(
     const { error: erroVinculo } = await admin
       .from("profiles")
       .update({
-        cvcrm_corretor_id: String(c.idcorretor),
+        cvcrm_corretor_id: idCorretorStr,
         cvcrm_idtime: String(c.idtime),
         cvcrm_time_nome: c?.time ?? null,
         cvcrm_sincronizado_em: agora,
@@ -526,53 +621,15 @@ async function sincronizar(
     if (erroVinculo) {
       falhas.push({ nome: c?.nome, email, motivo: `conta criada, vínculo falhou: ${erroVinculo.message}` });
     } else {
-      criados.push({ nome: c?.nome, email, idcorretor: c.idcorretor, time: c?.time ?? null });
+      criados.push({ nome: c?.nome, email, idcorretor: idCorretorStr, time: c?.time ?? null });
     }
+    idsCorretorTratados.add(idCorretorStr);
   }
 
-  // ── Atualização de quem já existia ──────────────────────────────────────────
+  // ── Quem não bateu com nenhum corretor elegível do CVCRM ────────────────────
   for (const perfil of perfis ?? []) {
-    const encontrado = porEmail.get(normalizarEmail(perfil.email));
-    if (!encontrado) {
-      semCorrespondencia.push({ nome: perfil.full_name, email: perfil.email });
-      continue;
-    }
-
-    const idtimeStr = encontrado.idtime === null || encontrado.idtime === undefined
-      ? null
-      : String(encontrado.idtime);
-
-    const alteracao: Record<string, unknown> = {
-      cvcrm_corretor_id: String(encontrado.idcorretor),
-      cvcrm_sincronizado_em: agora,
-    };
-
-    // Só mexe no time quando o CVCRM informa um. Gerentes não são corretores lá,
-    // então o time deles é atribuído à mão no painel — sobrescrever com null
-    // apagaria esse trabalho a cada sincronização.
-    if (idtimeStr !== null) {
-      alteracao.cvcrm_idtime = idtimeStr;
-      alteracao.cvcrm_time_nome = encontrado.time ?? null;
-    }
-
-    // Chave de serviço, não a identidade de quem chamou: gravar no perfil de
-    // outra pessoa depende de policy de admin, e a execução agendada não tem
-    // usuário nenhum por trás. Enquanto isso usou o cliente do chamador, os
-    // vínculos eram relatados como sucesso sem terem sido gravados.
-    const { error } = await admin
-      .from("profiles")
-      .update(alteracao)
-      .eq("user_id", perfil.user_id);
-
-    if (error) {
-      falhas.push({ nome: perfil.full_name, email: perfil.email, motivo: error.message });
-    } else {
-      vinculados.push({
-        nome: perfil.full_name,
-        idcorretor: encontrado.idcorretor,
-        time: encontrado.time ?? null,
-      });
-    }
+    if (perfil.cvcrm_corretor_id && idsCorretorTratados.has(String(perfil.cvcrm_corretor_id))) continue;
+    semCorrespondencia.push({ nome: perfil.full_name, email: perfil.email });
   }
 
   // ── Quem saiu do CVCRM entra na fila de bloqueio ────────────────────────────
@@ -606,7 +663,7 @@ async function sincronizar(
   const idsNoCvcrm = new Set(todos.map((c: any) => String(c.idcorretor)));
 
   // Uma leitura só da fila, em vez de uma consulta por corretor: a checagem
-  // roda para centenas de perfis a cada execução horária.
+  // roda para centenas de perfis a cada execução diária.
   const { data: filaAtual } = await admin
     .from("cvcrm_bloqueios_sugeridos")
     .select("user_id")
@@ -686,8 +743,9 @@ async function sincronizar(
 
   console.log(
     `[cv-crm-sync] sincronizacao (${origem}): ${criados.length} criados, ${vinculados.length} vinculados, ` +
-    `${bloqueados.length} sugeridos para bloqueio, ${semCorrespondencia.length} sem correspondencia, ` +
-    `${gerentes.detectados} gerentes detectados, ${falhas.length} falhas, busca ${buscaCompleta ? "completa" : "INCOMPLETA"}`
+    `${atualizados.length} e-mails corrigidos, ${bloqueados.length} sugeridos para bloqueio, ` +
+    `${semCorrespondencia.length} sem correspondencia, ${gerentes.detectados} gerentes detectados, ` +
+    `${falhas.length} falhas, busca ${buscaCompleta ? "completa" : "INCOMPLETA"}`
   );
 
   const excluidosPorTime = todos.filter(
@@ -706,6 +764,7 @@ async function sincronizar(
     falhas: falhas.length,
     detalhe: {
       elegiveis: corretores.length,
+      emailsCorrigidos: atualizados.length,
       gerentesDetectados: gerentes.detectados,
       gerentesComFalha: gerentes.falhas,
       empreendimentosEspelhados: empreendimentos.espelhados,
@@ -735,6 +794,7 @@ async function sincronizar(
     empreendimentos,
     criados,
     vinculados,
+    atualizados,
     // Sugestões, não bloqueios: ninguém perdeu acesso nesta execução.
     bloqueiosSugeridos: bloqueados,
     voltaramAoCvcrm,

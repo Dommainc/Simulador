@@ -462,8 +462,10 @@ export default function AdminCorretores() {
               </Button>
             </div>
             <p className="text-xs text-muted-foreground">
-              Quem casou por e-mail teve o vínculo preenchido. Confira a lista de
-              semCorrespondencia: são usuários do simulador sem corretor equivalente no CVCRM.
+              Quem já tinha vínculo teve os dados atualizados pelo id do CVCRM (inclusive o e-mail,
+              se foi corrigido lá); quem ainda não tinha, casou por e-mail ou foi criado agora.
+              Confira "atualizados" para quem teve o e-mail corrigido, e semCorrespondencia:
+              são usuários do simulador sem corretor equivalente no CVCRM.
             </p>
             <pre className="max-h-80 overflow-auto rounded bg-muted p-3 text-[11px] leading-relaxed">
               {inspecaoResultado}

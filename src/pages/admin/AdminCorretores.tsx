@@ -23,7 +23,7 @@ import { getUserFriendlyError } from '@/lib/errorHandler';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   Loader2, UserPlus, Trash2, KeyRound, ShieldBan, ShieldCheck,
-  Users, UserCheck, UserX, Link2, Pencil,
+  Users, UserCheck, UserX, Link2, Pencil, MailPlus,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -54,6 +54,10 @@ export default function AdminCorretores() {
   const [filtroTime, setFiltroTime] = useState('todos');
 
   const [resettingUserId, setResettingUserId] = useState<string | null>(null);
+  // Quem nunca fez login (nenhuma senha própria ainda — só a aleatória que
+  // ninguém conhece) recebe "Enviar 1º acesso" em vez de "Redefinir senha":
+  // pedir para "resetar" uma senha que a pessoa nunca teve é confuso.
+  const [nuncaAcessou, setNuncaAcessou] = useState<Set<string>>(new Set());
   const [togglingUserId, setTogglingUserId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   // Edição do id do CVCRM por linha: guarda o valor digitado até ser salvo.
@@ -135,7 +139,18 @@ export default function AdminCorretores() {
     }
   }, [toast]);
 
-  useEffect(() => { fetchData(); }, [fetchData]);
+  const fetchAcessos = useCallback(async () => {
+    try {
+      const response = await supabase.functions.invoke('admin-users', { body: { action: 'listar-acessos' } });
+      if (response.error || response.data?.error) return; // não crítico: some sem o rótulo especial
+      const acessos = (response.data?.acessos ?? {}) as Record<string, string | null>;
+      setNuncaAcessou(new Set(Object.entries(acessos).filter(([, ultimo]) => !ultimo).map(([id]) => id)));
+    } catch {
+      // Sem a lista, todo mundo fica com o rótulo padrão "Redefinir senha".
+    }
+  }, []);
+
+  useEffect(() => { fetchData(); fetchAcessos(); }, [fetchData, fetchAcessos]);
 
   async function handleCreateCorretor(e: React.FormEvent) {
     e.preventDefault();
@@ -327,9 +342,11 @@ export default function AdminCorretores() {
       });
       if (response.error) throw response.error;
       if (response.data?.error) throw new Error(response.data.error);
-      toast({ title: 'E-mail de recuperação enviado!' });
+      toast({
+        title: nuncaAcessou.has(userId) ? 'E-mail de primeiro acesso enviado!' : 'E-mail de redefinição enviado!',
+      });
     } catch (error: any) {
-      toast({ title: 'Erro ao resetar senha', description: getUserFriendlyError(error), variant: 'destructive' });
+      toast({ title: 'Erro ao enviar e-mail', description: getUserFriendlyError(error), variant: 'destructive' });
     } finally {
       setResettingUserId(null);
     }
@@ -638,11 +655,13 @@ export default function AdminCorretores() {
                         size="sm"
                         onClick={() => handleResetPassword(corretor.user_id)}
                         disabled={resettingUserId === corretor.user_id}
-                        title="Resetar Senha"
+                        title={nuncaAcessou.has(corretor.user_id) ? 'Enviar 1º acesso' : 'Redefinir senha'}
                       >
                         {resettingUserId === corretor.user_id
                           ? <Loader2 className="h-4 w-4 animate-spin" />
-                          : <KeyRound className="h-4 w-4" />}
+                          : nuncaAcessou.has(corretor.user_id)
+                            ? <MailPlus className="h-4 w-4 text-primary" />
+                            : <KeyRound className="h-4 w-4" />}
                       </Button>
                       <Button
                         variant="ghost"

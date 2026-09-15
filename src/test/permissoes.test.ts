@@ -278,6 +278,35 @@ describe('cv-crm-sync — ações de gerente exigem sincronizacao.executar', () 
   });
 });
 
+describe('admin-users — reset-password manda o e-mail de verdade', () => {
+  // Achado em produção: admin.generateLink() só GERA o link, não envia
+  // e-mail nenhum — apesar do nome sugerir o contrário. O botão dizia
+  // "enviado" e nada chegava. resetPasswordForEmail() (cliente anônimo) é
+  // quem de fato dispara o envio.
+  const fn = readFileSync(
+    join(process.cwd(), 'supabase/functions/admin-users/index.ts'), 'utf-8'
+  );
+  const [caso] = blocos(fn, 'case "reset-password": {', 'case "listar-acessos"');
+
+  it('usa resetPasswordForEmail — a chamada que de fato manda o e-mail', () => {
+    expect(caso).toContain('resetPasswordForEmail');
+    expect(caso).toContain('auth.admin.getUserById');
+  });
+
+  it('generateLink() não é mais chamado em lugar nenhum do arquivo', () => {
+    // O nome ainda aparece num comentário, explicando por que foi trocado —
+    // a chamada de função (com parênteses colados) é o que não pode existir.
+    expect(fn).not.toMatch(/\.generateLink\(/);
+  });
+
+  it('lista os usuários paginando até esgotar (não só a primeira página)', () => {
+    expect(fn).toContain('case "listar-acessos": {');
+    expect(fn).toContain('auth.admin.listUsers');
+    expect(fn).toMatch(/while\s*\(\s*true\s*\)/);
+    expect(fn).toContain('pagina++');
+  });
+});
+
 describe('admin-users — update-profile sincroniza e-mail de login e cadastro juntos', () => {
   const fn = readFileSync(
     join(process.cwd(), 'supabase/functions/admin-users/index.ts'), 'utf-8'
@@ -338,6 +367,21 @@ describe('AdminUsuarios — sugestão de perfil ao criar usuário não depende d
     expect(fn).not.toContain("p.nome === 'Gerente'");
     expect(fn).toContain("p.permissoes.has('simulacoes.ver_do_time')");
   });
+});
+
+describe('botão de 1º acesso x redefinir senha — Corretores e Usuários', () => {
+  // Conta nova nasce com senha aleatória que ninguém conhece: pedir para
+  // "resetar" uma senha que a pessoa nunca teve é confuso. O rótulo muda
+  // conforme a pessoa já tenha entrado alguma vez (last_sign_in_at).
+  for (const arquivo of ['src/pages/admin/AdminCorretores.tsx', 'src/pages/admin/AdminUsuarios.tsx']) {
+    it(`${arquivo} busca listar-acessos e usa nuncaAcessou para rotular o botão`, () => {
+      const fn = readFileSync(join(process.cwd(), arquivo), 'utf-8');
+      expect(fn).toContain("action: 'listar-acessos'");
+      expect(fn).toContain('nuncaAcessou');
+      expect(fn).toContain("'Enviar 1º acesso'");
+      expect(fn).toContain("'Redefinir senha'");
+    });
+  }
 });
 
 describe('migration da etapa 7 — simplifica permissões de sincronização', () => {

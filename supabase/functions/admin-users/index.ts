@@ -72,6 +72,10 @@ const ResetPasswordSchema = z.object({
   user_id: z.string().uuid(),
 });
 
+const ListarAcessosSchema = z.object({
+  action: z.literal("listar-acessos"),
+});
+
 const ToggleBlockSchema = z.object({
   action: z.literal("toggle-block"),
   user_id: z.string().uuid(),
@@ -97,6 +101,7 @@ const BodySchema = z.discriminatedUnion("action", [
   ResetPasswordSchema,
   ToggleBlockSchema,
   UpdateProfileSchema,
+  ListarAcessosSchema,
 ]);
 
 const PERFIL_DO_PAPEL_LEGADO: Record<string, string> = {
@@ -364,18 +369,45 @@ serve(async (req) => {
           throw new Error("Usuário não encontrado.");
         }
 
-        const { error: linkError } =
-          await supabaseAdmin.auth.admin.generateLink({
-            type: "recovery",
-            email: userData.user.email,
-            options: {
-              redirectTo: `${req.headers.get("origin") || Deno.env.get("SUPABASE_URL")?.replace('.supabase.co', '.lovable.app')}/reset-password`,
-            },
-          });
+        // A função admin "generate link" (Auth Admin API) só GERA o link — não
+        // manda e-mail nenhum, apesar do nome sugerir. Era isso que fazia o
+        // botão dizer "enviado" sem nada chegar. resetPasswordForEmail, no
+        // cliente anônimo, é quem de fato dispara o envio (usa o provedor
+        // configurado em Authentication → Emails do projeto).
+        const supabaseAnon = createClient(
+          Deno.env.get("SUPABASE_URL") ?? "",
+          Deno.env.get("SUPABASE_ANON_KEY") ?? "",
+          { auth: { autoRefreshToken: false, persistSession: false } }
+        );
+        const { error: envioError } = await supabaseAnon.auth.resetPasswordForEmail(
+          userData.user.email,
+          {
+            redirectTo: `${req.headers.get("origin") || Deno.env.get("SUPABASE_URL")?.replace('.supabase.co', '.lovable.app')}/reset-password`,
+          }
+        );
 
-        if (linkError) throw linkError;
+        if (envioError) throw envioError;
 
-        return json({ success: true, message: "E-mail de recuperação enviado." });
+        return json({ success: true, message: "E-mail de acesso enviado." });
+      }
+
+      // Quem nunca fez login (last_sign_in_at nulo) recebe o mesmo e-mail acima,
+      // mas a tela mostra "Enviar 1º acesso" em vez de "Redefinir senha" — a
+      // conta nasce com senha aleatória que ninguém conhece, então para essa
+      // pessoa não existe senha nenhuma para "resetar" ainda.
+      case "listar-acessos": {
+        const acessos: Record<string, string | null> = {};
+        let pagina = 1;
+        const porPagina = 200;
+        // deno-lint-ignore no-constant-condition
+        while (true) {
+          const { data, error } = await supabaseAdmin.auth.admin.listUsers({ page: pagina, perPage: porPagina });
+          if (error) throw error;
+          for (const u of data.users) acessos[u.id] = u.last_sign_in_at ?? null;
+          if (data.users.length < porPagina) break;
+          pagina++;
+        }
+        return json({ success: true, acessos });
       }
 
       case "update-profile": {

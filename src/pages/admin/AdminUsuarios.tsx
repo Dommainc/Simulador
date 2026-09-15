@@ -29,7 +29,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, UserPlus, Trash2, KeyRound, ShieldBan, ShieldCheck, Users, UserCheck, UserX, ShieldAlert } from 'lucide-react';
+import { Loader2, UserPlus, Trash2, KeyRound, MailPlus, ShieldBan, ShieldCheck, Users, UserCheck, UserX, ShieldAlert } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { getUserFriendlyError } from '@/lib/errorHandler';
@@ -98,6 +98,10 @@ export default function AdminUsuarios() {
   const [isCreating, setIsCreating] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [resettingUserId, setResettingUserId] = useState<string | null>(null);
+  // Quem nunca fez login (nenhuma senha própria ainda) recebe "Enviar 1º
+  // acesso" em vez de "Redefinir senha" — não existe senha nenhuma para
+  // "resetar" ainda, a conta nasce com uma aleatória que ninguém conhece.
+  const [nuncaAcessou, setNuncaAcessou] = useState<Set<string>>(new Set());
   const [togglingUserId, setTogglingUserId] = useState<string | null>(null);
   const [salvandoPerfil, setSalvandoPerfil] = useState<string | null>(null);
   const [salvandoAprovador, setSalvandoAprovador] = useState<string | null>(null);
@@ -162,7 +166,18 @@ export default function AdminUsuarios() {
     }
   }, [toast]);
 
-  useEffect(() => { fetchUsers(); }, [fetchUsers]);
+  const fetchAcessos = useCallback(async () => {
+    try {
+      const response = await supabase.functions.invoke('admin-users', { body: { action: 'listar-acessos' } });
+      if (response.error || response.data?.error) return; // não crítico: some sem o rótulo especial
+      const acessos = (response.data?.acessos ?? {}) as Record<string, string | null>;
+      setNuncaAcessou(new Set(Object.entries(acessos).filter(([, ultimo]) => !ultimo).map(([id]) => id)));
+    } catch {
+      // Sem a lista, todo mundo fica com o rótulo padrão "Redefinir senha".
+    }
+  }, []);
+
+  useEffect(() => { fetchUsers(); fetchAcessos(); }, [fetchUsers, fetchAcessos]);
 
   // Só perfis personalizáveis podem ser atribuídos aqui. Levar alguém para o
   // perfil Corretor é trabalho da sincronização com o CVCRM, não desta tela.
@@ -329,9 +344,12 @@ export default function AdminUsuarios() {
       const response = await supabase.functions.invoke('admin-users', { body: { action: 'reset-password', user_id: userId } });
       if (response.error) throw response.error;
       if (response.data?.error) throw new Error(response.data.error);
-      toast({ title: 'E-mail de recuperação enviado!', description: 'O usuário receberá um link para redefinir a senha.' });
+      toast({
+        title: nuncaAcessou.has(userId) ? 'E-mail de primeiro acesso enviado!' : 'E-mail de redefinição enviado!',
+        description: 'A pessoa receberá um link para definir a senha e entrar.',
+      });
     } catch (error: any) {
-      toast({ title: 'Erro ao resetar senha', description: getUserFriendlyError(error), variant: 'destructive' });
+      toast({ title: 'Erro ao enviar e-mail', description: getUserFriendlyError(error), variant: 'destructive' });
     } finally {
       setResettingUserId(null);
     }
@@ -635,10 +653,13 @@ export default function AdminUsuarios() {
                     <div className="flex items-center justify-end gap-1">
                       <Button variant="ghost" size="sm" className="h-8 w-8 p-0"
                         onClick={() => handleResetPassword(user.user_id)}
-                        disabled={resettingUserId === user.user_id} title="Resetar Senha">
+                        disabled={resettingUserId === user.user_id}
+                        title={nuncaAcessou.has(user.user_id) ? 'Enviar 1º acesso' : 'Redefinir senha'}>
                         {resettingUserId === user.user_id
                           ? <Loader2 className="h-4 w-4 animate-spin" />
-                          : <KeyRound className="h-4 w-4" />}
+                          : nuncaAcessou.has(user.user_id)
+                            ? <MailPlus className="h-4 w-4 text-primary" />
+                            : <KeyRound className="h-4 w-4" />}
                       </Button>
                       <Button variant="ghost" size="sm" className={`h-8 w-8 p-0 ${user.is_blocked ? 'text-emerald-600 hover:text-emerald-600' : 'text-amber-500 hover:text-amber-500'}`}
                         onClick={() => handleToggleBlock(user.user_id, user.is_blocked)}

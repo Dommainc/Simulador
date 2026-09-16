@@ -22,6 +22,15 @@ const ALLOWED_ORIGINS = Array.from(
   ])
 );
 
+// URL pública do site, para os links que vão por e-mail. Quem clica é a
+// pessoa que recebeu o e-mail — normalmente num dispositivo diferente do
+// admin que apertou o botão — então não dá para usar o Origin da requisição:
+// era assim antes, e sem um Origin preenchido caía num fallback que montava
+// a URL a partir do endereço do Supabase — resquício de quando o site era
+// hospedado no Lovable, que nem existe mais. Mandava as pessoas para uma
+// página morta.
+const APP_PUBLIC_URL = Deno.env.get("APP_PUBLIC_URL") ?? "https://simulador-dommaincs-projects.vercel.app";
+
 function isVercelPreviewOrigin(origin: string) {
   // URLs de deploy do time no Vercel. O sufixo do time nao pode ser registrado
   // por terceiros, entao o padrao continua restrito.
@@ -468,6 +477,15 @@ serve(async (req) => {
           throw new Error("Usuário não encontrado.");
         }
 
+        const nome = (userData.user.user_metadata?.full_name as string | undefined) ?? null;
+        const jaTinhaConta = !!userData.user.last_sign_in_at;
+
+        // Sem query string no redirectTo de propósito: a página de destino
+        // precisa bater exatamente com o que está na lista de URLs permitidas
+        // do Supabase (Authentication → URL Configuration) — acrescentar algo
+        // aqui poderia rejeitar o link ou perder o parâmetro no meio do
+        // caminho. O texto muda pelo conteúdo do e-mail, não pela URL.
+        //
         // O serviço de e-mail embutido do Supabase avisa, no próprio painel,
         // que não é feito para produção (limite de taxa baixo) — não dava
         // conta de 370+ corretores. generateLink() aqui só GERA o link, sem
@@ -475,17 +493,12 @@ serve(async (req) => {
         const { data: linkData, error: linkError } = await supabaseAdmin.auth.admin.generateLink({
           type: "recovery",
           email: userData.user.email,
-          options: {
-            redirectTo: `${req.headers.get("origin") || Deno.env.get("SUPABASE_URL")?.replace('.supabase.co', '.lovable.app')}/reset-password`,
-          },
+          options: { redirectTo: `${APP_PUBLIC_URL}/reset-password` },
         });
         if (linkError) throw linkError;
 
         const link = linkData?.properties?.action_link;
         if (!link) throw new Error("Não foi possível gerar o link de acesso.");
-
-        const nome = (userData.user.user_metadata?.full_name as string | undefined) ?? null;
-        const jaTinhaConta = !!userData.user.last_sign_in_at;
 
         await enviarEmail({
           paraEmail: userData.user.email,

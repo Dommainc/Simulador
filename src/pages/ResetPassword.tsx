@@ -128,14 +128,16 @@ const ResetPassword = () => {
         </div>
 
         <div className="text-center mb-8">
-          <h2 className="text-xl font-bold text-foreground">Redefinir Senha</h2>
-          <p className="text-sm text-muted-foreground mt-1">Digite sua nova senha abaixo</p>
+          {/* Mesma página serve o primeiro acesso e a redefinição — "definir"
+              é a palavra que funciona nos dois casos, sem supor qual é. */}
+          <h2 className="text-xl font-bold text-foreground">Defina sua senha</h2>
+          <p className="text-sm text-muted-foreground mt-1">Para acessar o Simulador Domma</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-5">
           <div className="space-y-1.5">
             <Label htmlFor="password" className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-              Nova Senha *
+              Senha *
             </Label>
             <div className="relative">
               <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground/60" />
@@ -155,7 +157,7 @@ const ResetPassword = () => {
 
           <div className="space-y-1.5">
             <Label htmlFor="confirm-password" className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-              Confirmar Nova Senha *
+              Confirmar Senha *
             </Label>
             <div className="relative">
               <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground/60" />
@@ -175,9 +177,9 @@ const ResetPassword = () => {
 
           <Button type="submit" className="w-full h-11 font-semibold text-sm gap-2" disabled={isLoading}>
             {isLoading ? (
-              <><Loader2 className="h-4 w-4 animate-spin" />Atualizando...</>
+              <><Loader2 className="h-4 w-4 animate-spin" />Salvando...</>
             ) : (
-              <><CheckCircle className="h-4 w-4" />Atualizar Senha</>
+              <><CheckCircle className="h-4 w-4" />Salvar e acessar</>
             )}
           </Button>
         </form>

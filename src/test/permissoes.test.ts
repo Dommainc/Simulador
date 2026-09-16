@@ -313,6 +313,23 @@ describe('admin-users — reset-password manda o e-mail de verdade, pela Microso
     expect(caso).toContain('userData.user.last_sign_in_at');
   });
 
+  // Achado em produção: sem Origin na requisição, o redirectTo caía num
+  // fallback que montava a URL a partir do endereço do Supabase — resquício
+  // de quando o site era hospedado no Lovable, que não existe mais. Mandava
+  // o link para uma página morta. Agora é uma URL fixa e correta, sem
+  // depender do Origin de quem chamou a função (o link é clicado por OUTRA
+  // pessoa, normalmente em outro dispositivo).
+  it('redirectTo usa uma URL pública fixa, não o Origin da requisição nem o domínio do Supabase', () => {
+    expect(caso).toContain('APP_PUBLIC_URL');
+    expect(caso).not.toContain('req.headers.get("origin")');
+    expect(caso).not.toContain('.lovable.app');
+    expect(fn).toContain('const APP_PUBLIC_URL = Deno.env.get("APP_PUBLIC_URL")');
+  });
+
+  it('redirectTo não carrega query string — evita cair fora da lista de URLs permitidas do Supabase', () => {
+    expect(caso).toContain('redirectTo: `${APP_PUBLIC_URL}/reset-password`');
+  });
+
   it('lista os usuários paginando até esgotar (não só a primeira página)', () => {
     expect(fn).toContain('case "listar-acessos": {');
     expect(fn).toContain('auth.admin.listUsers');

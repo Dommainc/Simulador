@@ -278,25 +278,39 @@ describe('cv-crm-sync — ações de gerente exigem sincronizacao.executar', () 
   });
 });
 
-describe('admin-users — reset-password manda o e-mail de verdade', () => {
-  // Achado em produção: admin.generateLink() só GERA o link, não envia
-  // e-mail nenhum — apesar do nome sugerir o contrário. O botão dizia
-  // "enviado" e nada chegava. resetPasswordForEmail() (cliente anônimo) é
-  // quem de fato dispara o envio.
+describe('admin-users — reset-password manda o e-mail de verdade, pela Microsoft', () => {
+  // Achado em produção, em duas rodadas:
+  // 1) admin.generateLink() só GERA o link, não envia e-mail nenhum, apesar
+  //    do nome sugerir o contrário — o botão dizia "enviado" e nada chegava.
+  // 2) resetPasswordForEmail() de fato envia, mas pelo serviço embutido do
+  //    Supabase, que o próprio painel avisa não ser feito para produção
+  //    (limite de taxa baixo — não dá conta de 370+ corretores). O envio
+  //    passa a sair pela Microsoft Graph, com a conta de e-mail da empresa.
   const fn = readFileSync(
     join(process.cwd(), 'supabase/functions/admin-users/index.ts'), 'utf-8'
   );
   const [caso] = blocos(fn, 'case "reset-password": {', 'case "listar-acessos"');
 
-  it('usa resetPasswordForEmail — a chamada que de fato manda o e-mail', () => {
-    expect(caso).toContain('resetPasswordForEmail');
-    expect(caso).toContain('auth.admin.getUserById');
+  it('gera o link com generateLink() e manda pela Microsoft, não pelo Supabase', () => {
+    expect(caso).toContain('supabaseAdmin.auth.admin.generateLink(');
+    expect(caso).toContain('linkData?.properties?.action_link');
+    expect(caso).toContain('await enviarEmail(');
+    expect(caso).not.toContain('resetPasswordForEmail');
   });
 
-  it('generateLink() não é mais chamado em lugar nenhum do arquivo', () => {
-    // O nome ainda aparece num comentário, explicando por que foi trocado —
-    // a chamada de função (com parênteses colados) é o que não pode existir.
-    expect(fn).not.toMatch(/\.generateLink\(/);
+  it('enviarEmail() autentica na Microsoft por client credentials e chama sendMail do Graph', () => {
+    expect(fn).toContain('grant_type: "client_credentials"');
+    expect(fn).toContain('scope: "https://graph.microsoft.com/.default"');
+    expect(fn).toMatch(/graph\.microsoft\.com\/v1\.0\/users\/\$\{encodeURIComponent\(remetente\)\}\/sendMail/);
+    // As três credenciais da Microsoft vêm de variável de ambiente — nunca
+    // hardcoded no código.
+    for (const env of ['AZURE_TENANT_ID', 'AZURE_CLIENT_ID', 'AZURE_CLIENT_SECRET', 'AZURE_SENDER_EMAIL']) {
+      expect(fn).toContain(`Deno.env.get("${env}")`);
+    }
+  });
+
+  it('o rótulo do e-mail (1º acesso x redefinição) segue last_sign_in_at, não é adivinhado', () => {
+    expect(caso).toContain('userData.user.last_sign_in_at');
   });
 
   it('lista os usuários paginando até esgotar (não só a primeira página)', () => {

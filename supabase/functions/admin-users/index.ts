@@ -37,6 +37,105 @@ function getCorsHeaders(origin: string) {
   };
 }
 
+// ═══════════════════════════════════════════════════════════════════════
+// Envio de e-mail via Microsoft Graph
+// ═══════════════════════════════════════════════════════════════════════
+//
+// O serviço de e-mail embutido do Supabase é limitado por taxa e "não foi
+// projetado para uso em produção" (aviso do próprio painel) — não dava conta
+// de 370+ corretores. Em vez de configurar SMTP, o e-mail sai pela conta
+// Microsoft 365 da empresa, com um app registrado no Azure AD (client
+// credentials — sem usuário logado, só o app autenticando como ele mesmo)
+// com a permissão de aplicativo Mail.Send.
+
+/** Token de acesso do Graph, via client credentials — expira em ~1h, pedido de novo a cada envio. */
+async function obterTokenGraph(): Promise<string> {
+  const tenantId = Deno.env.get("AZURE_TENANT_ID");
+  const clientId = Deno.env.get("AZURE_CLIENT_ID");
+  const clientSecret = Deno.env.get("AZURE_CLIENT_SECRET");
+  if (!tenantId || !clientId || !clientSecret) {
+    throw new Error("Envio de e-mail não configurado: faltam as credenciais da Microsoft no servidor.");
+  }
+
+  const resposta = await fetch(`https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: clientId,
+      client_secret: clientSecret,
+      scope: "https://graph.microsoft.com/.default",
+      grant_type: "client_credentials",
+    }),
+  });
+
+  if (!resposta.ok) {
+    const corpo = await resposta.text();
+    console.error("[admin-users] falha ao autenticar com a Microsoft:", resposta.status, corpo.slice(0, 300));
+    throw new Error("Não foi possível autenticar com a Microsoft para enviar o e-mail.");
+  }
+
+  const dados = await resposta.json();
+  return dados.access_token as string;
+}
+
+/** Manda um e-mail HTML pela caixa configurada em AZURE_SENDER_EMAIL. */
+async function enviarEmail(params: { paraEmail: string; paraNome?: string | null; assunto: string; corpoHtml: string }): Promise<void> {
+  const remetente = Deno.env.get("AZURE_SENDER_EMAIL");
+  if (!remetente) {
+    throw new Error("Envio de e-mail não configurado: falta o remetente no servidor.");
+  }
+
+  const token = await obterTokenGraph();
+  const resposta = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(remetente)}/sendMail`, {
+    method: "POST",
+    headers: {
+      "Authorization": `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      message: {
+        subject: params.assunto,
+        body: { contentType: "HTML", content: params.corpoHtml },
+        toRecipients: [{
+          emailAddress: { address: params.paraEmail, name: params.paraNome ?? undefined },
+        }],
+      },
+      saveToSentItems: false,
+    }),
+  });
+
+  if (!resposta.ok) {
+    const corpo = await resposta.text();
+    console.error("[admin-users] falha ao enviar e-mail pela Microsoft:", resposta.status, corpo.slice(0, 300));
+    throw new Error("Não foi possível enviar o e-mail. Tente novamente em instantes.");
+  }
+}
+
+/** E-mail de acesso: mesmo texto/link para primeiro acesso e redefinição — só muda o que a pessoa já sabe. */
+function montarEmailDeAcesso(nome: string | null | undefined, link: string, jaTinhaConta: boolean): string {
+  const saudacao = nome ? `Olá, ${nome.split(" ")[0]}!` : "Olá!";
+  const chamada = jaTinhaConta
+    ? "Clique no botão abaixo para definir uma nova senha e entrar no Simulador Domma."
+    : "Sua conta no Simulador Domma foi criada. Clique no botão abaixo para definir sua senha e acessar pela primeira vez.";
+
+  return `
+    <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; color: #1a1a1a;">
+      <h2 style="color: #1e2a4a;">${saudacao}</h2>
+      <p>${chamada}</p>
+      <p style="text-align: center; margin: 32px 0;">
+        <a href="${link}"
+           style="background: #1e2a4a; color: #ffffff; padding: 12px 28px; border-radius: 6px;
+                  text-decoration: none; font-weight: bold; display: inline-block;">
+          ${jaTinhaConta ? "Definir nova senha" : "Acessar pela primeira vez"}
+        </a>
+      </p>
+      <p style="font-size: 12px; color: #666;">
+        Se você não pediu isso, pode ignorar este e-mail com segurança.
+      </p>
+    </div>
+  `;
+}
+
 const CreateSchema = z.object({
   action: z.literal("create"),
   email: z.string().email(),
@@ -369,24 +468,31 @@ serve(async (req) => {
           throw new Error("Usuário não encontrado.");
         }
 
-        // A função admin "generate link" (Auth Admin API) só GERA o link — não
-        // manda e-mail nenhum, apesar do nome sugerir. Era isso que fazia o
-        // botão dizer "enviado" sem nada chegar. resetPasswordForEmail, no
-        // cliente anônimo, é quem de fato dispara o envio (usa o provedor
-        // configurado em Authentication → Emails do projeto).
-        const supabaseAnon = createClient(
-          Deno.env.get("SUPABASE_URL") ?? "",
-          Deno.env.get("SUPABASE_ANON_KEY") ?? "",
-          { auth: { autoRefreshToken: false, persistSession: false } }
-        );
-        const { error: envioError } = await supabaseAnon.auth.resetPasswordForEmail(
-          userData.user.email,
-          {
+        // O serviço de e-mail embutido do Supabase avisa, no próprio painel,
+        // que não é feito para produção (limite de taxa baixo) — não dava
+        // conta de 370+ corretores. generateLink() aqui só GERA o link, sem
+        // mandar nada; quem envia é enviarEmail(), pela Microsoft Graph.
+        const { data: linkData, error: linkError } = await supabaseAdmin.auth.admin.generateLink({
+          type: "recovery",
+          email: userData.user.email,
+          options: {
             redirectTo: `${req.headers.get("origin") || Deno.env.get("SUPABASE_URL")?.replace('.supabase.co', '.lovable.app')}/reset-password`,
-          }
-        );
+          },
+        });
+        if (linkError) throw linkError;
 
-        if (envioError) throw envioError;
+        const link = linkData?.properties?.action_link;
+        if (!link) throw new Error("Não foi possível gerar o link de acesso.");
+
+        const nome = (userData.user.user_metadata?.full_name as string | undefined) ?? null;
+        const jaTinhaConta = !!userData.user.last_sign_in_at;
+
+        await enviarEmail({
+          paraEmail: userData.user.email,
+          paraNome: nome,
+          assunto: jaTinhaConta ? "Redefinição de senha — Simulador Domma" : "Bem-vindo ao Simulador Domma",
+          corpoHtml: montarEmailDeAcesso(nome, link, jaTinhaConta),
+        });
 
         return json({ success: true, message: "E-mail de acesso enviado." });
       }

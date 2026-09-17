@@ -95,3 +95,33 @@ describe('cv-crm-sync — casa corretor pelo id do CVCRM, não só por e-mail', 
     expect(iAdmin).toBeLessThan(iIdsCorretores);
   });
 });
+
+/**
+ * Achado em produção (17/09): o filtro de elegibilidade exigia idtime
+ * preenchido, e 53 corretores ativos ficavam de fora por não terem time no
+ * CVCRM — parte corretor parceiro de imobiliária externa (não tem time
+ * mesmo, e não precisa: o acesso ao próprio pré-cadastro depende só do
+ * idcorretor), parte gente de time interno que o CVCRM não marcou. O filtro
+ * agora só exige login ativo; quem fica sem idtime entra com cvcrm_idtime
+ * nulo de verdade — NUNCA a string "null", que apareceria como um "time"
+ * fantasma e correntes pessoas sem time entre si numa comparação de string.
+ */
+describe('cv-crm-sync — corretor sem time no CVCRM não fica de fora', () => {
+  const filtro = blocoEntre('const corretores = todos.filter(', 'const porEmail = new Map');
+
+  it('o filtro de elegibilidade não exige mais idtime preenchido', () => {
+    expect(filtro).not.toMatch(/c\?\.idtime !== null && c\?\.idtime !== undefined &&\s*\n\s*!timesSemAcesso/);
+    expect(filtro).toContain('String(c?.ativo_login ?? "").toUpperCase() === "S"');
+  });
+
+  it('idtimeOuNull grava null de verdade para quem não tem time — nunca a string "null"', () => {
+    expect(fn).toContain('const idtimeOuNull = (v: unknown) => (v === null || v === undefined ? null : String(v));');
+    // As três gravações de cvcrm_idtime em sincronizar() usam o helper, não String() direto.
+    const corpoSincronizar = fn.slice(fn.indexOf('async function sincronizar('), fn.indexOf('serve(async (req)'));
+    const gravacoes = corpoSincronizar.match(/cvcrm_idtime: [^,]+,/g) ?? [];
+    expect(gravacoes.length).toBeGreaterThanOrEqual(3);
+    for (const gravacao of gravacoes) {
+      expect(gravacao).toContain('idtimeOuNull(');
+    }
+  });
+});

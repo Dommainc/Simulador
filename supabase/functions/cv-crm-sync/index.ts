@@ -436,23 +436,32 @@ async function sincronizar(
     );
   }
 
-  // Só entram corretores que estão em algum time e com login ativo no CVCRM.
-  // Sem o filtro de time, viriam centenas de cadastros que não operam nos
-  // empreendimentos e nunca usariam o simulador.
+  // Só entram corretores com login ativo no CVCRM.
   //
   // Times excluídos: o Time Viabilizador (id 1) faz análise de viabilidade, não
   // venda — seus ~197 corretores não usam o simulador. Configurável por
   // TIMES_SEM_ACESSO (ids separados por vírgula) para não exigir novo deploy
   // quando a estrutura comercial mudar.
+  //
+  // Sem time NÃO é mais motivo de exclusão. Achado em produção (17/09): 53
+  // corretores ativos não têm idtime no CVCRM — parte é corretor parceiro de
+  // imobiliária externa (não pertence a nenhum time interno, e não precisa: o
+  // acesso ao próprio pré-cadastro não depende de time, só do idcorretor), e
+  // parte é gente de times internos (House Domma) que o CVCRM simplesmente não
+  // marcou. Excluí-los deixava corretores ativos de verdade sem conta. Quem
+  // fica sem idtime aqui entra com cvcrm_idtime nulo: continua enxergando só as
+  // próprias simulações, e passa a aparecer para um gerente assim que o time for
+  // preenchido no CVCRM (ou corrigido manualmente no cadastro).
   const timesSemAcesso = new Set(
     (Deno.env.get("TIMES_SEM_ACESSO") ?? "1")
       .split(",").map((v) => v.trim()).filter(Boolean)
   );
 
+  const idtimeOuNull = (v: unknown) => (v === null || v === undefined ? null : String(v));
+
   const corretores = todos.filter(
     (c: any) =>
-      c?.idtime !== null && c?.idtime !== undefined &&
-      !timesSemAcesso.has(String(c.idtime)) &&
+      (c?.idtime === null || c?.idtime === undefined || !timesSemAcesso.has(String(c.idtime))) &&
       String(c?.ativo_login ?? "").toUpperCase() === "S"
   );
 
@@ -545,7 +554,7 @@ async function sincronizar(
     const emailNovo = normalizarEmail(encontrado.email);
     const alteracao: Record<string, unknown> = {
       cvcrm_sincronizado_em: agora,
-      cvcrm_idtime: String(encontrado.idtime),
+      cvcrm_idtime: idtimeOuNull(encontrado.idtime),
       cvcrm_time_nome: encontrado.time ?? null,
     };
 
@@ -595,7 +604,7 @@ async function sincronizar(
     if (perfilExistente) {
       const { error } = await admin.from("profiles").update({
         cvcrm_corretor_id: idCorretorStr,
-        cvcrm_idtime: String(c.idtime),
+        cvcrm_idtime: idtimeOuNull(c.idtime),
         cvcrm_time_nome: c?.time ?? null,
         cvcrm_sincronizado_em: agora,
       }).eq("user_id", perfilExistente.user_id);
@@ -631,7 +640,7 @@ async function sincronizar(
       .from("profiles")
       .update({
         cvcrm_corretor_id: idCorretorStr,
-        cvcrm_idtime: String(c.idtime),
+        cvcrm_idtime: idtimeOuNull(c.idtime),
         cvcrm_time_nome: c?.time ?? null,
         cvcrm_sincronizado_em: agora,
       })
@@ -817,6 +826,96 @@ async function sincronizar(
   });
 }
 
+/**
+ * Explica, em números, por que só uma fração dos corretores do CVCRM é
+ * elegível para o simulador — sem devolver nome, e-mail ou qualquer outro
+ * dado pessoal, só contagens por time e por valor de `ativo_login`.
+ *
+ * Existe para diagnosticar reclamações de "não está puxando todo mundo" sem
+ * precisar de sessão de admin: mesma lógica de "descobrir-catalogo", que já
+ * passa pelo segredo do cron por ser só metadado.
+ */
+async function diagnosticarElegibilidade(corsHeaders: Record<string, string>) {
+  const { corretores: todos, completo, falhaEm } = await buscarTodosCorretores();
+
+  const timesSemAcesso = new Set(
+    (Deno.env.get("TIMES_SEM_ACESSO") ?? "1").split(",").map((v) => v.trim()).filter(Boolean)
+  );
+
+  let semTime = 0;
+  let semTimeAtivo = 0;
+  const valoresDeAtivoLogin = new Map<string, number>();
+  const porTime = new Map<string, { idtime: string; nome: string; total: number; ativos: number; inativos: number }>();
+  const tipoCorretorSemTime = new Map<string, number>();
+  const imobiliariaSemTimeAtivo = new Map<string, number>();
+
+  for (const c of todos) {
+    const valorAtivo = String(c?.ativo_login ?? "(vazio)");
+    valoresDeAtivoLogin.set(valorAtivo, (valoresDeAtivoLogin.get(valorAtivo) ?? 0) + 1);
+
+    if (c?.idtime === null || c?.idtime === undefined) {
+      semTime++;
+      const ativo = valorAtivo.toUpperCase() === "S";
+      if (ativo) {
+        semTimeAtivo++;
+        const imob = String(c?.imobiliaria?.nome_fantasia ?? c?.imobiliaria?.nome ?? "(vazio)");
+        imobiliariaSemTimeAtivo.set(imob, (imobiliariaSemTimeAtivo.get(imob) ?? 0) + 1);
+      }
+      const tipo = String(c?.tipo_corretor ?? "(vazio)");
+      tipoCorretorSemTime.set(tipo, (tipoCorretorSemTime.get(tipo) ?? 0) + 1);
+      continue;
+    }
+
+    const chave = String(c.idtime);
+    if (!porTime.has(chave)) {
+      porTime.set(chave, { idtime: chave, nome: String(c.time ?? `Time ${chave}`), total: 0, ativos: 0, inativos: 0 });
+    }
+    const t = porTime.get(chave)!;
+    t.total++;
+    if (String(c?.ativo_login ?? "").toUpperCase() === "S") t.ativos++;
+    else t.inativos++;
+  }
+
+  const times = [...porTime.values()]
+    .map((t) => ({ ...t, semAcessoAoSimulador: timesSemAcesso.has(t.idtime) }))
+    .sort((a, b) => b.total - a.total);
+
+  // Espelha o filtro real de `sincronizar()`: ativo + não estar num time sem
+  // acesso. Sem time também entra, então soma-se semTimeAtivo à parte.
+  const elegiveis = times
+    .filter((t) => !t.semAcessoAoSimulador)
+    .reduce((soma, t) => soma + t.ativos, 0) + semTimeAtivo;
+
+  // Só os NOMES dos campos de um registro sem time, nunca os valores: serve
+  // para checar se existe algum campo alternativo de equipe (ex.: um array de
+  // equipes) que a extração de idtime esteja ignorando.
+  const amostraSemTime = todos.find((c: any) => c?.idtime === null || c?.idtime === undefined);
+  const amostraComTime = todos.find((c: any) => c?.idtime !== null && c?.idtime !== undefined);
+  const camposComTimeOuEquipe = (obj: any) =>
+    obj && typeof obj === "object"
+      ? Object.keys(obj).filter((k) => /time|equipe|team/i.test(k))
+      : null;
+
+  return new Response(JSON.stringify({
+    totalNoCvcrm: todos.length,
+    buscaCompleta: completo,
+    falhaNaBusca: falhaEm ?? null,
+    semTime,
+    elegiveisPelaLogicaAtual: elegiveis,
+    valoresDeAtivoLogin: Object.fromEntries(valoresDeAtivoLogin),
+    timesSemAcesso: [...timesSemAcesso],
+    times,
+    diagnosticoDeCampos: {
+      camposDoRegistroSemTime: amostraSemTime ? Object.keys(amostraSemTime) : null,
+      camposComTimeOuEquipeSemTime: camposComTimeOuEquipe(amostraSemTime),
+      camposComTimeOuEquipeComTime: camposComTimeOuEquipe(amostraComTime),
+    },
+    semTimeAtivo,
+    semTimePorTipoCorretor: Object.fromEntries(tipoCorretorSemTime),
+    semTimeAtivoPorImobiliaria: Object.fromEntries(imobiliariaSemTimeAtivo),
+  }, null, 2), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+}
+
 serve(async (req) => {
   const origin = req.headers.get("origin") ?? "";
   const corsHeaders = getCorsHeaders(origin);
@@ -839,12 +938,16 @@ serve(async (req) => {
       });
     }
     try {
-      // "descobrir-catalogo" devolve só metadados (rota, status, nomes de campo),
-      // nunca registros — por isso pode vir por este caminho. As demais ações de
+      // "descobrir-catalogo" e "diagnosticar-elegibilidade" devolvem só
+      // metadados (rota/status/nomes de campo, ou contagens por time), nunca
+      // registros — por isso podem vir por este caminho. As demais ações de
       // consulta continuam exigindo sessão de admin, porque expõem o cadastro.
       const corpoDaChamada = await req.json().catch(() => ({}));
       if (corpoDaChamada?.action === "descobrir-catalogo") {
         return await descobrirCatalogo(corsHeaders);
+      }
+      if (corpoDaChamada?.action === "diagnosticar-elegibilidade") {
+        return await diagnosticarElegibilidade(corsHeaders);
       }
       return await sincronizar(clienteAdmin(), corsHeaders, "agendada");
     } catch (e) {

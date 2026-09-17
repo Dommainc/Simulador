@@ -3,11 +3,12 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid,
   Tooltip, Legend, ResponsiveContainer, ReferenceLine,
 } from 'recharts';
-import type { ProSolutoFlowRow } from '@/lib/proSolutoCalculations';
+import type { ManualFlowRow } from '@/hooks/useManualFlowEditor';
+import { entradaDoMes, taxaObraDoMes } from '@/lib/parcelasEntrada';
 import { formatCurrency } from '@/lib/calculations';
 
 interface FlowChartProps {
-  flow: ProSolutoFlowRow[];
+  flow: ManualFlowRow[];
   monthlyIncomeCeiling: number;
   totalFamilyIncome: number;
 }
@@ -36,19 +37,21 @@ export function FlowChart({ flow, monthlyIncomeCeiling, totalFamilyIncome }: Flo
   // Não há mais um prazo configurado para limitar o gráfico: mostra até o último
   // mês com algum valor lançado (entrada, taxa de obra ou prestação). Sem isso o
   // gráfico exibiria o horizonte inteiro do fluxo (60+ meses), a maioria vazia.
+  //
+  // entradaDoMes/taxaObraDoMes (lib/parcelasEntrada) são a mesma leitura que a
+  // tabela de fluxo mensal usa — inclui o que foi digitado na coluna Entrada
+  // (manualProSoluto), que este gráfico antes ignorava.
   const ultimoMesRelevante = useMemo(() => {
-    const comValor = flow.filter((row) =>
-      (row.proSolutoPayment || 0) > 0 || (row.constructionFee || 0) > 0 || (row.financingInstallment || 0) > 0
-    );
+    const comValor = flow.filter((row) => entradaDoMes(row) > 0 || taxaObraDoMes(row) > 0);
     return comValor.length > 0 ? Math.max(...comValor.map((row) => row.month)) : flow.length;
   }, [flow]);
 
   const chartData = useMemo(() =>
     flow.slice(0, ultimoMesRelevante).map((row, i) => ({
       month: i + 1,
-      proSoluto: Math.round(row.proSolutoPayment || 0),
-      taxaObra: Math.round(row.constructionFee || 0),
-      total: Math.round(row.total || 0),
+      proSoluto: Math.round(entradaDoMes(row)),
+      taxaObra: Math.round(taxaObraDoMes(row)),
+      total: Math.round(entradaDoMes(row) + taxaObraDoMes(row)),
     }))
   , [flow, ultimoMesRelevante]);
 

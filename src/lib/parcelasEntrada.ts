@@ -37,18 +37,18 @@ import type { ManualFlowRow } from '@/hooks/useManualFlowEditor';
  * realmente começar.
  */
 export function linhasVisiveis(flow: ManualFlowRow[], isManualMode: boolean): ManualFlowRow[] {
-  const temValor = (row: ManualFlowRow) => {
-    const proSoluto = isManualMode ? (row.manualProSoluto ?? row.proSolutoPayment) : row.proSolutoPayment;
-    const taxaObra = isManualMode ? (row.manualConstructionFee ?? row.constructionFee) : row.constructionFee;
-    const financiamento = row.financingInstallment ?? 0;
-    return proSoluto > 0 || taxaObra > 0 || financiamento > 0;
-  };
+  // Fora do modo manual, ignora manualProSoluto/manualConstructionFee mesmo que
+  // estejam preenchidos — só o valor calculado conta. `entradaDoMes`/
+  // `taxaObraDoMes` não fazem essa distinção sozinhas (presumem que quem chamou
+  // já limpou os campos manuais, como getDisplayFlow faz fora do modo manual).
+  const temValor = (row: ManualFlowRow) =>
+    (isManualMode ? entradaDoMes(row) : row.proSolutoPayment) > 0
+    || (isManualMode ? taxaObraDoMes(row) : row.constructionFee) > 0
+    || (row.financingInstallment ?? 0) > 0;
 
-  const temEncargoAutomatico = (row: ManualFlowRow) => {
-    const taxaObra = isManualMode ? (row.manualConstructionFee ?? row.constructionFee) : row.constructionFee;
-    const financiamento = row.financingInstallment ?? 0;
-    return taxaObra > 0 || financiamento > 0;
-  };
+  const temEncargoAutomatico = (row: ManualFlowRow) =>
+    (isManualMode ? taxaObraDoMes(row) : row.constructionFee) > 0
+    || (row.financingInstallment ?? 0) > 0;
 
   const primeiroMesComEncargoAutomatico = flow.find(temEncargoAutomatico)?.month;
 
@@ -58,9 +58,28 @@ export function linhasVisiveis(flow: ManualFlowRow[], isManualMode: boolean): Ma
   );
 }
 
-/** Valor lançado na Entrada de um mês, seja digitado ou herdado do cálculo. */
-function entradaDoMes(row: ManualFlowRow): number {
+/**
+ * Valor lançado na Entrada de um mês, seja digitado ou herdado do cálculo.
+ *
+ * Funciona nos dois modos sem precisar checar `isManualMode`: fora do modo
+ * manual, `manualProSoluto` vem `undefined` (getDisplayFlow limpa o campo), e
+ * o `??` cai sozinho em `proSolutoPayment`.
+ */
+export function entradaDoMes(row: ManualFlowRow): number {
   return row.manualProSoluto ?? row.proSolutoPayment ?? 0;
+}
+
+/**
+ * Valor da Taxa de Obra exibido para o mês — ou a prestação de financiamento,
+ * nos meses em que ela assume (as duas nunca coexistem no mesmo mês).
+ *
+ * Mesma regra em três lugares antes desta função existir (a tabela de fluxo,
+ * o gráfico e o resumo de linhas visíveis) — foi assim que o gráfico ficou
+ * para trás quando a tabela ganhou o fallback para `manualConstructionFee`.
+ */
+export function taxaObraDoMes(row: ManualFlowRow): number {
+  if (row.isFinancingInstallmentMonth) return row.financingInstallment ?? 0;
+  return row.manualConstructionFee ?? row.constructionFee ?? 0;
 }
 
 /** Recalcula total e comprometimento após mexer na Entrada. */

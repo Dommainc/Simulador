@@ -8,6 +8,8 @@ import {
   resumoEntrada,
   ultimoMesComEntrada,
   linhasVisiveis,
+  entradaDoMes,
+  taxaObraDoMes,
 } from '@/lib/parcelasEntrada';
 import type { ManualFlowRow } from '@/hooks/useManualFlowEditor';
 
@@ -211,5 +213,43 @@ describe('linhasVisiveis', () => {
   it('fluxo sem nenhum encargo em lugar algum não força nenhum mês a aparecer', () => {
     const f = fluxo(12);
     expect(linhasVisiveis(f, true)).toEqual([]);
+  });
+});
+
+/**
+ * Bug relatado: o gráfico "Evolução do Fluxo Mensal" não mostrava a barra de
+ * Pró-Soluto conforme o corretor lançava parcelas de entrada na tabela abaixo
+ * dele. Causa: o gráfico lia `row.proSolutoPayment` (sempre 0 — não existe mais
+ * distribuição automática), enquanto a tabela já lia `manualProSoluto` com
+ * fallback. `entradaDoMes`/`taxaObraDoMes` são a leitura única agora
+ * compartilhada pela tabela e pelo gráfico — exatamente para essa divergência
+ * não se repetir num terceiro lugar.
+ */
+describe('entradaDoMes / taxaObraDoMes — leitura única do valor exibido', () => {
+  it('entradaDoMes usa o valor digitado (manualProSoluto) quando presente', () => {
+    const f = definirParcela(fluxo(12), 3, 850, RENDA);
+    const linha = f.find((r) => r.month === 3)!;
+    expect(entradaDoMes(linha)).toBe(850);
+  });
+
+  it('entradaDoMes cai no valor calculado quando não há nada digitado', () => {
+    const linha = fluxo(12)[0];
+    linha.manualProSoluto = undefined;
+    expect(entradaDoMes(linha)).toBe(linha.proSolutoPayment);
+  });
+
+  it('taxaObraDoMes usa a prestação de financiamento no mês em que ela assume, não a taxa de obra', () => {
+    const linha: ManualFlowRow = {
+      ...fluxo(1, { 1: 0 })[0],
+      isFinancingInstallmentMonth: true,
+      financingInstallment: 1315,
+      constructionFee: 0,
+    };
+    expect(taxaObraDoMes(linha)).toBe(1315);
+  });
+
+  it('taxaObraDoMes usa a taxa de obra digitada (manualConstructionFee) fora do financiamento', () => {
+    const linha: ManualFlowRow = { ...fluxo(1, { 1: 500 })[0], manualConstructionFee: 620 };
+    expect(taxaObraDoMes(linha)).toBe(620);
   });
 });

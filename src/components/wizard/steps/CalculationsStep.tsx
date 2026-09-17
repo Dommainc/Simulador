@@ -35,7 +35,7 @@ import {
 } from '@/lib/calculations';
 import { useEmpreendimentoData } from '@/hooks/useEmpreendimentoData';
 import { useManualFlowEditor, type ManualFlowRow } from '@/hooks/useManualFlowEditor';
-import { resumoEntrada, linhasVisiveis } from '@/lib/parcelasEntrada';
+import { resumoEntrada, linhasVisiveis, entradaDoMes, taxaObraDoMes } from '@/lib/parcelasEntrada';
 import { FlowBalanceSummary } from './FlowBalanceSummary';
 import { BarraParcelasEntrada } from './BarraParcelasEntrada';
 import { FlowChart } from './FlowChart';
@@ -517,14 +517,14 @@ export function CalculationsStep() {
                          );
                       }
 
-                      const proSolutoValue = isManualMode ? (row.manualProSoluto ?? row.proSolutoPayment) : row.proSolutoPayment;
-                      const constructionFeeValue = isManualMode ? (row.manualConstructionFee ?? row.constructionFee) : row.constructionFee;
-                      const financingInstallmentValue = row.financingInstallment ?? 0;
-
+                      // Fora do modo manual, os campos manuais já vêm undefined (getDisplayFlow
+                      // limpa), então entradaDoMes/taxaObraDoMes caem sozinhas no valor calculado
+                      // — não precisa checar isManualMode aqui como nas linhas 520-527 antigas.
+                      const proSolutoValue = entradaDoMes(row);
+                      const displayProSoluto = proSolutoValue;
                       // Nos meses de financiamento a prestação ocupa a coluna Taxa de Obra;
                       // o pró-soluto do mês continua sendo exibido na coluna Entrada.
-                      const displayProSoluto = proSolutoValue;
-                      const displayTaxaObra = row.isFinancingInstallmentMonth ? financingInstallmentValue : constructionFeeValue;
+                      const displayTaxaObra = taxaObraDoMes(row);
                       const totalValue = displayProSoluto + displayTaxaObra;
                       const rowCommitment = totalIncome > 0 ? (totalValue / totalIncome) * 100 : 0;
                       const isOverCeiling = rowCommitment > commitmentPercentage;

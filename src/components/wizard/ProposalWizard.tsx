@@ -18,7 +18,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useAutoSave } from '@/hooks/useAutoSave';
 import { calculateProSolutoSummary } from '@/lib/proSolutoCalculations';
 import { formatCurrency } from '@/lib/calculations';
-import { Home } from 'lucide-react';
+import { Home, Lock } from 'lucide-react';
 
 function calculateProSolutoRealFromState(proposal: ProposalData): number {
   const summary = calculateProSolutoSummary(
@@ -45,8 +45,9 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
   const [completedSteps, setCompletedSteps] = useState<WizardStep[]>([]);
   const [loaded, setLoaded] = useState(false);
   const { toast } = useToast();
-  const { perfilNome } = useAuth();
+  const { perfilNome, can } = useAuth();
   const { lockFields } = useCVCRMLock();
+  const [statusSalvo, setStatusSalvo] = useState<string | null>(null);
   const summaryActionsRef = useRef<{ save: () => void } | null>(null);
   const gerentePreenchido = useRef(false);
 
@@ -106,6 +107,21 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
       }
     }
   }, [loadSimulation, loaded, dispatch, toast]);
+
+  // Simulação aprovada é somente leitura, a menos que a pessoa tenha a permissão
+  // de editá-la. O banco recusa a gravação de qualquer forma (trigger de
+  // simulacoes); aqui a tela deixa de oferecer o que seria recusado.
+  useEffect(() => {
+    if (!simulationId) return;
+    supabase
+      .from('simulacoes')
+      .select('status')
+      .eq('id', simulationId)
+      .maybeSingle()
+      .then(({ data }) => setStatusSalvo(data?.status ?? null));
+  }, [simulationId]);
+
+  const somenteLeitura = statusSalvo === 'aprovada' && !can('simulacoes.editar_aprovada');
 
   // Gerente automático em Intermediadores: só numa simulação NOVA, nunca ao
   // reabrir uma salva (nem vinda do Mapa) — as duas chegam por `loadSimulation`,
@@ -270,7 +286,13 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
       case 'calculations':
         return <CalculationsStep />;
       case 'summary':
-        return <SummaryStep actionsRef={summaryActionsRef} initialSimulationId={simulationId} />;
+        return (
+          <SummaryStep
+            actionsRef={summaryActionsRef}
+            initialSimulationId={simulationId}
+            somenteLeitura={somenteLeitura}
+          />
+        );
       default:
         return <ClientsStep />;
     }
@@ -307,13 +329,32 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
       </div>
       
       <div className="flex-1 overflow-auto p-6">
-        {renderStep()}
+        {somenteLeitura && (
+          <div className="mb-6 flex items-start gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+            <Lock className="mt-0.5 h-4 w-4 shrink-0" />
+            <p>
+              <strong>Simulação aprovada — somente leitura.</strong> Os dados não podem ser alterados
+              depois da aprovação. Para fazer mudanças, duplique a simulação em Meus Registros e envie a nova
+              versão para aprovação.
+            </p>
+          </div>
+        )}
+        {/* fieldset disabled desliga todos os campos e botões da etapa de uma vez.
+            O Resumo fica de fora: ali ficam PDF e apresentação, que continuam valendo. */}
+        {somenteLeitura && currentStep !== 'summary' ? (
+          <fieldset disabled className="m-0 min-w-0 border-0 p-0 opacity-90">
+            {renderStep()}
+          </fieldset>
+        ) : (
+          renderStep()
+        )}
       </div>
       
       <WizardNavigation
         onPrev={prevStep}
         onNext={currentStep === 'summary' ? () => summaryActionsRef.current?.save() : handleNext}
         canGoBack={currentStep !== 'clients'}
+        canGoNext={!(somenteLeitura && currentStep === 'summary')}
         isLastStep={currentStep === 'summary'}
       />
     </div>

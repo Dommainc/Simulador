@@ -42,9 +42,11 @@ import { clearDraft } from '@/hooks/useAutoSave';
 interface SummaryStepProps {
   actionsRef?: MutableRefObject<{ save: () => void } | null>;
   initialSimulationId?: string | null;
+  /** Simulação aprovada e sem a permissão de editá-la: nada é gravado daqui. */
+  somenteLeitura?: boolean;
 }
 
-export function SummaryStep({ actionsRef, initialSimulationId }: SummaryStepProps) {
+export function SummaryStep({ actionsRef, initialSimulationId, somenteLeitura = false }: SummaryStepProps) {
   const navigate = useNavigate();
   const { toast } = useToast();
   const { state, dispatch, togglePresentationMode } = useProposal();
@@ -180,6 +182,14 @@ export function SummaryStep({ actionsRef, initialSimulationId }: SummaryStepProp
   };
 
   const handleSaveSimulation = async () => {
+    if (somenteLeitura) {
+      toast({
+        title: 'Simulação aprovada',
+        description: 'Uma simulação aprovada não pode ser alterada. Duplique-a em Meus Registros para criar uma nova versão.',
+        variant: 'destructive',
+      });
+      return;
+    }
     if (!user) {
       toast({
         title: 'Erro',
@@ -247,9 +257,13 @@ export function SummaryStep({ actionsRef, initialSimulationId }: SummaryStepProp
       if (import.meta.env.DEV) {
         console.error('Error saving simulation:', error);
       }
+      // O banco recusa edição de simulação aprovada (42501) com mensagem própria.
+      const bloqueadaPeloBanco = (error as any)?.code === '42501';
       toast({
-        title: 'Erro ao salvar',
-        description: 'Não foi possível salvar a simulação. Tente novamente.',
+        title: bloqueadaPeloBanco ? 'Simulação aprovada' : 'Erro ao salvar',
+        description: bloqueadaPeloBanco
+          ? 'Uma simulação aprovada não pode ser alterada. Duplique-a em Meus Registros para criar uma nova versão.'
+          : 'Não foi possível salvar a simulação. Tente novamente.',
         variant: 'destructive',
       });
     } finally {

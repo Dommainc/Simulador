@@ -916,6 +916,67 @@ async function diagnosticarElegibilidade(corsHeaders: Record<string, string>) {
   }, null, 2), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
 }
 
+/**
+ * Situação de UM idcorretor específico — nunca nome, e-mail ou outro dado
+ * pessoal, só os campos que decidem elegibilidade (time, ativo_login, tipo).
+ *
+ * Existe para responder "fulano está no CVCRM mas não aparece no simulador,
+ * por quê?" quando quem pergunta já tem o idcorretor (veio do profiles.
+ * cvcrm_corretor_id da própria conta) — não serve para descobrir o id de
+ * ninguém, só para diagnosticar um id já em mãos.
+ */
+async function diagnosticarCorretor(
+  corsHeaders: Record<string, string>,
+  idcorretor: string,
+  userIdConhecido?: string
+) {
+  const { corretores: todos, completo, falhaEm } = await buscarTodosCorretores();
+  const timesSemAcesso = new Set(
+    (Deno.env.get("TIMES_SEM_ACESSO") ?? "1").split(",").map((v) => v.trim()).filter(Boolean)
+  );
+
+  const encontrado = todos.find((c: any) => String(c?.idcorretor) === String(idcorretor));
+
+  // Nunca devolve o e-mail em si — só se ele já existe em ALGUMA conta do
+  // simulador, e (se um user_id já conhecido por quem pergunta for informado)
+  // se é justamente aquela conta. É o suficiente para explicar por que o
+  // Passo 2 não cria conta nova: e-mail já usado é tratado como ambíguo
+  // demais para decidir sozinho.
+  let emailJaExisteNoSimulador: boolean | null = null;
+  let emailColideComContaInformada: boolean | null = null;
+  let emailColideComUserId: string | null = null;
+  const emailCvcrm = normalizarEmail(encontrado?.email);
+  if (emailCvcrm) {
+    const admin = clienteAdmin();
+    const { data: perfilComEsseEmail } = await admin
+      .from("profiles").select("user_id").eq("email", emailCvcrm).maybeSingle();
+    emailJaExisteNoSimulador = !!perfilComEsseEmail;
+    emailColideComUserId = perfilComEsseEmail?.user_id ?? null;
+    if (userIdConhecido) {
+      emailColideComContaInformada = perfilComEsseEmail?.user_id === userIdConhecido;
+    }
+  }
+
+  return new Response(JSON.stringify({
+    buscaCompleta: completo,
+    falhaNaBusca: falhaEm ?? null,
+    encontradoNoCvcrm: !!encontrado,
+    idtime: encontrado?.idtime ?? null,
+    timeSemAcesso: encontrado?.idtime !== undefined && encontrado?.idtime !== null
+      ? timesSemAcesso.has(String(encontrado.idtime))
+      : null,
+    ativoLogin: encontrado?.ativo_login ?? null,
+    tipoCorretor: encontrado?.tipo_corretor ?? null,
+    idImobiliaria: encontrado?.idimobiliaria ?? null,
+    temEmailCadastrado: !!emailCvcrm,
+    emailJaExisteNoSimulador,
+    emailColideComContaInformada,
+    // Só o identificador interno da conta que já usa esse e-mail — nunca o
+    // e-mail em si — para quem já tem acesso ao banco poder olhar de lá quem é.
+    emailColideComUserId,
+  }, null, 2), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+}
+
 serve(async (req) => {
   const origin = req.headers.get("origin") ?? "";
   const corsHeaders = getCorsHeaders(origin);
@@ -938,16 +999,24 @@ serve(async (req) => {
       });
     }
     try {
-      // "descobrir-catalogo" e "diagnosticar-elegibilidade" devolvem só
-      // metadados (rota/status/nomes de campo, ou contagens por time), nunca
-      // registros — por isso podem vir por este caminho. As demais ações de
-      // consulta continuam exigindo sessão de admin, porque expõem o cadastro.
+      // "descobrir-catalogo", "diagnosticar-elegibilidade" e
+      // "diagnosticar-corretor" devolvem só metadados (rota/status/nomes de
+      // campo, contagens por time, ou status de UM id já em mãos) — nunca nome,
+      // e-mail ou o cadastro completo. As demais ações de consulta continuam
+      // exigindo sessão de admin, porque expõem o cadastro inteiro da empresa.
       const corpoDaChamada = await req.json().catch(() => ({}));
       if (corpoDaChamada?.action === "descobrir-catalogo") {
         return await descobrirCatalogo(corsHeaders);
       }
       if (corpoDaChamada?.action === "diagnosticar-elegibilidade") {
         return await diagnosticarElegibilidade(corsHeaders);
+      }
+      if (corpoDaChamada?.action === "diagnosticar-corretor" && corpoDaChamada?.idcorretor) {
+        return await diagnosticarCorretor(
+          corsHeaders,
+          String(corpoDaChamada.idcorretor),
+          corpoDaChamada?.user_id ? String(corpoDaChamada.user_id) : undefined
+        );
       }
       return await sincronizar(clienteAdmin(), corsHeaders, "agendada");
     } catch (e) {

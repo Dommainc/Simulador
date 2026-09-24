@@ -14,6 +14,7 @@ export const TODAS_PERMISSOES = [
   'simulacoes.ver_do_time',
   'simulacoes.ver_todas',
   'simulacoes.gerenciar_todas',
+  'simulacoes.editar_aprovada',
   'simulacoes.aprovar',
   'simulacoes.excluir_de_terceiros',
   'mapa.ver',
@@ -41,6 +42,7 @@ export type Pode = (permissao: Permissao) => boolean;
 export const PERMISSOES_SENSIVEIS: readonly Permissao[] = [
   'simulacoes.ver_todas',
   'simulacoes.gerenciar_todas',
+  'simulacoes.editar_aprovada',
   'simulacoes.aprovar',
   'usuarios.gerenciar',
   'usuarios.atribuir_perfil',

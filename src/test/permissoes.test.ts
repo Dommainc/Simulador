@@ -29,6 +29,7 @@ const etapa4 = migration('20260910f_permissoes_redundantes.sql');
 const etapa5 = migration('20260910g_gerentes_e_edicao_corretor.sql');
 const etapa6 = migration('20260910h_gerente_por_permissao.sql');
 const etapa7 = migration('20260915_simplifica_permissoes_sincronizacao.sql');
+const etapa8 = migration('20260923_edicao_simulacao_aprovada.sql');
 
 function chavesDoCatalogo(sql: string): string[] {
   const chaves: string[] = [];
@@ -58,7 +59,7 @@ const pode = (...concedidas: Permissao[]) => (p: Permissao) => concedidas.includ
 describe('catálogo de permissões', () => {
   it('o código e as migrations têm exatamente as mesmas chaves', () => {
     const adicionadas = new Set([
-      ...chavesDoCatalogo(etapa1), ...chavesDoCatalogo(etapa2), ...chavesDoCatalogo(etapa3), ...chavesDoCatalogo(etapa5),
+      ...chavesDoCatalogo(etapa1), ...chavesDoCatalogo(etapa2), ...chavesDoCatalogo(etapa3), ...chavesDoCatalogo(etapa5), ...chavesDoCatalogo(etapa8),
     ]);
     const removidas = new Set(chavesRemovidasDoCatalogo(etapa7));
     const doBanco = [...adicionadas].filter((c) => !removidas.has(c)).sort();
@@ -463,5 +464,55 @@ describe('AdminSincronizacao — uma permissão só controla a tela inteira', ()
     // Pelo menos os pontos que antes eram gateados por três permissões
     // diferentes agora usam a mesma variável.
     expect((fn.match(/podeAgir/g) ?? []).length).toBeGreaterThanOrEqual(6);
+  });
+});
+
+describe('simulação aprovada não pode ser editada por quem não tem permissão', () => {
+  it('a migration é atômica e confere quem ganha a permissão nova', () => {
+    expect(etapa8).toMatch(/^BEGIN;$/m);
+    expect(etapa8).toMatch(/^COMMIT;$/m);
+    expect(etapa8).toContain('CREATE TEMP TABLE _antes_edicao_aprovada');
+    expect(etapa8).toContain("RAISE EXCEPTION 'Migração abortada");
+  });
+
+  it('só quem já gerenciava todas as simulações recebe a permissão por padrão', () => {
+    const concessao = etapa8.slice(
+      etapa8.indexOf('INSERT INTO public.perfil_permissoes'),
+      etapa8.indexOf('-- ════', etapa8.indexOf('INSERT INTO public.perfil_permissoes'))
+    );
+    expect(concessao).toContain("pp.permissao = 'simulacoes.gerenciar_todas'");
+    expect(concessao).not.toMatch(/nome IN|Corretor/);
+  });
+
+  it('o trigger barra mudança de CONTEÚDO da aprovada, não só de status', () => {
+    const [trigger] = blocos(etapa8, 'FUNCTION public.checa_transicao_status_simulacao()', '$$;');
+    expect(trigger).toContain("OLD.status = 'aprovada' AND NOT pode_editar_aprovada");
+    for (const coluna of ['dados_completos', 'cliente_nome', 'empreendimento', 'valor_venda', 'pro_soluto_final']) {
+      expect(trigger).toContain(`NEW.${coluna}`);
+    }
+    // O bloqueio vem ANTES do retorno antecipado "nada de status mudou" — foi
+    // esse retorno que deixava a edição passar.
+    expect(trigger.indexOf('pode_editar_aprovada')).toBeLessThan(trigger.indexOf('RETURN NEW;'));
+    expect(trigger.indexOf("OLD.status = 'aprovada' AND NOT pode_editar_aprovada"))
+      .toBeLessThan(trigger.indexOf('NEW.status IS NOT DISTINCT FROM OLD.status'));
+  });
+
+  it('o autor não consegue "desaprovar" a própria simulação para editá-la depois', () => {
+    const [trigger] = blocos(etapa8, 'FUNCTION public.checa_transicao_status_simulacao()', '$$;');
+    expect(trigger).toContain("OLD.status = 'aprovada' AND NEW.status IS DISTINCT FROM 'aprovada' AND NOT pode_editar_aprovada");
+  });
+
+  it('a chave existe no catálogo do código e é tratada como sensível', () => {
+    expect(TODAS_PERMISSOES).toContain('simulacoes.editar_aprovada');
+    expect(PERMISSOES_SENSIVEIS).toContain('simulacoes.editar_aprovada');
+  });
+
+  it('o wizard fica somente leitura e o Resumo recusa salvar', () => {
+    const wizard = readFileSync(join(process.cwd(), 'src/components/wizard/ProposalWizard.tsx'), 'utf-8');
+    const resumo = readFileSync(join(process.cwd(), 'src/components/wizard/steps/SummaryStep.tsx'), 'utf-8');
+    expect(wizard).toContain("statusSalvo === 'aprovada' && !can('simulacoes.editar_aprovada')");
+    expect(wizard).toContain('<fieldset disabled');
+    expect(wizard).toContain('somenteLeitura={somenteLeitura}');
+    expect(resumo).toMatch(/if \(somenteLeitura\) \{[\s\S]{0,300}return;/);
   });
 });

@@ -586,7 +586,7 @@ function renderDesistencia(doc: jsPDF, a: Assets) {
   sectionCard(doc, P, P + 194, 'Cenários de Desistência: Entenda as Consequências');
   txt(doc, 'b', 6, NAVY, 'Situação:', 124, P + 41);
   txt(doc, 'r', 6, TEXT, 'Desfazimento do contrato (distrato) ou rescisão por inadimplência da compradora.', 126, P + 52);
-  txt(doc, 'b', 6, NAVY, 'Principal Consequência (Cláusula 9.1 / 7.1):', 124, P + 67);
+  txt(doc, 'b', 6, NAVY, 'Comissão de Corretagem:', 124, P + 67);
   wrap(doc, 'r', 6, 'Do valor pago por você, será deduzida a comissão de corretagem efetivamente paga + 50% do saldo remanescente', 350)
     .forEach((l, i) => txt(doc, 'r', 6, TEXT, l, 126, P + 79 + i * 8));
   panel(doc, P + 88, 34);
@@ -646,7 +646,7 @@ function renderDesistencia(doc: jsPDF, a: Assets) {
 // ════════════════════════════════════════
 // Observações + assinaturas
 // ════════════════════════════════════════
-function renderObservacoes(doc: jsPDF, data: PdfData, a: Assets) {
+function renderObservacoes(doc: jsPDF, a: Assets) {
   newStdPage(doc, a);
   sectionTitle(doc, 'Observações:', 74, 127);
   fillRR(doc, 76, 144, 444, 19, 6, NAVY);
@@ -673,19 +673,6 @@ function renderObservacoes(doc: jsPDF, data: PdfData, a: Assets) {
     y += lines.length * 8 + 8;
   });
 
-  const end = 172 + cardH;
-  txt(doc, 'r', 7, TEXT, 'Declaro que tomei ciência das condições apresentadas neste documento.', 298, end + 37, 'center');
-  txt(doc, 'r', 7, TEXT, 'Este documento não possui validade contratual.', 298, end + 50, 'center');
-  const ly = end + 91;
-  doc.setLineWidth(0.6);
-  doc.setDrawColor(148, 168, 178);
-  doc.line(96, ly, 270, ly);
-  doc.setDrawColor(...TEXT);
-  doc.line(326, ly, 500, ly);
-  const main = data.clients.find(c => c.isMainProponent) || data.clients[0];
-  txt(doc, 's', 7, NAVY, 'Cliente (Proponente 1)', 183, ly + 12, 'center');
-  txt(doc, 's', 6, TEXT, main?.full_name || '', 183, ly + 24, 'center');
-  txt(doc, 's', 7, NAVY, 'Representante Legal – Domma', 413, ly + 12, 'center');
 }
 
 // ════════════════════════════════════════
@@ -703,7 +690,7 @@ export async function generatePaymentFlowPdf(data: PdfData, watermark?: boolean)
   renderSteps(doc, afterFlow, assets);
   renderConstruction(doc, assets);
   renderDesistencia(doc, assets);
-  renderObservacoes(doc, data, assets);
+  renderObservacoes(doc, assets);
 
   const total = doc.getNumberOfPages();
   for (let p = 1; p <= total; p++) {

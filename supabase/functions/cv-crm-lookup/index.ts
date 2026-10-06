@@ -141,7 +141,13 @@ async function autorizarPreCadastro(sb: any, userId: string, pre: any): Promise<
     .from("profiles").select("cvcrm_idtime")
     .eq("cvcrm_corretor_id", corretorPreCadastro).maybeSingle();
 
-  const timeDoDono = donoPerfil?.cvcrm_idtime ?? null;
+  // Sem conta no simulador, o time do dono vem direto do CVCRM. Corretor de time
+  // sem acesso ao simulador (ex.: Viabilizador) não ganha conta, mas o gerente
+  // do time dele precisa enxergar os pré-cadastros. Só cai aqui quando NÃO há
+  // conta: se a conta existe e está sem time, continua negado.
+  const timeDoDono = donoPerfil
+    ? (donoPerfil.cvcrm_idtime ?? null)
+    : await timeDoCorretorNoCvcrm(corretorPreCadastro);
   if (!timeDoDono) {
     return { permitido: false, papel, corretorUsuario, corretorPreCadastro, motivo: "dono do pre-cadastro sem time conhecido" };
   }
@@ -151,6 +157,42 @@ async function autorizarPreCadastro(sb: any, userId: string, pre: any): Promise<
     permitido: ok, papel, corretorUsuario, corretorPreCadastro,
     motivo: ok ? "mesmo time do gerente" : "corretor de outro time",
   };
+}
+
+/**
+ * Time (idtime) de um corretor segundo o CVCRM, ou null se não achar ou se a
+ * consulta falhar — falha nega o acesso, nunca libera.
+ *
+ * A rota de corretores só lista (limit/offset), então percorre as páginas até
+ * achar o id. É um caminho raro (dono sem conta no simulador), por isso sem cache.
+ */
+async function timeDoCorretorNoCvcrm(idcorretor: string): Promise<string | null> {
+  const DOMAIN = Deno.env.get("CVCRM_DOMAIN") ?? "";
+  const headers = {
+    "email": Deno.env.get("CVCRM_EMAIL") ?? "",
+    "token": Deno.env.get("CVCRM_TOKEN") ?? "",
+    "Content-Type": "application/json",
+  };
+  const LIMITE = 500;
+
+  try {
+    for (let pagina = 0; pagina < 20; pagina++) {
+      const res = await fetch(
+        `${DOMAIN}/api/v1/cadastros/corretores?limit=${LIMITE}&offset=${pagina * LIMITE}`,
+        { method: "GET", headers }
+      );
+      if (!res.ok) return null;
+      const lote: any[] = (await res.json())?.corretores ?? [];
+      const achado = lote.find((c) => String(c?.idcorretor) === String(idcorretor));
+      if (achado) {
+        return achado.idtime === null || achado.idtime === undefined ? null : String(achado.idtime);
+      }
+      if (lote.length < LIMITE) return null;
+    }
+  } catch (e) {
+    console.log("[cv-crm-lookup][autorizacao] falha ao consultar time no CVCRM:", (e as Error)?.message ?? e);
+  }
+  return null;
 }
 
 /**

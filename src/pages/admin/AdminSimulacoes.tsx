@@ -31,7 +31,8 @@ import {
 } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
-import { Loader2, Search, FileDown, BarChart3, TrendingUp, Users, Building, CheckCircle2, XCircle, Send } from 'lucide-react';
+import { Loader2, Search, FileDown, BarChart3, TrendingUp, Users, Building, CheckCircle2, XCircle, Send, History } from 'lucide-react';
+import { HistoricoAprovacaoDialog } from '@/components/simulacoes/HistoricoAprovacaoDialog';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { calculateTotalFamilyIncome } from '@/lib/calculations';
@@ -73,6 +74,7 @@ export default function AdminSimulacoes() {
   const [filterCliente, setFilterCliente] = useState('');
   const [filterEmpreendimento, setFilterEmpreendimento] = useState('');
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [historicoTarget, setHistoricoTarget] = useState<string | null>(null);
   const [approveTarget, setApproveTarget] = useState<string | null>(null);
   const [rejectTarget, setRejectTarget] = useState<string | null>(null);
   const [motivoRejeicao, setMotivoRejeicao] = useState('');
@@ -392,6 +394,15 @@ export default function AdminSimulacoes() {
                             </Button>
                           </>
                         )}
+                        {can('simulacoes.ver_historico') && (
+                          <Button
+                            variant="ghost" size="icon" className="h-8 w-8"
+                            onClick={() => setHistoricoTarget(s.id)}
+                            title="Histórico de aprovação"
+                          >
+                            <History className="h-4 w-4 text-muted-foreground" />
+                          </Button>
+                        )}
                         <Button
                           variant="ghost"
                           size="icon"
@@ -414,6 +425,10 @@ export default function AdminSimulacoes() {
           </Table>
         </CardContent>
       </Card>
+
+      {can('simulacoes.ver_historico') && (
+        <HistoricoAprovacaoDialog simulacaoId={historicoTarget} onClose={() => setHistoricoTarget(null)} />
+      )}
 
       <AlertDialog open={!!approveTarget} onOpenChange={(open) => !open && setApproveTarget(null)}>
         <AlertDialogContent>

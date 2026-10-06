@@ -30,6 +30,7 @@ const etapa5 = migration('20260910g_gerentes_e_edicao_corretor.sql');
 const etapa6 = migration('20260910h_gerente_por_permissao.sql');
 const etapa7 = migration('20260915_simplifica_permissoes_sincronizacao.sql');
 const etapa8 = migration('20260923_edicao_simulacao_aprovada.sql');
+const etapa9 = migration('20261007_permissao_ver_historico.sql');
 
 function chavesDoCatalogo(sql: string): string[] {
   const chaves: string[] = [];
@@ -59,7 +60,7 @@ const pode = (...concedidas: Permissao[]) => (p: Permissao) => concedidas.includ
 describe('catálogo de permissões', () => {
   it('o código e as migrations têm exatamente as mesmas chaves', () => {
     const adicionadas = new Set([
-      ...chavesDoCatalogo(etapa1), ...chavesDoCatalogo(etapa2), ...chavesDoCatalogo(etapa3), ...chavesDoCatalogo(etapa5), ...chavesDoCatalogo(etapa8),
+      ...chavesDoCatalogo(etapa1), ...chavesDoCatalogo(etapa2), ...chavesDoCatalogo(etapa3), ...chavesDoCatalogo(etapa5), ...chavesDoCatalogo(etapa8), ...chavesDoCatalogo(etapa9),
     ]);
     const removidas = new Set(chavesRemovidasDoCatalogo(etapa7));
     const doBanco = [...adicionadas].filter((c) => !removidas.has(c)).sort();

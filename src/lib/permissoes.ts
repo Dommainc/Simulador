@@ -15,6 +15,7 @@ export const TODAS_PERMISSOES = [
   'simulacoes.ver_todas',
   'simulacoes.gerenciar_todas',
   'simulacoes.editar_aprovada',
+  'simulacoes.ver_historico',
   'simulacoes.aprovar',
   'simulacoes.excluir_de_terceiros',
   'mapa.ver',

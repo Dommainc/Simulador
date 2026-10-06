@@ -799,6 +799,42 @@ export type Database = {
           },
         ]
       }
+      simulacao_historico: {
+        Row: {
+          cliente_nome: string | null
+          criado_em: string
+          empreendimento: string | null
+          evento: string
+          id: string
+          motivo: string | null
+          simulacao_id: string
+          usuario_id: string | null
+          usuario_nome: string | null
+        }
+        Insert: {
+          cliente_nome?: string | null
+          criado_em?: string
+          empreendimento?: string | null
+          evento: string
+          id?: string
+          motivo?: string | null
+          simulacao_id: string
+          usuario_id?: string | null
+          usuario_nome?: string | null
+        }
+        Update: {
+          cliente_nome?: string | null
+          criado_em?: string
+          empreendimento?: string | null
+          evento?: string
+          id?: string
+          motivo?: string | null
+          simulacao_id?: string
+          usuario_id?: string | null
+          usuario_nome?: string | null
+        }
+        Relationships: []
+      }
       simulacoes: {
         Row: {
           aprovado_em: string | null

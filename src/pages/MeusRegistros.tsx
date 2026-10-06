@@ -33,7 +33,8 @@ import {
 } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
-import { Loader2, Eye, FileText, PlusCircle, Trash2, PenLine, Copy, FileDown, Search, DollarSign, CheckCircle2, XCircle, Filter, Building, Map, Send } from 'lucide-react';
+import { Loader2, Eye, FileText, PlusCircle, Trash2, PenLine, Copy, FileDown, Search, DollarSign, CheckCircle2, XCircle, Filter, Building, Map, Send, History } from 'lucide-react';
+import { HistoricoAprovacaoDialog } from '@/components/simulacoes/HistoricoAprovacaoDialog';
 import { format } from 'date-fns';
 import { calculateTotalFamilyIncome } from '@/lib/calculations';
 import { ptBR } from 'date-fns/locale';
@@ -85,6 +86,7 @@ const MeusRegistros = () => {
   const [corretorImob, setCorretorImob] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const [historicoTarget, setHistoricoTarget] = useState<string | null>(null);
   const [approveTarget, setApproveTarget] = useState<string | null>(null);
   const [rejectTarget, setRejectTarget] = useState<string | null>(null);
   const [motivoRejeicao, setMotivoRejeicao] = useState('');
@@ -592,6 +594,15 @@ const MeusRegistros = () => {
                           >
                             <Eye className="h-3.5 w-3.5" />
                           </button>
+                          {can('simulacoes.ver_historico') && (
+                            <button
+                              className="records-action-btn"
+                              onClick={() => setHistoricoTarget(simulacao.id)}
+                              title="Histórico de aprovação"
+                            >
+                              <History className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                           {(simulacao.status || 'rascunho') === 'rascunho' && (
                             <button
                               className="records-action-btn"
@@ -662,6 +673,10 @@ const MeusRegistros = () => {
             </Table>
           </div>
         </>
+      )}
+
+      {can('simulacoes.ver_historico') && (
+        <HistoricoAprovacaoDialog simulacaoId={historicoTarget} onClose={() => setHistoricoTarget(null)} />
       )}
 
       <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>

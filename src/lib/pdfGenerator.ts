@@ -362,16 +362,18 @@ function renderCover(doc: jsPDF, data: PdfData, a: Assets): { y: number; onCover
 // ════════════════════════════════════════
 // Fluxo de pagamento (tabela)
 // ════════════════════════════════════════
-const COLS = [75, 105, 158, 226, 320, 408, 520];
-const HEAD = ['Mês', 'Data', 'Entrada', 'Taxa de Obra Estimada', 'Total Comprometido', 'Obs.'];
+const COLS = [75, 97, 143, 197, 285, 365, 457, 527];
+const HEAD = ['Mês', 'Data', 'Entrada', 'Taxa de Obra Estimada', 'Total Comprometido', 'Obs.', 'Comprometimento'];
+const NCOLS = HEAD.length;
 
 function tableHeader(doc: jsPDF, y: number) {
   doc.setDrawColor(...BORDER);
   doc.setLineWidth(0.57);
-  for (let c = 0; c < 6; c++) {
+  for (let c = 0; c < NCOLS; c++) {
     doc.setFillColor(...NAVY);
     doc.rect(COLS[c], y, COLS[c + 1] - COLS[c], 19, 'FD');
-    txt(doc, 's', 7, WHITE, HEAD[c], (COLS[c] + COLS[c + 1]) / 2, y + 12, 'center');
+    const h = fit(doc, 's', 7, HEAD[c], COLS[c + 1] - COLS[c] - 4);
+    txt(doc, 's', h.size, WHITE, h.s, (COLS[c] + COLS[c + 1]) / 2, y + 12, 'center');
   }
 }
 
@@ -402,7 +404,7 @@ function renderFlow(doc: jsPDF, data: PdfData, a: Assets): number {
     if (yearStr !== lastYear) {
       lastYear = yearStr;
       if (y + 33 + 17.6 > CONTENT_BOTTOM) page();
-      for (let c = 0; c < 6; c++) {
+      for (let c = 0; c < NCOLS; c++) {
         doc.setFillColor(...(c === 0 ? BLUE_D : ZEBRA));
         doc.rect(COLS[c], y, COLS[c + 1] - COLS[c], 33, 'FD');
       }
@@ -418,7 +420,7 @@ function renderFlow(doc: jsPDF, data: PdfData, a: Assets): number {
     const total = row.proSolutoPayment + taxa;
     const bg = fin ? FIN_BG : zebra % 2 === 0 ? WHITE : ZEBRA;
     zebra++;
-    for (let c = 0; c < 6; c++) {
+    for (let c = 0; c < NCOLS; c++) {
       doc.setFillColor(...bg);
       doc.rect(COLS[c], y, COLS[c + 1] - COLS[c], 17.6, 'FD');
     }
@@ -428,7 +430,10 @@ function renderFlow(doc: jsPDF, data: PdfData, a: Assets): number {
     txt(doc, 's', 7, TEXT, money(row.proSolutoPayment), COLS[3] - 5, by, 'right');
     txt(doc, 's', 7, TEXT, money(taxa), COLS[4] - 5, by, 'right');
     txt(doc, 's', 7, TEXT, formatCurrency(Math.round(total * 100) / 100), COLS[5] - 5, by, 'right');
-    if (fin) txt(doc, 's', 6, TEXT, 'Prestação de financiamento', COLS[5] + 5, by - 0.5);
+    if (fin) txt(doc, 's', 6, TEXT, 'Prestação de financiamento', COLS[5] + 3, by - 0.5);
+    const renda = data.totalFamilyIncome || 0;
+    const comprometimento = renda > 0 && total > 0 ? `${((total / renda) * 100).toFixed(1).replace('.', ',')}%` : '—';
+    txt(doc, 's', 7, TEXT, comprometimento, (COLS[6] + COLS[7]) / 2, by, 'center');
     y += 17.6;
   }
 

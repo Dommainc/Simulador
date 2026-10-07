@@ -353,6 +353,7 @@ function renderCover(doc: jsPDF, data: PdfData, a: Assets): { y: number; onCover
     ['Sistema de Amortização', data.amortizationSystem || 'SAC', 0],
     ['Valor de Avaliação', formatCurrency(summary.appraisalValue || 0), 0],
     ['Valor de Venda', formatCurrency(summary.saleValue), 0],
+    ['Valor Final de Venda', formatCurrency(summary.valorFinalVenda ?? Math.max(0, summary.saleValue - (summary.discount || 0))), 0],
     ['(-) Financiamento', formatCurrency(summary.financedValue), 1],
     ['(-) Subsídio', formatCurrency(summary.subsidy), 1],
     ['(-) FGTS', formatCurrency(summary.fgts), 1],
@@ -360,20 +361,20 @@ function renderCover(doc: jsPDF, data: PdfData, a: Assets): { y: number; onCover
     ['(-) Entrada (Ato)', formatCurrency(summary.entryAto || 0), 1],
     ['(+) Documentação (5%)', formatCurrency(summary.documentationCost), 0],
   ];
-  const finH = 225;
+  const finH = 236;
   ensure(finH + 22);
   const top = y;
   fillRR(doc, CARD_L, top, CARD_WD, finH, 5.4, WHITE);
   cardTitle(doc, 'Resumo Financeiro', 75, top + 24);
-  const baselines = [46, 57, 68, 79, 93, 107, 121, 135, 149, 163];
+  const baselines = [46, 57, 68, 79, 90, 104, 118, 132, 146, 160, 174];
   rows.forEach(([label, value, sub], i) => {
     const by = top + baselines[i];
     txt(doc, 'r', 8, GRAY, label, sub ? 88 : 82, by);
     txt(doc, 's', 9, NAVY, value, 520, by, 'right');
   });
-  fillRR(doc, 103, top + 176, 392, 31, 6, NAVY);
-  txt(doc, 'b', 10, WHITE, 'TOTAL DA ENTRADA', 114, top + 196.5);
-  txt(doc, 'b', 10, WHITE, formatCurrency(summary.proSolutoReal), 484, top + 196.5, 'right');
+  fillRR(doc, 103, top + 187, 392, 31, 6, NAVY);
+  txt(doc, 'b', 10, WHITE, 'TOTAL DA ENTRADA', 114, top + 207.5);
+  txt(doc, 'b', 10, WHITE, formatCurrency(summary.proSolutoReal), 484, top + 207.5, 'right');
 
   const ultima = ultimoMesComEntrada(data.flow);
   const prazoTexto = ultima !== null ? `${ultima} meses` : 'a combinar';

@@ -326,10 +326,18 @@ function renderCover(doc: jsPDF, data: PdfData, a: Assets): { y: number; onCover
   // Dados do intermediador
   const inter = data.intermediary ?? {};
   card('Dados do Intermediador', 106);
-  field('Corretor:', inter.corretor_name || '—', CX[0], y + 44, 130);
-  field('Gerente:', inter.manager_name || '—', CX[1], y + 44, 140);
-  field('Coordenador:', inter.coordinator_name || '—', CX[2], y + 44, 150);
-  field('CCA:', inter.cca_company_name || '—', CX[0], y + 74, 400);
+  // Nomes de pessoas costumam ser longos: colunas mais largas que as dos outros
+  // cartões, e a fonte encolhe (fit) até o nome caber no espaço da coluna.
+  const CI = [83, 235, 390];
+  const campoAjustado = (label: string, value: string, x: number, ly: number, maxW: number) => {
+    txt(doc, 'r', 8, GRAY, label, x, ly);
+    const f = fit(doc, 'r', 9, value || '—', maxW);
+    txt(doc, 'r', f.size, NAVY, f.s, x, ly + 15);
+  };
+  campoAjustado('Corretor:', inter.corretor_name || '—', CI[0], y + 44, 144);
+  campoAjustado('Gerente:', inter.manager_name || '—', CI[1], y + 44, 147);
+  campoAjustado('Coordenador:', inter.coordinator_name || '—', CI[2], y + 44, 130);
+  campoAjustado('CCA:', inter.cca_company_name || '—', CI[0], y + 74, 420);
   y += 106 + 15;
 
   // Limites

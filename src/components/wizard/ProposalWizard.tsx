@@ -108,8 +108,8 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
     }
   }, [loadSimulation, loaded, dispatch, toast]);
 
-  // Simulação aprovada é somente leitura, a menos que a pessoa tenha a permissão
-  // de editá-la. O banco recusa a gravação de qualquer forma (trigger de
+  // Simulação enviada para aprovação ou aprovada é somente leitura, a menos que a
+  // pessoa tenha a permissão de editá-la. O banco recusa a gravação de qualquer forma (trigger de
   // simulacoes); aqui a tela deixa de oferecer o que seria recusado.
   useEffect(() => {
     if (!simulationId) return;
@@ -121,7 +121,8 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
       .then(({ data }) => setStatusSalvo(data?.status ?? null));
   }, [simulationId]);
 
-  const somenteLeitura = statusSalvo === 'aprovada' && !can('simulacoes.editar_aprovada');
+  const somenteLeitura =
+    (statusSalvo === 'aprovada' || statusSalvo === 'aguardando_aprovacao') && !can('simulacoes.editar_aprovada');
 
   // Gerente automático em Intermediadores: só numa simulação NOVA, nunca ao
   // reabrir uma salva (nem vinda do Mapa) — as duas chegam por `loadSimulation`,
@@ -291,6 +292,7 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
             actionsRef={summaryActionsRef}
             initialSimulationId={simulationId}
             somenteLeitura={somenteLeitura}
+            onEnviada={() => setStatusSalvo('aguardando_aprovacao')}
           />
         );
       default:
@@ -333,9 +335,12 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
           <div className="mb-6 flex items-start gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
             <Lock className="mt-0.5 h-4 w-4 shrink-0" />
             <p>
-              <strong>Simulação aprovada — somente leitura.</strong> Os dados não podem ser alterados
-              depois da aprovação. Para fazer mudanças, duplique a simulação em Meus Registros e envie a nova
-              versão para aprovação.
+              <strong>
+                {statusSalvo === 'aprovada' ? 'Simulação aprovada' : 'Simulação enviada para aprovação'} — somente leitura.
+              </strong>{' '}
+              {statusSalvo === 'aprovada'
+                ? 'Os dados não podem ser alterados depois da aprovação. Para fazer mudanças, duplique a simulação em Meus Registros e envie a nova versão para aprovação.'
+                : 'Os dados não podem ser alterados enquanto ela aguarda a decisão de quem aprova. Se for rejeitada, você poderá corrigi-la e reenviar.'}
             </p>
           </div>
         )}

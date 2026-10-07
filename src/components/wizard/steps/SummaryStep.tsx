@@ -42,11 +42,13 @@ import { clearDraft } from '@/hooks/useAutoSave';
 interface SummaryStepProps {
   actionsRef?: MutableRefObject<{ save: () => void } | null>;
   initialSimulationId?: string | null;
-  /** Simulação aprovada e sem a permissão de editá-la: nada é gravado daqui. */
+  /** Simulação enviada ou aprovada e sem a permissão de editá-la: nada é gravado daqui. */
   somenteLeitura?: boolean;
+  /** Avisa o wizard que a simulação acabou de ser enviada, para ele travar a edição na hora. */
+  onEnviada?: () => void;
 }
 
-export function SummaryStep({ actionsRef, initialSimulationId, somenteLeitura = false }: SummaryStepProps) {
+export function SummaryStep({ actionsRef, initialSimulationId, somenteLeitura = false, onEnviada }: SummaryStepProps) {
   const navigate = useNavigate();
   const { toast } = useToast();
   const { state, dispatch, togglePresentationMode } = useProposal();
@@ -184,8 +186,8 @@ export function SummaryStep({ actionsRef, initialSimulationId, somenteLeitura = 
   const handleSaveSimulation = async () => {
     if (somenteLeitura) {
       toast({
-        title: 'Simulação aprovada',
-        description: 'Uma simulação aprovada não pode ser alterada. Duplique-a em Meus Registros para criar uma nova versão.',
+        title: 'Simulação bloqueada',
+        description: 'Uma simulação enviada para aprovação ou aprovada não pode ser alterada. Se foi aprovada, duplique-a em Meus Registros para criar uma nova versão.',
         variant: 'destructive',
       });
       return;
@@ -257,12 +259,12 @@ export function SummaryStep({ actionsRef, initialSimulationId, somenteLeitura = 
       if (import.meta.env.DEV) {
         console.error('Error saving simulation:', error);
       }
-      // O banco recusa edição de simulação aprovada (42501) com mensagem própria.
+      // O banco recusa edição de simulação enviada ou aprovada (42501) com mensagem própria.
       const bloqueadaPeloBanco = (error as any)?.code === '42501';
       toast({
-        title: bloqueadaPeloBanco ? 'Simulação aprovada' : 'Erro ao salvar',
+        title: bloqueadaPeloBanco ? 'Simulação bloqueada' : 'Erro ao salvar',
         description: bloqueadaPeloBanco
-          ? 'Uma simulação aprovada não pode ser alterada. Duplique-a em Meus Registros para criar uma nova versão.'
+          ? 'Uma simulação enviada para aprovação ou aprovada não pode ser alterada. Se foi aprovada, duplique-a em Meus Registros para criar uma nova versão.'
           : 'Não foi possível salvar a simulação. Tente novamente.',
         variant: 'destructive',
       });
@@ -294,6 +296,7 @@ export function SummaryStep({ actionsRef, initialSimulationId, somenteLeitura = 
         .eq('id', savedSimulationId);
       if (error) throw error;
       setSentForApproval(true);
+      onEnviada?.();
       toast({ title: 'Enviado para aprovação!', description: 'A simulação foi enviada e aguarda revisão.' });
     } catch {
       toast({ title: 'Erro', description: 'Não foi possível enviar para aprovação.', variant: 'destructive' });

@@ -511,7 +511,7 @@ describe('simulação aprovada não pode ser editada por quem não tem permissã
   it('o wizard fica somente leitura e o Resumo recusa salvar', () => {
     const wizard = readFileSync(join(process.cwd(), 'src/components/wizard/ProposalWizard.tsx'), 'utf-8');
     const resumo = readFileSync(join(process.cwd(), 'src/components/wizard/steps/SummaryStep.tsx'), 'utf-8');
-    expect(wizard).toContain("statusSalvo === 'aprovada' && !can('simulacoes.editar_aprovada')");
+    expect(wizard).toContain("(statusSalvo === 'aprovada' || statusSalvo === 'aguardando_aprovacao') && !can('simulacoes.editar_aprovada')");
     expect(wizard).toContain('<fieldset disabled');
     expect(wizard).toContain('somenteLeitura={somenteLeitura}');
     expect(resumo).toMatch(/if \(somenteLeitura\) \{[\s\S]{0,300}return;/);

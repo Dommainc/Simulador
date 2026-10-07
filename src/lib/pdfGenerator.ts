@@ -317,7 +317,20 @@ function renderCover(doc: jsPDF, data: PdfData, a: Assets): { y: number; onCover
   card('Dados do Imóvel', 76);
   field('Empreendimento:', property.empreendimento_name || '—', CX[0], y + 44, 130);
   field('Bloco / Unidade:', `${property.block || '—'} / ${property.unit || '—'}`, CX[1], y + 44, 140);
+  // A prévia da tela de Aprovações entrega dados_completos como estão, sem
+  // `modalidade` na raiz — nesse caso ela só existe dentro de simulation_params.
+  const modalidade = data.modalidade || (data as any).simulation_params?.modalidade || '';
+  field('Modalidade:', modalidade || '—', CX[2], y + 44, 150);
   y += 76 + 15;
+
+  // Dados do intermediador
+  const inter = data.intermediary ?? {};
+  card('Dados do Intermediador', 106);
+  field('Corretor:', inter.corretor_name || '—', CX[0], y + 44, 130);
+  field('Gerente:', inter.manager_name || '—', CX[1], y + 44, 140);
+  field('Coordenador:', inter.coordinator_name || '—', CX[2], y + 44, 150);
+  field('CCA:', inter.cca_company_name || '—', CX[0], y + 74, 400);
+  y += 106 + 15;
 
   // Limites
   card('Limites de Comprometimento', 76);

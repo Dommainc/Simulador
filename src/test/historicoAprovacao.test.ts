@@ -143,3 +143,24 @@ describe('tela do histórico de aprovação', () => {
     }
   });
 });
+
+describe('coluna "Enviado por" na tela de Aprovações', () => {
+  const aprovacoes = ler('src/pages/Aprovacoes.tsx');
+
+  it('tem a coluna antes de "Enviado em" e mostra "—" quando não há nome', () => {
+    expect(aprovacoes).toContain('<TableHead>Enviado por</TableHead>');
+    expect(aprovacoes.indexOf('Enviado por</TableHead>')).toBeLessThan(aprovacoes.indexOf('Enviado em</TableHead>'));
+    expect(aprovacoes).toContain("remetentes[sim.id] || '—'");
+  });
+
+  it('usa o autor do evento "enviada" e, sem ele, o dono da simulação', () => {
+    expect(aprovacoes).toContain(".eq('evento', 'enviada')");
+    expect(aprovacoes).toContain(".from('profiles').select('user_id, full_name')");
+    expect(aprovacoes).toContain('doHistorico.get(s.id) ?? nomeDoDono.get(s.user_id)');
+  });
+
+  it('falha ao buscar nomes não derruba a lista de aprovação', () => {
+    const [carregar] = aprovacoes.split('const carregarRemetentes')[1].split('const fetchSimulacoes');
+    expect(carregar).toMatch(/catch\s*\{/);
+  });
+});

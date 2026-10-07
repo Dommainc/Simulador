@@ -57,6 +57,8 @@ const Aprovacoes = () => {
   const { toast } = useToast();
   const [simulacoes, setSimulacoes] = useState<SimulacaoPendente[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  // Quem enviou cada simulação para aprovação (id da simulação → nome).
+  const [remetentes, setRemetentes] = useState<Record<string, string>>({});
 
   // Approve dialog
   const [approveTarget, setApproveTarget] = useState<string | null>(null);
@@ -70,6 +72,42 @@ const Aprovacoes = () => {
   const [search, setSearch] = useState('');
   const [filterEmp, setFilterEmp] = useState('');
 
+  // Quem enviou: o autor do evento "enviada" no histórico, quando a pessoa pode
+  // lê-lo (inclui quem enviou por outra pessoa, pelo painel); senão, o dono da
+  // simulação, que é quem envia pelo caminho normal — as enviadas antes do
+  // histórico existir só têm essa informação. Falha aqui nunca derruba a lista.
+  const carregarRemetentes = async (pendentes: SimulacaoPendente[]) => {
+    if (pendentes.length === 0) return;
+    try {
+      const ids = pendentes.map((s) => s.id);
+      const donos = [...new Set(pendentes.map((s) => s.user_id).filter(Boolean))];
+      const [{ data: eventos }, { data: perfis }] = await Promise.all([
+        supabase
+          .from('simulacao_historico')
+          .select('simulacao_id, usuario_nome, criado_em')
+          .eq('evento', 'enviada')
+          .in('simulacao_id', ids)
+          .order('criado_em', { ascending: false }),
+        supabase.from('profiles').select('user_id, full_name').in('user_id', donos),
+      ]);
+
+      const nomeDoDono = new Map((perfis ?? []).map((p) => [p.user_id, p.full_name]));
+      const doHistorico = new Map<string, string>();
+      for (const e of eventos ?? []) {
+        if (e.usuario_nome && !doHistorico.has(e.simulacao_id)) doHistorico.set(e.simulacao_id, e.usuario_nome);
+      }
+
+      const mapa: Record<string, string> = {};
+      for (const s of pendentes) {
+        const nome = doHistorico.get(s.id) ?? nomeDoDono.get(s.user_id);
+        if (nome) mapa[s.id] = nome;
+      }
+      setRemetentes(mapa);
+    } catch {
+      // Sem nomes a coluna mostra "—"; a lista de aprovação segue funcionando.
+    }
+  };
+
   const fetchSimulacoes = useCallback(async () => {
     try {
       const { data, error } = await supabase
@@ -79,7 +117,9 @@ const Aprovacoes = () => {
         .order('created_at', { ascending: false });
 
       if (error) throw error;
-      setSimulacoes((data as SimulacaoPendente[]) || []);
+      const pendentes = (data as SimulacaoPendente[]) || [];
+      setSimulacoes(pendentes);
+      carregarRemetentes(pendentes);
     } catch {
       toast({ title: 'Erro ao carregar', description: 'Não foi possível carregar as simulações pendentes.', variant: 'destructive', duration: 5000 });
     } finally {
@@ -230,6 +270,7 @@ const Aprovacoes = () => {
                 <TableHead>Cliente</TableHead>
                 <TableHead>Empreendimento</TableHead>
                 <TableHead className="text-right">Valor</TableHead>
+                <TableHead>Enviado por</TableHead>
                 <TableHead>Enviado em</TableHead>
                 <TableHead className="text-right">Ações</TableHead>
               </TableRow>
@@ -240,6 +281,7 @@ const Aprovacoes = () => {
                   <TableCell className="font-medium">{sim.cliente_nome}</TableCell>
                   <TableCell>{sim.empreendimento || '—'}</TableCell>
                   <TableCell className="text-right">{formatCurrency(sim.valor_venda)}</TableCell>
+                  <TableCell>{remetentes[sim.id] || '—'}</TableCell>
                   <TableCell>
                     {format(new Date(sim.created_at), 'dd/MM/yyyy', { locale: ptBR })}
                   </TableCell>

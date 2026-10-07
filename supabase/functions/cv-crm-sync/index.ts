@@ -977,6 +977,57 @@ async function diagnosticarCorretor(
   }, null, 2), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
 }
 
+/**
+ * Estrutura de UM pré-cadastro e de quem o CVCRM aponta como dono — só nomes de
+ * campo e identificadores numéricos, nunca nome, e-mail, CPF ou valores do
+ * cliente. Serve para entender por que a consulta de pré-cadastro nega acesso.
+ */
+async function diagnosticarPreCadastro(corsHeaders: Record<string, string>, id: string) {
+  const r: any = await consultar(`/api/v1/comercial/precadastro/${encodeURIComponent(id)}`);
+  const pre = r?.corpo?.precadastros?.[0] ?? null;
+  const corretor = pre?.corretor ?? null;
+
+  // Só campos que parecem identificador/time, e só se o valor for número ou código curto.
+  const identificadores: Record<string, unknown> = {};
+  if (corretor && typeof corretor === "object") {
+    for (const [chave, valor] of Object.entries(corretor)) {
+      if (/(^|_)(id|codigo|idtime|time|equipe)/i.test(chave) && (typeof valor === "number" || (typeof valor === "string" && valor.length <= 12))) {
+        identificadores[chave] = valor;
+      }
+    }
+  }
+
+  // Mesma extração que cv-crm-lookup usa.
+  const bruto = corretor
+    ? (corretor.id ?? corretor.idcorretor ?? corretor.id_corretor ?? corretor.idCorretor ??
+       corretor.corretor_id ?? corretor.codigo ?? corretor.codigo_corretor ?? null)
+    : null;
+  const idExtraido = bruto === null || bruto === undefined || String(bruto).trim() === "" ? null : String(bruto).trim();
+
+  let timeNoCvcrm: string | null | undefined;
+  let contaNoSimulador: { existe: boolean; idtime: string | null } | null = null;
+  if (idExtraido) {
+    const { corretores } = await buscarTodosCorretores();
+    const achado = corretores.find((c: any) => String(c?.idcorretor) === idExtraido);
+    timeNoCvcrm = achado ? (achado.idtime === null || achado.idtime === undefined ? null : String(achado.idtime)) : undefined;
+
+    const { data: perfil } = await clienteAdmin()
+      .from("profiles").select("cvcrm_idtime").eq("cvcrm_corretor_id", idExtraido).maybeSingle();
+    contaNoSimulador = { existe: !!perfil, idtime: perfil?.cvcrm_idtime ?? null };
+  }
+
+  return new Response(JSON.stringify({
+    statusHttp: r?.status ?? null,
+    encontrado: !!pre,
+    chavesDoPreCadastro: pre ? Object.keys(pre) : null,
+    chavesDoCorretor: corretor && typeof corretor === "object" ? Object.keys(corretor) : (corretor === null ? null : typeof corretor),
+    identificadoresDoCorretor: identificadores,
+    idQueOLookupExtrai: idExtraido,
+    timeDoCorretorNoCvcrm: timeNoCvcrm === undefined ? "corretor nao encontrado na lista" : timeNoCvcrm,
+    contaNoSimulador,
+  }, null, 2), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+}
+
 serve(async (req) => {
   const origin = req.headers.get("origin") ?? "";
   const corsHeaders = getCorsHeaders(origin);
@@ -1010,6 +1061,9 @@ serve(async (req) => {
       }
       if (corpoDaChamada?.action === "diagnosticar-elegibilidade") {
         return await diagnosticarElegibilidade(corsHeaders);
+      }
+      if (corpoDaChamada?.action === "diagnosticar-precadastro" && corpoDaChamada?.id) {
+        return await diagnosticarPreCadastro(corsHeaders, String(corpoDaChamada.id));
       }
       if (corpoDaChamada?.action === "diagnosticar-corretor" && corpoDaChamada?.idcorretor) {
         return await diagnosticarCorretor(

@@ -253,8 +253,11 @@ function renderCover(doc: jsPDF, data: PdfData, a: Assets): { y: number; onCover
   txt(doc, 'b', 38.7, WHITE, 'Proposta', 39, 102);
   txt(doc, 'b', 38.7, WHITE, 'de compra', 39, 142);
   txt(doc, 'r', 12, SUB_COVER, 'Simulação de Fluxo de Pagamento', 39, 165);
-  txt(doc, 'r', 10, WHITE, `Data: ${formatDate(data.simulationDate)}`, 553, 82, 'right');
-  txt(doc, 'r', 10, WHITE, 'Validade: 30 dias', 553, 97, 'right');
+  // Data de emissão do documento (hoje, no fuso de Brasília). `simulationDate`
+  // é a data de INÍCIO do fluxo, que o sistema define como o 1º dia do mês
+  // seguinte — não é a data da proposta.
+  const hoje = new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+  txt(doc, 'r', 10, WHITE, `Data: ${hoje}`, 553, 82, 'right');
 
   let y = 189;
   let onCover = true;

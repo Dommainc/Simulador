@@ -353,7 +353,7 @@ function renderCover(doc: jsPDF, data: PdfData, a: Assets): { y: number; onCover
   // Resumo financeiro
   const rows: [string, string, number][] = [
     ['Banco', data.bank || 'CAIXA', 0],
-    ['Sistema de Amortização', data.amortizationSystem || 'SAC', 0],
+    ['Sistema de Amortização', data.amortizationSystem || (data as any).approval_letter?.amortization_system || 'SAC', 0],
     ['Valor de Avaliação', formatCurrency(summary.appraisalValue || 0), 0],
     ['Valor de Venda', formatCurrency(summary.saleValue), 0],
     ['Valor Final de Venda', formatCurrency(summary.valorFinalVenda ?? Math.max(0, summary.saleValue - (summary.discount || 0))), 0],

@@ -193,6 +193,7 @@ export function CalculationsStep() {
       summary,
       flow: flowForPdf,
       simulationDate: simulation_params.simulation_start_date,
+      amortizationSystem: approval_letter.amortization_system,
       constructionMonths: empreendimento?.constructionMonths || simulation_params.construction_months,
       monthlyIncomeCeiling,
       commitmentPercentage,

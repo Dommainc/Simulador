@@ -216,6 +216,7 @@ export default function AdminSimulacoes() {
         summary:              d.summary || {},
         flow:                 d.flow || [],
         simulationDate:       d.simulation_params?.simulation_start_date || '',
+        amortizationSystem:   d.approval_letter?.amortization_system,
         constructionMonths:   d.simulation_params?.construction_months || 24,
         monthlyIncomeCeiling: d.monthlyIncomeCeiling || 0,
         commitmentPercentage: d.commitmentPercentage || 30,

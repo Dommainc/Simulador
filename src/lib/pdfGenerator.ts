@@ -11,21 +11,21 @@ import poppinsSemiUrl from '@/assets/fonts/Poppins-SemiBold.ttf';
 import poppinsBoldUrl from '@/assets/fonts/Poppins-Bold.ttf';
 
 // ─── Paleta (modelo "Intenção de compra") ───
-type RGB = [number, number, number];
-const NAVY: RGB = [16, 41, 73]; // #102949
+export type RGB = [number, number, number];
+export const NAVY: RGB = [16, 41, 73]; // #102949
 const BLUE: RGB = [13, 86, 173]; // #0D56AD — sublinhados
 const BLUE_D: RGB = [14, 73, 164]; // #0E49A4 — selos / círculos
-const GRAY: RGB = [148, 159, 157]; // rótulos e rodapé
-const TEXT: RGB = [46, 63, 80]; // texto de tabela
-const WHITE: RGB = [255, 255, 255];
+export const GRAY: RGB = [148, 159, 157]; // rótulos e rodapé
+export const TEXT: RGB = [46, 63, 80]; // texto de tabela
+export const WHITE: RGB = [255, 255, 255];
 const PAGE_BG: RGB = [245, 245, 245];
-const ZEBRA: RGB = [244, 249, 249];
-const BORDER: RGB = [231, 237, 239];
+export const ZEBRA: RGB = [244, 249, 249];
+export const BORDER: RGB = [231, 237, 239];
 const PANEL: RGB = [240, 246, 250];
 const PANEL_B: RGB = [197, 220, 237];
 const STEP_ALT: RGB = [237, 245, 251];
 const FIN_BG: RGB = [219, 234, 254];
-const SUB_COVER: RGB = [215, 220, 219];
+export const SUB_COVER: RGB = [215, 220, 219];
 // Gradiente do cabeçalho / rodapé: 0 → #102848, 50% → #084C9F, 100% → #0D57AE (termina em x=479 e segue chapado)
 const G0: RGB = [16, 40, 72];
 const G1: RGB = [8, 76, 159];
@@ -55,12 +55,12 @@ export interface PdfData {
 }
 
 // Unidade: pt (A4 = 595,28 x 841,89)
-const PW = 595.28;
-const PH = 841.89;
+export const PW = 595.28;
+export const PH = 841.89;
 const GRAD_W = 479;
-const CARD_X = 60;
-const CARD_W = 475;
-const CONTENT_BOTTOM = 738;
+export const CARD_X = 60;
+export const CARD_W = 475;
+export const CONTENT_BOTTOM = 738;
 
 type FontKey = 'r' | 's' | 'b';
 const FAMILY: Record<FontKey, string> = { r: 'PoppinsR', s: 'PoppinsS', b: 'PoppinsB' };
@@ -74,7 +74,7 @@ async function fetchBase64(url: string): Promise<string> {
   return btoa(bin);
 }
 
-async function loadImageAsBase64(url: string): Promise<string> {
+export async function loadImageAsBase64(url: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
@@ -90,7 +90,7 @@ async function loadImageAsBase64(url: string): Promise<string> {
   });
 }
 
-async function registerFonts(doc: jsPDF) {
+export async function registerFonts(doc: jsPDF) {
   const list: [string, FontKey, string][] = [
     [poppinsRegularUrl, 'r', 'Poppins-Regular.ttf'],
     [poppinsSemiUrl, 's', 'Poppins-SemiBold.ttf'],
@@ -103,7 +103,7 @@ async function registerFonts(doc: jsPDF) {
 }
 
 // ─── Primitivas ───
-function txt(
+export function txt(
   doc: jsPDF, font: FontKey, size: number, color: RGB, s: string, x: number, y: number,
   align: 'left' | 'center' | 'right' = 'left',
 ) {
@@ -123,7 +123,7 @@ function wrap(doc: jsPDF, font: FontKey, size: number, s: string, w: number): st
   return doc.splitTextToSize(s, w) as string[];
 }
 
-function fit(doc: jsPDF, font: FontKey, size: number, s: string, maxW: number): { s: string; size: number } {
+export function fit(doc: jsPDF, font: FontKey, size: number, s: string, maxW: number): { s: string; size: number } {
   let sz = size;
   setF(doc, font, sz);
   while (doc.getTextWidth(s) > maxW && sz > 6.5) { sz -= 0.5; setF(doc, font, sz); }
@@ -135,7 +135,7 @@ function fit(doc: jsPDF, font: FontKey, size: number, s: string, maxW: number): 
   return { s, size: sz };
 }
 
-function fillRR(doc: jsPDF, x: number, y: number, w: number, h: number, r: number, fill: RGB, stroke?: RGB, lw = 0.57) {
+export function fillRR(doc: jsPDF, x: number, y: number, w: number, h: number, r: number, fill: RGB, stroke?: RGB, lw = 0.57) {
   doc.setFillColor(...fill);
   if (stroke) {
     doc.setDrawColor(...stroke);
@@ -167,9 +167,9 @@ function formatCPF(cpf: string): string {
   return d.length !== 11 ? cpf : `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`;
 }
 
-interface Assets { logoWide: string; logoSymbol: string; }
+export interface Assets { logoWide: string; logoSymbol: string; }
 
-function pageChrome(doc: jsPDF, a: Assets, headerH: number) {
+export function pageChrome(doc: jsPDF, a: Assets, headerH: number) {
   doc.setFillColor(...PAGE_BG);
   doc.rect(0, 0, PW, PH, 'F');
   doc.setFillColor(...G2);
@@ -189,7 +189,7 @@ function newStdPage(doc: jsPDF, a: Assets) {
   fillRR(doc, CARD_X, 99, CARD_W, 653, 6, WHITE);
 }
 
-function sectionTitle(doc: jsPDF, s: string, x: number, y: number) {
+export function sectionTitle(doc: jsPDF, s: string, x: number, y: number) {
   txt(doc, 'b', 12, NAVY, s, x, y);
   const w = doc.getTextWidth(s);
   doc.setDrawColor(...BLUE);
@@ -197,12 +197,12 @@ function sectionTitle(doc: jsPDF, s: string, x: number, y: number) {
   doc.line(x + 1, y + 3.4, x + w, y + 3.4);
 }
 
-function addFooter(doc: jsPDF, n: number, total: number) {
+export function addFooter(doc: jsPDF, n: number, total: number) {
   txt(doc, 'r', 6, GRAY, 'Este documento não possui validade contratual. Os valores são estimativos e podem variar.', 60, 798);
   txt(doc, 'r', 6, GRAY, `Página ${n} de ${total}`, 535, 798, 'right');
 }
 
-function cardTitle(doc: jsPDF, s: string, x: number, y: number) {
+export function cardTitle(doc: jsPDF, s: string, x: number, y: number) {
   txt(doc, 'b', 12, NAVY, s, x, y);
   const w = doc.getTextWidth(s);
   doc.setDrawColor(...BLUE);
@@ -709,9 +709,14 @@ function renderObservacoes(doc: jsPDF, a: Assets) {
 // ════════════════════════════════════════
 // EXPORT
 // ════════════════════════════════════════
-export async function generatePaymentFlowPdf(data: PdfData, watermark?: boolean): Promise<void> {
+/** Logos do cabeçalho, no formato que pageChrome espera. Compartilhado com os outros PDFs. */
+export async function carregarAssetsPdf(): Promise<Assets> {
   const [logoWide, logoSymbol] = await Promise.all([loadImageAsBase64(logoWideUrl), loadImageAsBase64(logoSymbolUrl)]);
-  const assets: Assets = { logoWide, logoSymbol };
+  return { logoWide, logoSymbol };
+}
+
+export async function generatePaymentFlowPdf(data: PdfData, watermark?: boolean): Promise<void> {
+  const assets = await carregarAssetsPdf();
 
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   await registerFonts(doc);

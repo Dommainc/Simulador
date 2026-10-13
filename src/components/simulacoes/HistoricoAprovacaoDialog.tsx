@@ -15,6 +15,7 @@ interface EventoHistorico {
 
 const EVENTOS: Record<string, { rotulo: string; icone: typeof Send; classe: string }> = {
   enviada: { rotulo: 'Enviada para aprovação', icone: Send, classe: 'text-amber-600 bg-amber-100' },
+  editada: { rotulo: 'Alterada após salvar', icone: FileText, classe: 'text-blue-600 bg-blue-100' },
   aprovada: { rotulo: 'Aprovada', icone: CheckCircle2, classe: 'text-emerald-600 bg-emerald-100' },
   rejeitada: { rotulo: 'Rejeitada', icone: XCircle, classe: 'text-red-600 bg-red-100' },
   voltou_a_rascunho: { rotulo: 'Voltou a rascunho', icone: FileText, classe: 'text-muted-foreground bg-muted' },
@@ -56,7 +57,7 @@ export function HistoricoAprovacaoDialog({ simulacaoId, onClose }: HistoricoApro
     <Dialog open={!!simulacaoId} onOpenChange={(aberto) => { if (!aberto) onClose(); }}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>Histórico de aprovação</DialogTitle>
+          <DialogTitle>Histórico da simulação</DialogTitle>
         </DialogHeader>
 
         {carregando ? (
@@ -85,7 +86,11 @@ export function HistoricoAprovacaoDialog({ simulacaoId, onClose }: HistoricoApro
                       {e.usuario_nome || 'Autor não registrado'} ·{' '}
                       {format(new Date(e.criado_em), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}
                     </p>
-                    {e.motivo && <p className="mt-1 break-words text-xs text-red-700">Motivo: {e.motivo}</p>}
+                    {e.motivo && (
+                      <p className={`mt-1 break-words text-xs ${e.evento === 'editada' ? 'text-muted-foreground' : 'text-red-700'}`}>
+                        {e.evento === 'editada' ? e.motivo : `Motivo: ${e.motivo}`}
+                      </p>
+                    )}
                   </div>
                 </li>
               );

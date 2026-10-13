@@ -26,7 +26,9 @@ import {
   Lock,
   AlertTriangle,
   Send,
+  History,
 } from 'lucide-react';
+import { HistoricoAprovacaoDialog } from '@/components/simulacoes/HistoricoAprovacaoDialog';
 import {
   calculateProSolutoSummary,
   generateIncomeBasedProSolutoFlow,
@@ -52,7 +54,8 @@ export function SummaryStep({ actionsRef, initialSimulationId, somenteLeitura = 
   const navigate = useNavigate();
   const { toast } = useToast();
   const { state, dispatch, togglePresentationMode } = useProposal();
-  const { user } = useAuth();
+  const { user, can } = useAuth();
+  const [historicoAberto, setHistoricoAberto] = useState(false);
   const { setOpen: setSidebarOpen, setOpenMobile } = useSidebar();
   const { proposal, isPresentationMode } = state;
   const { clients, intermediary, property, approval_letter, simulation_params } = proposal;
@@ -321,6 +324,10 @@ export function SummaryStep({ actionsRef, initialSimulationId, somenteLeitura = 
 
   return (
     <div className="space-y-6 animate-fade-in">
+      <HistoricoAprovacaoDialog
+        simulacaoId={historicoAberto ? savedSimulationId : null}
+        onClose={() => setHistoricoAberto(false)}
+      />
       <div className="flex items-center justify-between flex-wrap gap-4">
         <div>
           <h2 className="text-2xl font-semibold text-foreground">Resumo da Proposta</h2>
@@ -360,6 +367,12 @@ export function SummaryStep({ actionsRef, initialSimulationId, somenteLeitura = 
               )}
             </Tooltip>
           </TooltipProvider>
+          {savedSimulationId && can('simulacoes.ver_historico') && (
+            <Button variant="outline" className="gap-2" onClick={() => setHistoricoAberto(true)}>
+              <History className="h-4 w-4" />
+              Histórico
+            </Button>
+          )}
           {sentForApproval ? (
             <Button
               variant="default"

@@ -12,8 +12,9 @@ const ler = (c: string) => readFileSync(join(process.cwd(), c), 'utf-8');
 
 describe('PDF: selo só para simulação aprovada', () => {
   it("painel administrativo e Meu Time geram marca d'água fora do status aprovada", () => {
-    expect(ler('src/pages/admin/AdminSimulacoes.tsx')).toContain("}, s.status !== 'aprovada');");
-    expect(ler('src/pages/GerenteMeuTime.tsx')).toContain("}, s.status !== 'aprovada');");
+    expect(ler('src/pages/admin/AdminSimulacoes.tsx')).toContain("}, s.status !== 'aprovada' && !can('simulacoes.gerenciar_todas'));");
+    expect(ler('src/pages/GerenteMeuTime.tsx')).toContain("}, s.status !== 'aprovada' && !can('simulacoes.gerenciar_todas'));");
+    expect(ler('src/pages/MeusRegistros.tsx')).toContain("|| can('simulacoes.gerenciar_todas')) && simulacao.dados_completos");
   });
 
   it("Cálculos gera sempre a prévia com marca d'água", () => {

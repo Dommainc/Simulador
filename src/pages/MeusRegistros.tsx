@@ -640,7 +640,7 @@ const MeusRegistros = () => {
                               <FileDown className="h-3.5 w-3.5 opacity-60" />
                             </button>
                           )}
-                          {(simulacao.status || 'rascunho') === 'aprovada' && simulacao.dados_completos && (
+                          {((simulacao.status || 'rascunho') === 'aprovada' || can('simulacoes.gerenciar_todas')) && simulacao.dados_completos && (
                             <button
                               className="records-action-btn"
                               onClick={() => handleDownloadPdf(simulacao, false)}

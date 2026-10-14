@@ -204,7 +204,7 @@ export function CalculationsStep() {
       guarantorName: simulation_params.guarantor_name,
       guarantorEmail: simulation_params.guarantor_email,
       modalidade: simulation_params.modalidade,
-    });
+    }, true);
   };
 
   return (

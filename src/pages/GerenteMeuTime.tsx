@@ -28,6 +28,7 @@ interface SimulacaoRow {
   valor_venda: number | null;
   pro_soluto_final: number | null;
   created_at: string;
+  status: string;
   dados_completos: any;
 }
 
@@ -126,7 +127,7 @@ export default function GerenteMeuTime() {
     try {
       const { data } = await supabase
         .from('simulacoes')
-        .select('id, cliente_nome, empreendimento, valor_venda, pro_soluto_final, created_at, dados_completos')
+        .select('id, cliente_nome, empreendimento, valor_venda, pro_soluto_final, created_at, status, dados_completos')
         .eq('user_id', corretor.user_id)
         .order('created_at', { ascending: false });
       setSimulacoes(data || []);
@@ -164,7 +165,7 @@ export default function GerenteMeuTime() {
         guarantorEmail: d.simulation_params?.guarantor_email || '',
         modalidade: d.simulation_params?.modalidade || '',
         simulationId: s.id,
-      });
+      }, s.status !== 'aprovada');
     } catch {
       toast({ title: 'Erro ao gerar PDF', variant: 'destructive' });
     }

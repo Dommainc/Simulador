@@ -228,7 +228,7 @@ export default function AdminSimulacoes() {
         guarantorEmail:       d.simulation_params?.guarantor_email || '',
         modalidade:           d.simulation_params?.modalidade || '',
         simulationId:         s.id,
-      });
+      }, s.status !== 'aprovada');
     } catch {
       toast({ title: 'Erro ao gerar PDF', variant: 'destructive' });
     } finally {

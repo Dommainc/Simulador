@@ -5,3 +5,7 @@ verify_jwt = false
 
 [functions.cv-crm-mapa]
 verify_jwt = false
+# Chamada pelo gatilho do banco (pg_net), sem JWT de usuário. A função confere o
+# segredo x-notificacao-secret e recusa tudo se ele não estiver configurado.
+[functions.notificar-aprovadores]
+verify_jwt = false

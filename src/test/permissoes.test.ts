@@ -301,13 +301,17 @@ describe('admin-users — reset-password manda o e-mail de verdade, pela Microso
   });
 
   it('enviarEmail() autentica na Microsoft por client credentials e chama sendMail do Graph', () => {
-    expect(fn).toContain('grant_type: "client_credentials"');
-    expect(fn).toContain('scope: "https://graph.microsoft.com/.default"');
-    expect(fn).toMatch(/graph\.microsoft\.com\/v1\.0\/users\/\$\{encodeURIComponent\(remetente\)\}\/sendMail/);
+    // O envio mora no módulo compartilhado (usado também por notificar-aprovadores);
+    // admin-users só o importa.
+    expect(fn).toContain('import { enviarEmail } from "../_shared/graph.ts"');
+    const graph = readFileSync(join(process.cwd(), 'supabase/functions/_shared/graph.ts'), 'utf-8');
+    expect(graph).toContain('grant_type: "client_credentials"');
+    expect(graph).toContain('scope: "https://graph.microsoft.com/.default"');
+    expect(graph).toMatch(/graph\.microsoft\.com\/v1\.0\/users\/\$\{encodeURIComponent\(remetente\)\}\/sendMail/);
     // As três credenciais da Microsoft vêm de variável de ambiente — nunca
     // hardcoded no código.
     for (const env of ['AZURE_TENANT_ID', 'AZURE_CLIENT_ID', 'AZURE_CLIENT_SECRET', 'AZURE_SENDER_EMAIL']) {
-      expect(fn).toContain(`Deno.env.get("${env}")`);
+      expect(graph).toContain(`Deno.env.get("${env}")`);
     }
   });
 

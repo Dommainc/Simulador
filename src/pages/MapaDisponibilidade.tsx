@@ -13,6 +13,8 @@ import { supabase } from '@/integrations/supabase/client';
 import { useQueryClient } from '@tanstack/react-query';
 import { exportMapaValoresPdf } from '@/lib/mapaValoresPdf';
 import { unidadesDoMapa } from '@/lib/mapaTabela';
+import { buscarDetalhesUnidades } from '@/lib/mapaDetalhes';
+import { toast } from '@/hooks/use-toast';
 
 export default function MapaDisponibilidade() {
   const { can } = useAuth();
@@ -30,6 +32,7 @@ export default function MapaDisponibilidade() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [unidadeAtiva, setUnidadeAtiva] = useState<MapaUnidade | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [exportando, setExportando] = useState(false);
 
   const { data: empreendimentos = [] } = useEmpreendimentos();
   const { data: mapaRaw, isLoading, error } = useMapaDisponibilidade(selectedId);
@@ -142,14 +145,34 @@ export default function MapaDisponibilidade() {
                       <Button
                         variant="outline"
                         size="sm"
-                        disabled={!mapa || (mapa?.blocos ?? []).flatMap(b => b.unidades).length === 0}
-                        onClick={() => {
-                          // Usa `mapa` (e não `mapaRaw`) para o PDF refletir o que o
-                          // usuário vê na tela — corretor não enxerga status bloqueada.
-                          exportMapaValoresPdf(empNome, unidadesDoMapa(mapa, valores));
+                        disabled={exportando || !mapa || (mapa?.blocos ?? []).flatMap(b => b.unidades).length === 0}
+                        onClick={async () => {
+                          if (!mapa || !selectedId) return;
+                          setExportando(true);
+                          try {
+                            // Antes de gerar, busca no CV CRM área privativa, vagas, tipologia e
+                            // pavimento de cada unidade — a lista do mapa não traz esses dados.
+                            // Usa `mapa` (e não `mapaRaw`): corretor não enxerga status bloqueada.
+                            const ids = mapa.blocos.flatMap((b) => b.unidades.map((u) => u.id)).filter((id) => id != null) as (string | number)[];
+                            const { detalhes, falhas } = await buscarDetalhesUnidades(selectedId, ids);
+                            if (falhas > 0) {
+                              toast({
+                                title: 'Algumas unidades sem dados do CV',
+                                description: `${falhas} unidade(s) não puderam ser consultadas no CV CRM e saem com "—" no PDF.`,
+                                variant: 'destructive',
+                              });
+                            }
+                            await exportMapaValoresPdf(empNome, unidadesDoMapa(mapa, valores, detalhes));
+                          } catch {
+                            toast({ title: 'Erro ao gerar o PDF', description: 'Não foi possível gerar a tabela. Tente novamente.', variant: 'destructive' });
+                          } finally {
+                            setExportando(false);
+                          }
                         }}
                       >
-                        <FileDown className="h-4 w-4 mr-1" /> Exportar PDF
+                        {exportando
+                          ? <><Loader2 className="h-4 w-4 mr-1 animate-spin" /> Buscando dados no CV...</>
+                          : <><FileDown className="h-4 w-4 mr-1" /> Exportar PDF</>}
                       </Button>
                     )}
                     {podeEditarValores && (

@@ -1,5 +1,6 @@
 import type { MapaEmpreendimento, MapaUnidade, UnidadeStatus } from '@/types/mapa';
 import type { ValoresMap } from '@/hooks/useMapaDisponibilidade';
+import type { DetalheUnidade } from '@/lib/mapaDetalhes';
 
 /**
  * Unidade do mapa com os dados que a Tabela de Valores (PDF) mostra.
@@ -44,17 +45,21 @@ const numOuNull = (...vs: (number | null | undefined)[]) => {
   return null;
 };
 
-function completar(u: MapaUnidade, valores: ValoresMap): UnidadeCompleta {
+/** Detalhes do CV CRM (buscados ao exportar), por id da unidade. Têm prioridade sobre os demais. */
+export type DetalhesPorId = Record<string, DetalheUnidade>;
+
+function completar(u: MapaUnidade, valores: ValoresMap, detalhes?: DetalhesPorId): UnidadeCompleta {
   const v = valores[`${u.bloco}::${u.unidade}`];
-  const areaPrivativa = numOuNull(v?.area_privativa, u.area_privativa);
-  const vagasValor = v?.vagas ?? u.vagas;
+  const d = u.id != null ? detalhes?.[String(u.id)] : undefined;
+  const areaPrivativa = numOuNull(d?.areaPrivativa, v?.area_privativa, u.area_privativa);
+  const vagasValor = d?.vagas ?? v?.vagas ?? u.vagas;
   const valorVenda = v?.valor_venda ?? null;
   return {
     bloco: u.bloco,
     unidade: u.unidade,
     status: u.status,
-    pavimento: pavimentoDaUnidade(u.unidade, u.raw),
-    tipologia: v?.tipo || u.tipo || null,
+    pavimento: d?.pavimento || pavimentoDaUnidade(u.unidade, u.raw),
+    tipologia: d?.tipologia || v?.tipo || u.tipo || null,
     areaPrivativa,
     vagas: vagasValor != null && !Number.isNaN(vagasValor) ? vagasValor : null,
     valorVenda,
@@ -64,8 +69,12 @@ function completar(u: MapaUnidade, valores: ValoresMap): UnidadeCompleta {
 }
 
 /** Todas as unidades do mapa, em ordem de bloco e unidade, com valores e atributos. */
-export function unidadesDoMapa(mapa: MapaEmpreendimento | null | undefined, valores: ValoresMap): UnidadeCompleta[] {
-  const lista = (mapa?.blocos ?? []).flatMap((b) => b.unidades.map((u) => completar(u, valores)));
+export function unidadesDoMapa(
+  mapa: MapaEmpreendimento | null | undefined,
+  valores: ValoresMap,
+  detalhes?: DetalhesPorId,
+): UnidadeCompleta[] {
+  const lista = (mapa?.blocos ?? []).flatMap((b) => b.unidades.map((u) => completar(u, valores, detalhes)));
   return lista.sort((a, b) =>
     a.bloco.localeCompare(b.bloco, 'pt-BR', { numeric: true }) ||
     a.unidade.localeCompare(b.unidade, 'pt-BR', { numeric: true }),

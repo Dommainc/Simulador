@@ -551,6 +551,7 @@ export type Database = {
           full_name: string
           id: string
           is_aprovador: boolean
+          recebe_aviso_aprovacao: boolean
           is_blocked: boolean
           phone: string | null
           updated_at: string
@@ -566,6 +567,7 @@ export type Database = {
           full_name: string
           id?: string
           is_aprovador?: boolean
+          recebe_aviso_aprovacao?: boolean
           is_blocked?: boolean
           phone?: string | null
           updated_at?: string
@@ -581,6 +583,7 @@ export type Database = {
           full_name?: string
           id?: string
           is_aprovador?: boolean
+          recebe_aviso_aprovacao?: boolean
           is_blocked?: boolean
           phone?: string | null
           updated_at?: string

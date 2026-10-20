@@ -167,3 +167,49 @@ describe('migração notificacao_config (interruptores)', () => {
     expect(sql).not.toMatch(/[0-9a-f]{40,}/);
   });
 });
+
+describe('aviso por usuário (migração 20261023 e painel de Usuários)', () => {
+  const sql = ler('supabase/migrations/20261023_aviso_por_usuario.sql');
+  const painel = ler('src/pages/admin/AdminUsuarios.tsx');
+
+  it('a coluna nasce ligada: quem já aprova continua recebendo', () => {
+    expect(sql).toContain('ADD COLUMN IF NOT EXISTS recebe_aviso_aprovacao BOOLEAN NOT NULL DEFAULT TRUE');
+    expect(sql).toContain('destinatários mudaram');
+  });
+
+  it('a opção só restringe: continua exigindo poder aprovar', () => {
+    expect(sql).toContain('p.recebe_aviso_aprovacao = TRUE');
+    expect(sql).toContain("pp.permissao = 'simulacoes.aprovar'");
+    expect(sql).toContain('p.is_aprovador = TRUE');
+  });
+
+  it('só quem gerencia usuários altera a coluna (entra na guarda de colunas de acesso)', () => {
+    const guarda = sql.slice(sql.indexOf('FUNCTION public.protege_colunas_de_acesso()'), sql.indexOf('-- 3. Quem recebe'));
+    expect(guarda).toContain('NEW.recebe_aviso_aprovacao IS DISTINCT FROM OLD.recebe_aviso_aprovacao');
+    expect(guarda).toContain("has_permission(auth.uid(), 'usuarios.gerenciar')");
+    // as colunas que já eram protegidas continuam sendo
+    for (const coluna of ['email', 'is_blocked', 'is_aprovador', 'cvcrm_corretor_id', 'cvcrm_idtime', 'cvcrm_time_nome']) {
+      expect(guarda).toContain(`NEW.${coluna}`);
+    }
+  });
+
+  it('a lista de e-mails segue fechada para RPC', () => {
+    expect(sql).toMatch(/REVOKE EXECUTE ON FUNCTION public\.aprovadores_da_simulacao\(UUID\) FROM PUBLIC, anon, authenticated/);
+  });
+
+  it('o painel mostra a opção só para quem pode aprovar e confere linhas alteradas', () => {
+    expect(painel).toContain('recebe_aviso_aprovacao');
+    expect(painel).toContain("permissoes.has('simulacoes.aprovar')");
+    expect(painel).toContain('podeAprovarConta(user)');
+    expect(painel).toContain('Aviso por e-mail');
+    const inicio = painel.indexOf('async function toggleAviso');
+    const toggle = painel.slice(inicio, painel.indexOf('setSalvandoAviso(null);', inicio));
+    expect(toggle).toContain('atualizados.length === 0');
+  });
+
+  it('os tipos do banco conhecem a coluna', () => {
+    const tipos = ler('src/integrations/supabase/types.ts');
+    expect((tipos.match(/recebe_aviso_aprovacao/g) ?? []).length).toBe(3);
+  });
+});
+

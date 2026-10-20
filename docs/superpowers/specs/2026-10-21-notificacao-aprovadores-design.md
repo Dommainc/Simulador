@@ -25,14 +25,20 @@ Nada disso impede o envio da simulação: o gatilho captura qualquer erro e o tr
 - `aprovadores_da_simulacao()` lista e-mails e tem `EXECUTE` revogado de `PUBLIC`, `anon` e `authenticated`.
 - O texto do e-mail escapa HTML (nome do cliente não injeta marcação).
 
-## Operação
-Os interruptores ficam na tabela `notificacoes_config` (valem na hora; `ALTER DATABASE` só valeria para conexões novas, por isso não é usado).
+## Quem recebe: opção no cadastro do usuário
+Cada usuário tem `profiles.recebe_aviso_aprovacao` (padrão ligado), editável no **Painel → Usuários**, coluna **Aviso por e-mail**. A opção aparece só para quem pode aprovar (perfil com "Aprovar e rejeitar" ou marcado como Aprovador); para os demais mostra um traço.
 
+- A opção **só restringe**: quem não pode aprovar não recebe mesmo com ela ligada.
+- Só quem gerencia usuários altera a coluna (ela entra na guarda `protege_colunas_de_acesso`); um usuário comum não liga nem desliga o aviso pela API.
+- O autor da simulação nunca recebe o próprio aviso: para testar, envie a simulação de uma conta diferente da que recebe.
+
+## Operação (interruptores de emergência)
+Ficam na tabela `notificacoes_config` (valem na hora; `ALTER DATABASE` só valeria para conexões novas, por isso não é usado).
+
+- **Pausar tudo:** `INSERT INTO notificacoes_config (chave, valor) VALUES ('pausado', 'on');` — os avisos continuam sendo gravados como `pendente`, mas nenhum e-mail sai. Voltar: `DELETE FROM notificacoes_config WHERE chave = 'pausado';`
 - **Modo de teste (só alguns e-mails):** `INSERT INTO notificacoes_config (chave, valor) VALUES ('somente_email', 'fulano@x.com');` — aceita vários separados por vírgula. Desligar: `DELETE FROM notificacoes_config WHERE chave = 'somente_email';`
-- **Pausar tudo:** `INSERT INTO notificacoes_config (chave, valor) VALUES ('pausado', 'on');` — os avisos continuam sendo gravados como `pendente`, mas nenhum e-mail sai. Voltar: `DELETE ... WHERE chave = 'pausado';`
 - **Conferir envios:** `SELECT * FROM notificacoes_email ORDER BY criado_em DESC;` (como Administrador).
 - **Reprocessar pendentes:** chamar a função de novo para a simulação (envia só as `pendente`).
-- O autor da simulação nunca recebe o próprio aviso: para testar, envie a simulação de uma conta diferente da que recebe.
 
 ## Verificação feita
 - Ensaio da migração com ROLLBACK, sem resíduo; depois aplicada.

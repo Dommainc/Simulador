@@ -49,6 +49,8 @@ interface UserRow {
    * pode_aprovar() na migration da etapa 3.
    */
   is_aprovador: boolean;
+  /** Recebe o e-mail de simulação enviada para aprovação. Só vale para quem pode aprovar. */
+  recebe_aviso_aprovacao: boolean;
   /** Time no CVCRM. Define quais simulações e pré-cadastros quem acompanha time enxerga. */
   cvcrm_idtime: string | null;
   cvcrm_time_nome: string | null;
@@ -105,6 +107,7 @@ export default function AdminUsuarios() {
   const [togglingUserId, setTogglingUserId] = useState<string | null>(null);
   const [salvandoPerfil, setSalvandoPerfil] = useState<string | null>(null);
   const [salvandoAprovador, setSalvandoAprovador] = useState<string | null>(null);
+  const [salvandoAviso, setSalvandoAviso] = useState<string | null>(null);
   const [timesCvcrm, setTimesCvcrm] = useState<{ idtime: string; nome: string; corretores: number }[]>([]);
   const [carregandoTimes, setCarregandoTimes] = useState(false);
   const [salvandoTime, setSalvandoTime] = useState<string | null>(null);
@@ -119,7 +122,7 @@ export default function AdminUsuarios() {
       const [contas, vinculos, perfisRes, concessoes, catalogo] = await Promise.all([
         supabase
           .from('profiles')
-          .select('user_id, full_name, email, created_at, is_blocked, is_aprovador, cvcrm_idtime, cvcrm_time_nome')
+          .select('user_id, full_name, email, created_at, is_blocked, is_aprovador, recebe_aviso_aprovacao, cvcrm_idtime, cvcrm_time_nome')
           .order('full_name'),
         supabase.from('usuario_perfil').select('user_id, perfil_id'),
         supabase.from('perfis_acesso').select('id, nome, permissoes_fixas'),
@@ -150,6 +153,7 @@ export default function AdminUsuarios() {
           is_blocked: p.is_blocked ?? false,
           perfil_id: perfilDe.get(p.user_id) ?? null,
           is_aprovador: p.is_aprovador ?? false,
+          recebe_aviso_aprovacao: p.recebe_aviso_aprovacao ?? true,
           cvcrm_idtime: p.cvcrm_idtime ?? null,
           cvcrm_time_nome: p.cvcrm_time_nome ?? null,
         }))
@@ -316,6 +320,39 @@ export default function AdminUsuarios() {
       toast({ title: 'Erro', description: getUserFriendlyError(error), variant: 'destructive' });
     } finally {
       setSalvandoAprovador(null);
+    }
+  }
+
+  /**
+   * Quem pode aprovar: pelo perfil ('simulacoes.aprovar') ou pela marcação
+   * individual de Aprovador. É a mesma regra que o banco usa para escolher quem
+   * recebe o e-mail — a opção de aviso só faz sentido para essas pessoas.
+   */
+  function podeAprovarConta(u: UserRow): boolean {
+    return u.is_aprovador || (!!u.perfil_id && !!perfis.get(u.perfil_id)?.permissoes.has('simulacoes.aprovar'));
+  }
+
+  /** Liga ou desliga o e-mail de "simulação enviada para aprovação" desta pessoa. */
+  async function toggleAviso(userId: string, novoValor: boolean) {
+    setSalvandoAviso(userId);
+    try {
+      // Confere linhas afetadas: UPDATE barrado por RLS casa com zero linhas e
+      // não gera erro, o que faria a tela confirmar um salvamento que não houve.
+      const { data: atualizados, error } = await supabase
+        .from('profiles')
+        .update({ recebe_aviso_aprovacao: novoValor })
+        .eq('user_id', userId)
+        .select('user_id');
+      if (error) throw error;
+      if (!atualizados || atualizados.length === 0) {
+        throw new Error('Nenhum registro foi alterado — verifique se sua conta tem permissão para gerenciar usuários.');
+      }
+      setUsers((prev) => prev.map((u) => (u.user_id === userId ? { ...u, recebe_aviso_aprovacao: novoValor } : u)));
+      toast({ title: novoValor ? 'Passou a receber o aviso por e-mail' : 'Deixou de receber o aviso por e-mail' });
+    } catch (error: any) {
+      toast({ title: 'Erro', description: getUserFriendlyError(error), variant: 'destructive' });
+    } finally {
+      setSalvandoAviso(null);
     }
   }
 
@@ -548,6 +585,7 @@ export default function AdminUsuarios() {
                 <TableHead className="font-semibold">Status</TableHead>
                 <TableHead className="font-semibold">Time no CVCRM</TableHead>
                 <TableHead className="font-semibold">Aprovador</TableHead>
+                <TableHead className="font-semibold">Aviso por e-mail</TableHead>
                 <TableHead className="font-semibold">Cadastro</TableHead>
                 <TableHead className="text-right font-semibold">Ações</TableHead>
               </TableRow>
@@ -555,7 +593,7 @@ export default function AdminUsuarios() {
             <TableBody>
               {users.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="text-center py-12 text-muted-foreground">
+                  <TableCell colSpan={9} className="text-center py-12 text-muted-foreground">
                     <Users className="h-8 w-8 mx-auto mb-2 opacity-30" />
                     Nenhum usuário cadastrado
                   </TableCell>
@@ -645,6 +683,24 @@ export default function AdminUsuarios() {
                       aria-label="Aprovador"
                       title="Aprova mesmo que o perfil não conceda, sem mudar o perfil da pessoa"
                     />
+                  </TableCell>
+                  <TableCell>
+                    {podeAprovarConta(user) ? (
+                      <Switch
+                        checked={user.recebe_aviso_aprovacao}
+                        onCheckedChange={(v) => toggleAviso(user.user_id, v)}
+                        disabled={salvandoAviso === user.user_id}
+                        aria-label="Receber e-mail quando uma simulação for enviada para aprovação"
+                        title="Recebe um e-mail quando uma simulação é enviada para aprovação"
+                      />
+                    ) : (
+                      <span
+                        className="text-xs text-muted-foreground"
+                        title="Só quem pode aprovar recebe o aviso. Dê a permissão de aprovar ou marque como Aprovador."
+                      >
+                        —
+                      </span>
+                    )}
                   </TableCell>
                   <TableCell className="text-sm text-muted-foreground">
                     {format(new Date(user.created_at), 'dd/MM/yyyy', { locale: ptBR })}

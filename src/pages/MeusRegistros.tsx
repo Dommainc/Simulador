@@ -33,13 +33,17 @@ import {
 } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
-import { Loader2, Eye, FileText, PlusCircle, Trash2, PenLine, Copy, FileDown, Search, DollarSign, CheckCircle2, XCircle, Filter, Building, Map, Send, History } from 'lucide-react';
+import { Loader2, Eye, FileText, PlusCircle, Trash2, PenLine, Copy, FileDown, Search, DollarSign, CheckCircle2, XCircle, Filter, FilterX, Building, Map, Send, History } from 'lucide-react';
 import { HistoricoAprovacaoDialog } from '@/components/simulacoes/HistoricoAprovacaoDialog';
 import { format } from 'date-fns';
 import { calculateTotalFamilyIncome } from '@/lib/calculations';
 import { ptBR } from 'date-fns/locale';
 import { useToast } from '@/hooks/use-toast';
 import { patchAprovar, patchRejeitar, patchEnviarParaAprovacao } from '@/lib/simulacaoStatus';
+import {
+  FILTROS_VAZIOS, ROTULO_STATUS, contarFiltrosAtivos, filtrarRegistros,
+  type FiltrosRegistros, type StatusFiltro,
+} from '@/lib/filtrosRegistros';
 
 interface SimulacaoRecord {
   id: string;
@@ -91,8 +95,8 @@ const MeusRegistros = () => {
   const [rejectTarget, setRejectTarget] = useState<string | null>(null);
   const [motivoRejeicao, setMotivoRejeicao] = useState('');
   const [rejectLoading, setRejectLoading] = useState(false);
-  const [search, setSearch] = useState('');
-  const [filterEmp, setFilterEmp] = useState('');
+  const [filtros, setFiltros] = useState<FiltrosRegistros>(FILTROS_VAZIOS);
+  const atualizarFiltros = (parcial: Partial<FiltrosRegistros>) => setFiltros((anterior) => ({ ...anterior, ...parcial }));
   // Descarta respostas de requisições antigas (o papel do usuário carrega de forma
   // assíncrona e dispara um segundo fetch; sem isso a resposta antiga pode chegar por último)
   const requestSeq = useRef(0);
@@ -353,15 +357,18 @@ const MeusRegistros = () => {
     return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
   };
 
-  const filtered = simulacoes.filter(s => {
-    const matchSearch = !search ||
-      s.cliente_nome.toLowerCase().includes(search.toLowerCase()) ||
-      (s.empreendimento || '').toLowerCase().includes(search.toLowerCase());
-    const matchEmp = !filterEmp || filterEmp === 'all' || s.empreendimento === filterEmp;
-    return matchSearch && matchEmp;
+  const filtered = filtrarRegistros(simulacoes, filtros, {
+    nomeCorretor: corretorNames,
+    imobiliariaPorSimulacao: corretorImob,
   });
+  const filtrosAtivos = contarFiltrosAtivos(filtros);
 
   const empreendimentosUnicos = [...new Set(simulacoes.map(s => s.empreendimento).filter(Boolean))] as string[];
+  // Corretor e imobiliária só fazem sentido para quem vê simulações de outras pessoas.
+  const corretoresUnicos = [...new Set(simulacoes.map(s => s.user_id))]
+    .map((id) => ({ id, nome: corretorNames[id] || '—' }))
+    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  const imobiliariasUnicas = [...new Set(Object.values(corretorImob))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
 
   // Metrics
   const totalVolume = simulacoes.reduce((s, sim) => s + (sim.valor_venda || 0), 0);
@@ -464,13 +471,13 @@ const MeusRegistros = () => {
                 <div className="relative">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
-                    placeholder="Buscar por cliente ou empreendimento..."
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    className="pl-9 w-full sm:w-[260px]"
+                    placeholder={veEquipe ? 'Buscar por cliente, CPF, unidade ou corretor...' : 'Buscar por cliente, CPF ou unidade...'}
+                    value={filtros.busca}
+                    onChange={(e) => atualizarFiltros({ busca: e.target.value })}
+                    className="pl-9 w-full sm:w-[320px]"
                   />
                 </div>
-                <Select value={filterEmp} onValueChange={setFilterEmp}>
+                <Select value={filtros.empreendimento} onValueChange={(v) => atualizarFiltros({ empreendimento: v })}>
                   <SelectTrigger className="w-full sm:w-[200px]">
                     <div className="flex items-center gap-2">
                       <Filter className="h-3.5 w-3.5 text-muted-foreground" />
@@ -478,12 +485,113 @@ const MeusRegistros = () => {
                     </div>
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">Todos</SelectItem>
+                    <SelectItem value="todos">Todos os empreendimentos</SelectItem>
                     {empreendimentosUnicos.map(emp => (
                       <SelectItem key={emp} value={emp}>{emp}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
+              </div>
+            </div>
+
+            {/* Mais filtros */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 px-5 py-4 border-b bg-muted/20">
+              <div className="space-y-1">
+                <label className="text-[11px] uppercase tracking-wider text-muted-foreground">Status</label>
+                <Select value={filtros.status} onValueChange={(v) => atualizarFiltros({ status: v as StatusFiltro })}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="todos">Todos os status</SelectItem>
+                    {(Object.keys(ROTULO_STATUS) as Exclude<StatusFiltro, 'todos'>[]).map((st) => (
+                      <SelectItem key={st} value={st}>{ROTULO_STATUS[st]}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] uppercase tracking-wider text-muted-foreground">Criada entre</label>
+                <div className="flex items-center gap-2">
+                  <Input
+                    type="date"
+                    aria-label="Criada a partir de"
+                    value={filtros.de}
+                    max={filtros.ate || undefined}
+                    onChange={(e) => atualizarFiltros({ de: e.target.value })}
+                  />
+                  <span className="text-xs text-muted-foreground">e</span>
+                  <Input
+                    type="date"
+                    aria-label="Criada até"
+                    value={filtros.ate}
+                    min={filtros.de || undefined}
+                    onChange={(e) => atualizarFiltros({ ate: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              {veEquipe && (
+                <div className="space-y-1">
+                  <label className="text-[11px] uppercase tracking-wider text-muted-foreground">Corretor</label>
+                  <Select value={filtros.corretor} onValueChange={(v) => atualizarFiltros({ corretor: v })}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="todos">Todos os corretores</SelectItem>
+                      {corretoresUnicos.map((c) => (
+                        <SelectItem key={c.id} value={c.id}>{c.nome}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+
+              {veEquipe && (
+                <div className="space-y-1">
+                  <label className="text-[11px] uppercase tracking-wider text-muted-foreground">Imobiliária</label>
+                  <Select value={filtros.imobiliaria} onValueChange={(v) => atualizarFiltros({ imobiliaria: v })}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="todos">Todas as imobiliárias</SelectItem>
+                      {imobiliariasUnicas.map((nome) => (
+                        <SelectItem key={nome} value={nome}>{nome}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <label className="text-[11px] uppercase tracking-wider text-muted-foreground">Valor de venda (R$)</label>
+                <div className="flex items-center gap-2">
+                  <Input
+                    inputMode="decimal"
+                    placeholder="mínimo"
+                    aria-label="Valor de venda mínimo"
+                    value={filtros.valorMin}
+                    onChange={(e) => atualizarFiltros({ valorMin: e.target.value })}
+                  />
+                  <span className="text-xs text-muted-foreground">a</span>
+                  <Input
+                    inputMode="decimal"
+                    placeholder="máximo"
+                    aria-label="Valor de venda máximo"
+                    value={filtros.valorMax}
+                    onChange={(e) => atualizarFiltros({ valorMax: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-end">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="gap-1.5"
+                  disabled={filtrosAtivos === 0}
+                  onClick={() => setFiltros(FILTROS_VAZIOS)}
+                >
+                  <FilterX className="h-4 w-4" />
+                  Limpar filtros{filtrosAtivos > 0 ? ` (${filtrosAtivos})` : ''}
+                </Button>
               </div>
             </div>
 
@@ -507,6 +615,14 @@ const MeusRegistros = () => {
                 </TableRow>
               </TableHeader>
               <TableBody>
+                {filtered.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={veEquipe ? 9 : 7} className="py-12 text-center text-sm text-muted-foreground">
+                      Nenhuma simulação encontrada com esses filtros.
+                      <Button variant="link" size="sm" onClick={() => setFiltros(FILTROS_VAZIOS)}>Limpar filtros</Button>
+                    </TableCell>
+                  </TableRow>
+                )}
                 {filtered.map((simulacao, index) => {
                   const isManual = hasManualAdjustment(simulacao);
                   const initials = getInitials(simulacao.cliente_nome);

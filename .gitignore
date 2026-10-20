@@ -34,3 +34,6 @@ Claude Skills/
 release/
 deploy_out.txt
 deploy2.log
+
+# CLI do Supabase: cache local com o id do projeto e a URL do pooler
+supabase/.temp/

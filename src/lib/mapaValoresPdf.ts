@@ -1,7 +1,7 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import type { ValoresMap } from '@/hooks/useMapaDisponibilidade';
 import { STATUS_LABEL, type UnidadeStatus } from '@/types/mapa';
+import { totaisPorStatus, type UnidadeCompleta } from '@/lib/mapaTabela';
 import {
   NAVY, GRAY, TEXT, WHITE, ZEBRA, BORDER, SUB_COVER,
   PW, PH, CARD_X, CARD_W, CONTENT_BOTTOM,
@@ -13,37 +13,41 @@ const fmtCurrency = (v: number | null): string => {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
 };
 
-interface UnidadeDoMapa {
-  bloco: string;
-  unidade: string;
-  status?: UnidadeStatus;
-}
+const fmtNumero = (v: number | null, sufixo = ''): string => {
+  if (v == null) return '—';
+  return `${v.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}${sufixo}`;
+};
+
+export const COLUNAS_TABELA = [
+  'Bloco', 'Unidade', 'Pavimento', 'Tipologia', 'Área priv.', 'Vaga', 'Status',
+  'Valor de Venda', 'Valor de Avaliação', 'Valor do m²',
+];
 
 /**
- * Linhas da tabela: bloco, unidade, status, valor de venda e valor de avaliação.
- *
- * Todas as unidades entram. Valores ainda não cadastrados saem como "—";
- * filtrá-las esvaziava o PDF em empreendimentos sem valores no banco local.
- * Ordem natural: por bloco e, dentro dele, por unidade.
+ * Linhas da Tabela de Valores, na ordem recebida (a mesma lista filtrada que a
+ * tela mostra). Dado ausente sai como "—" — a unidade nunca é omitida.
  */
-export function linhasDaTabela(allUnidades: UnidadeDoMapa[], valores: ValoresMap): string[][] {
-  const rows = [...allUnidades];
-  rows.sort((a, b) => {
-    const blocoComp = a.bloco.localeCompare(b.bloco, 'pt-BR', { numeric: true });
-    if (blocoComp !== 0) return blocoComp;
-    return a.unidade.localeCompare(b.unidade, 'pt-BR', { numeric: true });
-  });
+export function linhasDaTabela(lista: UnidadeCompleta[]): string[][] {
+  return lista.map((u) => [
+    u.bloco,
+    u.unidade,
+    u.pavimento ?? '—',
+    u.tipologia ?? '—',
+    fmtNumero(u.areaPrivativa, ' m²'),
+    u.vagas == null ? '—' : String(u.vagas),
+    STATUS_LABEL[u.status] ?? '—',
+    fmtCurrency(u.valorVenda),
+    fmtCurrency(u.valorAvaliacao),
+    fmtCurrency(u.valorM2 != null ? Math.round(u.valorM2 * 100) / 100 : null),
+  ]);
+}
 
-  return rows.map((u) => {
-    const v = valores[`${u.bloco}::${u.unidade}`];
-    return [
-      u.bloco,
-      u.unidade,
-      u.status ? STATUS_LABEL[u.status] : '—',
-      fmtCurrency(v?.valor_venda ?? null),
-      fmtCurrency(v?.valor_avaliacao ?? null),
-    ];
-  });
+/** Resumo do topo: totais por status (só os que têm unidades). */
+export function resumoPorStatus(lista: UnidadeCompleta[]): string {
+  const t = totaisPorStatus(lista);
+  const ordem: UnidadeStatus[] = ['disponivel', 'reservada', 'vendida', 'bloqueada', 'em_processo', 'desconhecido'];
+  const partes = ordem.filter((s) => t[s] > 0).map((s) => `${STATUS_LABEL[s]}: ${t[s]}`);
+  return partes.length ? partes.join('  ·  ') : 'Nenhuma unidade';
 }
 
 /**
@@ -53,10 +57,10 @@ export function linhasDaTabela(allUnidades: UnidadeDoMapa[], valores: ValoresMap
  */
 export async function exportMapaValoresPdf(
   empNome: string,
-  allUnidades: UnidadeDoMapa[],
-  valores: ValoresMap
+  lista: UnidadeCompleta[],
 ): Promise<void> {
-  const corpo = linhasDaTabela(allUnidades, valores);
+  const corpo = linhasDaTabela(lista);
+  const resumo = resumoPorStatus(lista);
 
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   const assets = await carregarAssetsPdf();
@@ -80,6 +84,9 @@ export async function exportMapaValoresPdf(
     fillRR(doc, 62, 189, 470, 563, 5.4, WHITE);
     cardTitle(doc, 'Valores por unidade', 75, 213);
     txt(doc, 'r', 8, GRAY, contagem, 520, 213, 'right');
+    // Resumo: totais por status.
+    const r = fit(doc, 'r', 8, resumo, 445);
+    txt(doc, 'r', r.size, TEXT, r.s, 75, 232);
   };
 
   const paginaInterna = () => {
@@ -90,18 +97,18 @@ export async function exportMapaValoresPdf(
   };
 
   autoTable(doc, {
-    startY: 232,
+    startY: 256,
     // Páginas seguintes recomeçam logo abaixo do título da seção (145), como a
     // tabela de fluxo da simulação.
     margin: { top: 145, bottom: PH - CONTENT_BOTTOM, left: 75, right: PW - 520 },
-    head: [['Bloco', 'Unidade', 'Status', 'Valor de Venda', 'Valor de Avaliação']],
+    head: [COLUNAS_TABELA],
     body: corpo,
     theme: 'plain',
     showHead: 'everyPage',
     styles: {
       font: 'PoppinsR',
-      fontSize: 8,
-      cellPadding: { top: 5.5, bottom: 5, left: 6, right: 6 },
+      fontSize: 6.8,
+      cellPadding: { top: 5, bottom: 4.5, left: 2.5, right: 2.5 },
       textColor: TEXT,
       lineColor: BORDER,
       lineWidth: 0.57,
@@ -110,7 +117,7 @@ export async function exportMapaValoresPdf(
     headStyles: {
       font: 'PoppinsS',
       fontStyle: 'normal',
-      fontSize: 7,
+      fontSize: 6,
       fillColor: NAVY,
       textColor: WHITE,
       halign: 'center',
@@ -118,11 +125,17 @@ export async function exportMapaValoresPdf(
     bodyStyles: { fillColor: WHITE },
     alternateRowStyles: { fillColor: ZEBRA },
     columnStyles: {
-      0: { cellWidth: 90, halign: 'center' },
-      1: { cellWidth: 65, halign: 'center' },
-      2: { cellWidth: 85, halign: 'center' },
-      3: { cellWidth: 100, halign: 'right' },
-      4: { cellWidth: 105, halign: 'right' },
+      // 445pt no total: a largura útil do cartão em retrato.
+      0: { cellWidth: 40, halign: 'center' },
+      1: { cellWidth: 32, halign: 'center' },
+      2: { cellWidth: 40, halign: 'center' },
+      3: { cellWidth: 46, halign: 'center' },
+      4: { cellWidth: 40, halign: 'right' },
+      5: { cellWidth: 22, halign: 'center' },
+      6: { cellWidth: 47, halign: 'center' },
+      7: { cellWidth: 61, halign: 'right' },
+      8: { cellWidth: 61, halign: 'right' },
+      9: { cellWidth: 56, halign: 'right' },
     },
     // columnStyles vale também para o cabeçalho; os títulos ficam centralizados.
     didParseCell: (hook) => {

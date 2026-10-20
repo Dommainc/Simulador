@@ -12,6 +12,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import { useQueryClient } from '@tanstack/react-query';
 import { exportMapaValoresPdf } from '@/lib/mapaValoresPdf';
+import { unidadesDoMapa } from '@/lib/mapaTabela';
 
 export default function MapaDisponibilidade() {
   const { can } = useAuth();
@@ -145,10 +146,7 @@ export default function MapaDisponibilidade() {
                         onClick={() => {
                           // Usa `mapa` (e não `mapaRaw`) para o PDF refletir o que o
                           // usuário vê na tela — corretor não enxerga status bloqueada.
-                          const allUnidades = (mapa?.blocos ?? []).flatMap((b) =>
-                            b.unidades.map((u) => ({ bloco: b.bloco, unidade: u.unidade, status: u.status }))
-                          );
-                          exportMapaValoresPdf(empNome, allUnidades, valores);
+                          exportMapaValoresPdf(empNome, unidadesDoMapa(mapa, valores));
                         }}
                       >
                         <FileDown className="h-4 w-4 mr-1" /> Exportar PDF

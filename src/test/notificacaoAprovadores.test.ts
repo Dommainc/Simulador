@@ -137,3 +137,33 @@ describe('módulo de envio compartilhado', () => {
     expect(graph).not.toMatch(/client_secret\s*[:=]\s*["'][^"']{8,}/);
   });
 });
+
+describe('migração notificacao_config (interruptores)', () => {
+  const sql = ler('supabase/migrations/20261022_notificacao_config.sql');
+
+  it('os interruptores ficam em tabela com RLS, sem escrita por usuário', () => {
+    expect(sql).toContain('CREATE TABLE IF NOT EXISTS public.notificacoes_config');
+    expect(sql).toContain('ENABLE ROW LEVEL SECURITY');
+    expect(sql).not.toMatch(/FOR (INSERT|UPDATE|DELETE)\s+ON public\.notificacoes_config/);
+  });
+
+  it('modo de teste restringe os destinatários por e-mail, sem diferenciar maiúsculas', () => {
+    expect(sql).toContain("c.chave = 'somente_email'");
+    expect(sql).toContain('lower(p.email) = ANY');
+  });
+
+  it('a pausa é lida da tabela (vale na hora) e ainda da sessão (testes do banco)', () => {
+    expect(sql).toContain("c.chave = 'pausado'");
+    expect(sql).toContain("current_setting('app.notificacoes_pausadas', TRUE)");
+  });
+
+  it('mantém a lista de aprovadores fechada para RPC e o gatilho sem bloquear o salvamento', () => {
+    expect(sql).toMatch(/REVOKE EXECUTE ON FUNCTION public\.aprovadores_da_simulacao\(UUID\) FROM PUBLIC, anon, authenticated/);
+    expect(sql).toContain('EXCEPTION WHEN OTHERS THEN');
+  });
+
+  it('não escreve e-mails de pessoas nem segredos na migração', () => {
+    expect(sql).not.toMatch(/@dommainc/);
+    expect(sql).not.toMatch(/[0-9a-f]{40,}/);
+  });
+});

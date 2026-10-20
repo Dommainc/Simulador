@@ -26,9 +26,13 @@ Nada disso impede o envio da simulação: o gatilho captura qualquer erro e o tr
 - O texto do e-mail escapa HTML (nome do cliente não injeta marcação).
 
 ## Operação
-- **Pausar o disparo:** `ALTER DATABASE postgres SET app.notificacoes_pausadas = 'on';` (as linhas pendentes continuam sendo gravadas). Voltar: `... = 'off'` ou `RESET`.
+Os interruptores ficam na tabela `notificacoes_config` (valem na hora; `ALTER DATABASE` só valeria para conexões novas, por isso não é usado).
+
+- **Modo de teste (só alguns e-mails):** `INSERT INTO notificacoes_config (chave, valor) VALUES ('somente_email', 'fulano@x.com');` — aceita vários separados por vírgula. Desligar: `DELETE FROM notificacoes_config WHERE chave = 'somente_email';`
+- **Pausar tudo:** `INSERT INTO notificacoes_config (chave, valor) VALUES ('pausado', 'on');` — os avisos continuam sendo gravados como `pendente`, mas nenhum e-mail sai. Voltar: `DELETE ... WHERE chave = 'pausado';`
 - **Conferir envios:** `SELECT * FROM notificacoes_email ORDER BY criado_em DESC;` (como Administrador).
 - **Reprocessar pendentes:** chamar a função de novo para a simulação (envia só as `pendente`).
+- O autor da simulação nunca recebe o próprio aviso: para testar, envie a simulação de uma conta diferente da que recebe.
 
 ## Verificação feita
 - Ensaio da migração com ROLLBACK, sem resíduo; depois aplicada.

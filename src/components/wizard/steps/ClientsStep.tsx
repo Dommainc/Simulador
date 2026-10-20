@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useProposal } from '@/contexts/ProposalContext';
 import { useCVCRMLock } from '@/contexts/CVCRMLockContext';
 import { Button } from '@/components/ui/button';
@@ -21,6 +21,7 @@ import { useCVCRMLookup } from '@/hooks/useCVCRMLookup';
 import { toast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { useEmpreendimentoData } from '@/hooks/useEmpreendimentoData';
+import { buscarCep, mesclarEndereco, somenteDigitos, type CamposDeEndereco } from '@/lib/cep';
 
 const ESTADO_CIVIL_OPTIONS = [
   'Solteiro',
@@ -80,6 +81,67 @@ export function ClientsStep() {
   const [cvCrmId, setCvCrmId] = useState('');
   const { lookupById, isLooking, status } = useCVCRMLookup();
 
+  // Busca de endereço pelo CEP (ver src/lib/cep.ts). O estado da busca é por cliente.
+  type StatusCep = { estado: 'buscando' | 'ok' | 'nao_encontrado' | 'erro'; local?: string };
+  const [statusCep, setStatusCep] = useState<Record<number, StatusCep | undefined>>({});
+  const clientsRef = useRef(clients);
+  clientsRef.current = clients;
+  const cepPedido = useRef<Record<number, string>>({});            // último CEP pedido, por cliente (descarta resposta velha)
+  const autoPreenchido = useRef<Record<number, Partial<CamposDeEndereco>>>({}); // o que a busca escreveu por último
+
+  const handleCepChange = async (index: number, valor: string) => {
+    const formatado = formatCEP(valor);
+    updateClient(index, 'cep', formatado);
+
+    const digitos = somenteDigitos(formatado);
+    if (digitos.length !== 8) {
+      cepPedido.current[index] = '';
+      setStatusCep((p) => ({ ...p, [index]: undefined }));
+      return;
+    }
+
+    cepPedido.current[index] = digitos;
+    setStatusCep((p) => ({ ...p, [index]: { estado: 'buscando' } }));
+    try {
+      const endereco = await buscarCep(digitos);
+      if (cepPedido.current[index] !== digitos) return; // o CEP mudou enquanto buscava
+      if (!endereco) {
+        setStatusCep((p) => ({ ...p, [index]: { estado: 'nao_encontrado' } }));
+        return;
+      }
+      const atual = clientsRef.current[index];
+      if (!atual) return;
+
+      const antes = { address: atual.address || '', bairro: atual.bairro || '' };
+      const depois = mesclarEndereco(antes, endereco, autoPreenchido.current[index] as CamposDeEndereco | undefined);
+      autoPreenchido.current[index] = {
+        address: depois.address !== antes.address ? depois.address : autoPreenchido.current[index]?.address,
+        bairro: depois.bairro !== antes.bairro ? depois.bairro : autoPreenchido.current[index]?.bairro,
+      };
+      if (depois.address !== antes.address || depois.bairro !== antes.bairro) {
+        dispatch({ type: 'UPDATE_CLIENT', payload: { index, client: { ...atual, address: depois.address, bairro: depois.bairro } } });
+      }
+      const local = [endereco.cidade, endereco.uf].filter(Boolean).join(' - ');
+      setStatusCep((p) => ({ ...p, [index]: { estado: 'ok', local } }));
+
+      // Próximo passo natural: completar com número e complemento.
+      if (depois.address !== antes.address) {
+        setTimeout(() => {
+          if (document.activeElement?.id !== `cep-${index}`) return; // a pessoa já foi para outro campo
+          const campo = document.getElementById(`address-${index}`) as HTMLInputElement | null;
+          if (campo) {
+            campo.focus();
+            campo.setSelectionRange(campo.value.length, campo.value.length);
+          }
+        }, 50);
+      }
+    } catch {
+      if (cepPedido.current[index] === digitos) {
+        setStatusCep((p) => ({ ...p, [index]: { estado: 'erro' } }));
+      }
+    }
+  };
+
   const addClient = () => {
     const newClient = {
       ...emptyClient,
@@ -100,6 +162,10 @@ export function ClientsStep() {
 
   const removeClient = (index: number) => {
     dispatch({ type: 'REMOVE_CLIENT', payload: index });
+    // Os índices dos clientes seguintes mudam: zera o controle da busca de CEP.
+    cepPedido.current = {};
+    autoPreenchido.current = {};
+    setStatusCep({});
     if (expandedClient === index) {
       setExpandedClient(null);
     }
@@ -263,8 +329,8 @@ export function ClientsStep() {
     toast({
       title: "Dados preenchidos do CV CRM",
       description: temAssociado
-        ? `Cliente principal e ${resultado.associados.length} associado(s) adicionados automaticamente. Preencha manualmente: RG, CEP, endereço e bairro.`
-        : "Dados do cliente preenchidos. Preencha manualmente: RG, CEP, endereço e bairro.",
+        ? `Cliente principal e ${resultado.associados.length} associado(s) adicionados automaticamente. Preencha manualmente: RG e CEP (o endereço e o bairro vêm do CEP).`
+        : "Dados do cliente preenchidos. Preencha manualmente: RG e CEP (o endereço e o bairro vêm do CEP).",
     });
   };
 
@@ -607,11 +673,27 @@ export function ClientsStep() {
                     <Input
                       id={`cep-${index}`}
                       value={client.cep || ''}
-                      onChange={(e) => updateClient(index, 'cep', formatCEP(e.target.value))}
+                      onChange={(e) => handleCepChange(index, e.target.value)}
                       placeholder="00000-000"
                       maxLength={9}
                       inputMode="numeric"
                     />
+                    {statusCep[index]?.estado === 'buscando' && (
+                      <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                        <Loader2 className="h-3 w-3 animate-spin" /> Buscando endereço...
+                      </p>
+                    )}
+                    {statusCep[index]?.estado === 'ok' && (
+                      <p className="text-xs text-muted-foreground">
+                        {statusCep[index]?.local ? `${statusCep[index]?.local} — ` : ''}complete o endereço com número e complemento.
+                      </p>
+                    )}
+                    {statusCep[index]?.estado === 'nao_encontrado' && (
+                      <p className="text-xs text-amber-600">CEP não encontrado. Confira o número ou preencha o endereço manualmente.</p>
+                    )}
+                    {statusCep[index]?.estado === 'erro' && (
+                      <p className="text-xs text-amber-600">Não foi possível consultar o CEP agora. Preencha o endereço manualmente.</p>
+                    )}
                   </div>
 
                   <div className="space-y-2">

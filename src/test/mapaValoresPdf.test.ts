@@ -24,9 +24,9 @@ const unidades = [
 ];
 
 describe('linhasDaTabela (PDF da tabela de valores)', () => {
-  it('tem as 8 colunas definidas com o comercial (sem Vaga e Valor do m²)', () => {
+  it('tem as 7 colunas definidas com o comercial (sem Pavimento, Vaga e Valor do m²)', () => {
     expect(COLUNAS_TABELA).toEqual([
-      'Bloco', 'Unidade', 'Pavimento', 'Tipologia', 'Área priv.', 'Status',
+      'Bloco', 'Unidade', 'Tipologia', 'Área priv.', 'Status',
       'Valor de Venda', 'Valor de Avaliação',
     ]);
   });
@@ -37,7 +37,7 @@ describe('linhasDaTabela (PDF da tabela de valores)', () => {
 
   it('mostra "—" no que falta em vez de omitir a linha', () => {
     const [linha] = linhasDaTabela(unidadesDoMapa(mapa(unidades), {} as ValoresMap));
-    expect(linha).toEqual(['Torre A', '101', '1º', '—', '—', 'Disponível', '—', '—']);
+    expect(linha).toEqual(['Torre A', '101', '—', '—', 'Disponível', '—', '—']);
   });
 
   it('usa valores, área e tipologia quando existem', () => {
@@ -48,11 +48,11 @@ describe('linhasDaTabela (PDF da tabela de valores)', () => {
       },
     } as unknown as ValoresMap;
     const linha = linhasDaTabela(unidadesDoMapa(mapa(unidades), valores)).find((r) => r[1] === '102')!;
-    expect(linha[3]).toBe('2 quartos');
-    expect(linha[4]).toBe('50 m²');
-    expect(linha[6]).toContain('250.000');
-    expect(linha[7]).toContain('240.000');
-    expect(linha).toHaveLength(8);
+    expect(linha[2]).toBe('2 quartos');
+    expect(linha[3]).toBe('50 m²');
+    expect(linha[5]).toContain('250.000');
+    expect(linha[6]).toContain('240.000');
+    expect(linha).toHaveLength(7);
   });
 
   it('ordena por bloco e unidade em ordem numérica', () => {

@@ -19,7 +19,7 @@ const fmtNumero = (v: number | null, sufixo = ''): string => {
 };
 
 export const COLUNAS_TABELA = [
-  'Bloco', 'Unidade', 'Pavimento', 'Tipologia', 'Área priv.', 'Status',
+  'Bloco', 'Unidade', 'Tipologia', 'Área priv.', 'Status',
   'Valor de Venda', 'Valor de Avaliação',
 ];
 
@@ -31,7 +31,6 @@ export function linhasDaTabela(lista: UnidadeCompleta[]): string[][] {
   return lista.map((u) => [
     u.bloco,
     u.unidade,
-    u.pavimento ?? '—',
     u.tipologia ?? '—',
     fmtNumero(u.areaPrivativa, ' m²'),
     STATUS_LABEL[u.status] ?? '—',
@@ -124,14 +123,13 @@ export async function exportMapaValoresPdf(
     alternateRowStyles: { fillColor: ZEBRA },
     columnStyles: {
       // 445pt no total: a largura útil do cartão em retrato.
-      0: { cellWidth: 48, halign: 'center' },
-      1: { cellWidth: 38, halign: 'center' },
-      2: { cellWidth: 46, halign: 'center' },
-      3: { cellWidth: 60, halign: 'center' },
-      4: { cellWidth: 50, halign: 'right' },
-      5: { cellWidth: 55, halign: 'center' },
-      6: { cellWidth: 74, halign: 'right' },
-      7: { cellWidth: 74, halign: 'right' },
+      0: { cellWidth: 52, halign: 'center' },
+      1: { cellWidth: 42, halign: 'center' },
+      2: { cellWidth: 70, halign: 'center' },
+      3: { cellWidth: 56, halign: 'right' },
+      4: { cellWidth: 65, halign: 'center' },
+      5: { cellWidth: 80, halign: 'right' },
+      6: { cellWidth: 80, halign: 'right' },
     },
     // columnStyles vale também para o cabeçalho; os títulos ficam centralizados.
     didParseCell: (hook) => {

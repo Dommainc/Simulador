@@ -12,7 +12,10 @@ export interface UnidadeCompleta {
   pavimento: string | null;
   tipologia: string | null;
   areaPrivativa: number | null;
-  vagas: number | null;
+  areaComum: number | null;
+  areaTotal: number | null;
+  /** Texto de vagas do CV ("S/ VAGA", "2 vagas"); sem ele, o número do banco local ou do mapa. */
+  vagas: string | null;
   valorVenda: number | null;
   valorAvaliacao: number | null;
   /** Valor de venda ÷ área privativa; null quando falta um dos dois. */
@@ -52,7 +55,10 @@ function completar(u: MapaUnidade, valores: ValoresMap, detalhes?: DetalhesPorId
   const v = valores[`${u.bloco}::${u.unidade}`];
   const d = u.id != null ? detalhes?.[String(u.id)] : undefined;
   const areaPrivativa = numOuNull(d?.areaPrivativa, v?.area_privativa, u.area_privativa);
-  const vagasValor = d?.vagas ?? v?.vagas ?? u.vagas;
+  const areaComum = numOuNull(d?.areaComum, u.area_comum);
+  const areaTotal = numOuNull(d?.areaTotal, v?.area_total, u.area_total);
+  const vagasNumero = v?.vagas ?? u.vagas;
+  const vagas = d?.vagas || (vagasNumero != null && !Number.isNaN(vagasNumero) ? String(vagasNumero) : null);
   const valorVenda = v?.valor_venda ?? null;
   return {
     bloco: u.bloco,
@@ -61,7 +67,9 @@ function completar(u: MapaUnidade, valores: ValoresMap, detalhes?: DetalhesPorId
     pavimento: d?.pavimento || pavimentoDaUnidade(u.unidade, u.raw),
     tipologia: d?.tipologia || v?.tipo || u.tipo || null,
     areaPrivativa,
-    vagas: vagasValor != null && !Number.isNaN(vagasValor) ? vagasValor : null,
+    areaComum,
+    areaTotal,
+    vagas,
     valorVenda,
     valorAvaliacao: v?.valor_avaliacao ?? null,
     valorM2: valorVenda != null && areaPrivativa ? valorVenda / areaPrivativa : null,

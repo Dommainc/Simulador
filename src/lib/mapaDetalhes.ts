@@ -3,7 +3,10 @@ import { supabase } from '@/integrations/supabase/client';
 /** Dados de uma unidade que só o detalhe do CV CRM traz (a lista do mapa não manda). */
 export interface DetalheUnidade {
   areaPrivativa: number | null;
-  vagas: number | null;
+  areaComum: number | null;
+  areaTotal: number | null;
+  /** Texto do CV como está ("S/ VAGA", "2 vagas"), igual ao modal da unidade. */
+  vagas: string | null;
   tipologia: string | null;
   pavimento: string | null;
 }
@@ -27,10 +30,15 @@ const textoOuNull = (v: unknown) => {
 
 /** Converte a resposta de uma unidade (`cv-crm-unidade`) para os campos usados na tabela. */
 export function lerDetalhe(raw: any): DetalheUnidade {
-  const area = parseNumeroBR(raw?.area_privativa);
+  const positivo = (v: unknown) => {
+    const n = parseNumeroBR(v);
+    return n != null && n > 0 ? n : null;
+  };
   return {
-    areaPrivativa: area != null && area > 0 ? area : null,
-    vagas: parseNumeroBR(raw?.vagas_garagem),
+    areaPrivativa: positivo(raw?.area_privativa),
+    areaComum: positivo(raw?.area_comum),
+    areaTotal: positivo(raw?.area_total),
+    vagas: String(raw?.vagas_garagem ?? '').trim() || null,
     tipologia: textoOuNull(raw?.tipologia),
     pavimento: textoOuNull(raw?.pavimento),
   };

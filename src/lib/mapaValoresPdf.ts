@@ -19,9 +19,13 @@ const fmtNumero = (v: number | null, sufixo = ''): string => {
 };
 
 export const COLUNAS_TABELA = [
-  'Bloco', 'Unidade', 'Tipologia', 'Área priv.', 'Status',
+  'Bloco', 'Unidade', 'Tipologia', 'Área priv.', 'Área comum', 'Área total', 'Vagas', 'Status',
   'Valor de Venda', 'Valor de Avaliação',
 ];
+
+// As colunas de área levam a unidade no cabeçalho (2ª linha) em vez de em cada
+// célula, para os números caberem nas colunas estreitas.
+const CABECALHO_PDF = COLUNAS_TABELA.map((c) => (c.startsWith('Área') ? `${c}\n(m²)` : c));
 
 /**
  * Linhas da Tabela de Valores, na ordem recebida (a mesma lista filtrada que a
@@ -32,7 +36,10 @@ export function linhasDaTabela(lista: UnidadeCompleta[]): string[][] {
     u.bloco,
     u.unidade,
     u.tipologia ?? '—',
-    fmtNumero(u.areaPrivativa, ' m²'),
+    fmtNumero(u.areaPrivativa),
+    fmtNumero(u.areaComum),
+    fmtNumero(u.areaTotal),
+    u.vagas ?? '—',
     STATUS_LABEL[u.status] ?? '—',
     fmtCurrency(u.valorVenda),
     fmtCurrency(u.valorAvaliacao),
@@ -98,14 +105,14 @@ export async function exportMapaValoresPdf(
     // Páginas seguintes recomeçam logo abaixo do título da seção (145), como a
     // tabela de fluxo da simulação.
     margin: { top: 145, bottom: PH - CONTENT_BOTTOM, left: 75, right: PW - 520 },
-    head: [COLUNAS_TABELA],
+    head: [CABECALHO_PDF],
     body: corpo,
     theme: 'plain',
     showHead: 'everyPage',
     styles: {
       font: 'PoppinsR',
-      fontSize: 6.8,
-      cellPadding: { top: 5, bottom: 4.5, left: 2.5, right: 2.5 },
+      fontSize: 6.2,
+      cellPadding: { top: 5, bottom: 4.5, left: 2, right: 2 },
       textColor: TEXT,
       lineColor: BORDER,
       lineWidth: 0.57,
@@ -114,7 +121,7 @@ export async function exportMapaValoresPdf(
     headStyles: {
       font: 'PoppinsS',
       fontStyle: 'normal',
-      fontSize: 6,
+      fontSize: 5.5,
       fillColor: NAVY,
       textColor: WHITE,
       halign: 'center',
@@ -123,13 +130,16 @@ export async function exportMapaValoresPdf(
     alternateRowStyles: { fillColor: ZEBRA },
     columnStyles: {
       // 445pt no total: a largura útil do cartão em retrato.
-      0: { cellWidth: 52, halign: 'center' },
-      1: { cellWidth: 42, halign: 'center' },
-      2: { cellWidth: 70, halign: 'center' },
-      3: { cellWidth: 56, halign: 'right' },
-      4: { cellWidth: 65, halign: 'center' },
-      5: { cellWidth: 80, halign: 'right' },
-      6: { cellWidth: 80, halign: 'right' },
+      0: { cellWidth: 38, halign: 'center' },
+      1: { cellWidth: 34, halign: 'center' },
+      2: { cellWidth: 52, halign: 'center' },
+      3: { cellWidth: 38, halign: 'right' },
+      4: { cellWidth: 38, halign: 'right' },
+      5: { cellWidth: 38, halign: 'right' },
+      6: { cellWidth: 40, halign: 'center' },
+      7: { cellWidth: 50, halign: 'center' },
+      8: { cellWidth: 60, halign: 'right' },
+      9: { cellWidth: 57, halign: 'right' },
     },
     // columnStyles vale também para o cabeçalho; os títulos ficam centralizados.
     didParseCell: (hook) => {

@@ -24,9 +24,9 @@ const unidades = [
 ];
 
 describe('linhasDaTabela (PDF da tabela de valores)', () => {
-  it('tem as 10 colunas definidas com o comercial (sem Pavimento e Valor do m²)', () => {
+  it('tem as 8 colunas definidas com o comercial (sem Pavimento, Área comum, Área total e Valor do m²)', () => {
     expect(COLUNAS_TABELA).toEqual([
-      'Bloco', 'Unidade', 'Tipologia', 'Área priv.', 'Área comum', 'Área total', 'Vagas', 'Status',
+      'Bloco', 'Unidade', 'Tipologia', 'Área priv.', 'Vagas', 'Status',
       'Valor de Venda', 'Valor de Avaliação',
     ]);
   });
@@ -37,7 +37,7 @@ describe('linhasDaTabela (PDF da tabela de valores)', () => {
 
   it('mostra "—" no que falta em vez de omitir a linha', () => {
     const [linha] = linhasDaTabela(unidadesDoMapa(mapa(unidades), {} as ValoresMap));
-    expect(linha).toEqual(['Torre A', '101', '—', '—', '—', '—', '—', 'Disponível', '—', '—']);
+    expect(linha).toEqual(['Torre A', '101', '—', '—', '—', 'Disponível', '—', '—']);
   });
 
   it('usa valores, área e tipologia quando existem', () => {
@@ -50,21 +50,20 @@ describe('linhasDaTabela (PDF da tabela de valores)', () => {
     const linha = linhasDaTabela(unidadesDoMapa(mapa(unidades), valores)).find((r) => r[1] === '102')!;
     expect(linha[2]).toBe('2 quartos');
     expect(linha[3]).toBe('50');
-    expect(linha[4]).toBe('—');
-    expect(linha[5]).toBe('65,5');
-    expect(linha[6]).toBe('1');
-    expect(linha[8]).toContain('250.000');
-    expect(linha[9]).toContain('240.000');
-    expect(linha).toHaveLength(10);
+    expect(linha[4]).toBe('1');
+    expect(linha[5]).toBe('Vendida');
+    expect(linha[6]).toContain('250.000');
+    expect(linha[7]).toContain('240.000');
+    expect(linha).toHaveLength(8);
   });
 
-  it('prefere área comum, área total e vagas do CV CRM', () => {
+  it('prefere área privativa e vagas do CV CRM', () => {
     const m = mapa([{ id: 7, bloco: 'Torre A', unidade: '101', status: 'disponivel' }]);
     const detalhes = {
       '7': { areaPrivativa: 40, areaComum: 12.3, areaTotal: 52.3, vagas: '2 vagas', tipologia: null, pavimento: null },
     };
     const [linha] = linhasDaTabela(unidadesDoMapa(m, {} as ValoresMap, detalhes));
-    expect(linha.slice(3, 7)).toEqual(['40', '12,3', '52,3', '2 vagas']);
+    expect(linha.slice(3, 5)).toEqual(['40', '2 vagas']);
   });
 
   it('mostra o texto de vagas do CV, inclusive "S/ VAGA"', () => {
@@ -73,7 +72,7 @@ describe('linhasDaTabela (PDF da tabela de valores)', () => {
       '8': { areaPrivativa: null, areaComum: null, areaTotal: null, vagas: 'S/ VAGA', tipologia: null, pavimento: null },
     };
     const [linha] = linhasDaTabela(unidadesDoMapa(m, {} as ValoresMap, detalhes));
-    expect(linha[6]).toBe('S/ VAGA');
+    expect(linha[4]).toBe('S/ VAGA');
   });
 
   it('ordena por bloco e unidade em ordem numérica', () => {

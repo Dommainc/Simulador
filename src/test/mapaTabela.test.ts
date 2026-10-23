@@ -11,17 +11,28 @@ const mapa = (unidades: any[]): MapaEmpreendimento => ({
 });
 
 describe('pavimentoDaUnidade', () => {
-  it('calcula pelo número da unidade', () => {
+  it('calcula sempre pelo número da unidade: os 2 últimos dígitos são a unidade, o resto é o andar', () => {
     expect(pavimentoDaUnidade('101')).toBe('1º');
+    expect(pavimentoDaUnidade('201')).toBe('2º');
+    expect(pavimentoDaUnidade('301')).toBe('3º');
+    expect(pavimentoDaUnidade('1001')).toBe('10º');
+    expect(pavimentoDaUnidade('1101')).toBe('11º');
+    expect(pavimentoDaUnidade('1801')).toBe('18º');
     expect(pavimentoDaUnidade('1203')).toBe('12º');
+  });
+
+  it('abaixo de 100 é Térreo; sem dígito nenhum é null', () => {
     expect(pavimentoDaUnidade('05')).toBe('Térreo');
+    expect(pavimentoDaUnidade('0')).toBe('Térreo');
     expect(pavimentoDaUnidade('Loja')).toBeNull();
   });
 
-  it('usa o campo do CV CRM quando vier', () => {
-    expect(pavimentoDaUnidade('101', { andar: '7' })).toBe('7º');
-    expect(pavimentoDaUnidade('101', { pavimento: 0 })).toBe('Térreo');
-    expect(pavimentoDaUnidade('101', { pavimento: 'Cobertura' })).toBe('Cobertura');
+  it('com o código do bloco na frente ("BL 01-708"), usa só o número real da unidade', () => {
+    expect(pavimentoDaUnidade('BL 01-708')).toBe('7º');
+    expect(pavimentoDaUnidade('BL 01-101')).toBe('1º');
+    expect(pavimentoDaUnidade('BL 01-1001')).toBe('10º');
+    expect(pavimentoDaUnidade('BL 01-1801')).toBe('18º');
+    expect(pavimentoDaUnidade('BL 02-05')).toBe('Térreo');
   });
 });
 
@@ -42,7 +53,7 @@ describe('unidadesDoMapa', () => {
     const [u] = unidadesDoMapa(mapa([{ bloco: 'A', unidade: '101', status: 'disponivel' }]), valores);
     expect(u.valorM2).toBe(5000);
     expect(u.tipologia).toBe('2 quartos');
-    expect(u.vagas).toBe(1);
+    expect(u.vagas).toBe('1');
   });
 
   it('valor do m² fica vazio quando falta área', () => {

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useEmpreendimentos, useMapaDisponibilidade, useUnidadeValores } from '@/hooks/useMapaDisponibilidade';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -6,15 +6,41 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { BlocoGrid } from '@/components/mapa/BlocoGrid';
 import { UnidadeModal } from '@/components/mapa/UnidadeModal';
 import { ImportarValoresDialog } from '@/components/mapa/ImportarValoresDialog';
+import { FiltrosMapa } from '@/components/mapa/FiltrosMapa';
 import { Upload, Loader2, AlertCircle, FileDown } from 'lucide-react';
-import { STATUS_LABEL, type MapaUnidade } from '@/types/mapa';
+import { STATUS_LABEL, type MapaEmpreendimento, type MapaUnidade, type UnidadeStatus } from '@/types/mapa';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { exportMapaValoresPdf } from '@/lib/mapaValoresPdf';
 import { unidadesDoMapa } from '@/lib/mapaTabela';
 import { buscarDetalhesUnidades } from '@/lib/mapaDetalhes';
+import { FILTROS_MAPA_VAZIOS, filtrarMapa, filtrarUnidades, opcoesDosFiltros, type FiltrosMapa as Filtros } from '@/lib/mapaFiltros';
 import { toast } from '@/hooks/use-toast';
+
+/**
+ * Tipologia, vagas e área de cada unidade só vêm do CV consultando unidade por
+ * unidade. A consulta é feita ao abrir os filtros de tipologia/vagas ou ao
+ * exportar o PDF, e fica guardada por 5 minutos para o mesmo empreendimento.
+ */
+function consultaDetalhes(idEmpreendimento: string | null, mapa: MapaEmpreendimento | null | undefined) {
+  return {
+    queryKey: ['mapa-detalhes-cv', idEmpreendimento],
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const ids = (mapa?.blocos ?? []).flatMap((b) => b.unidades.map((u) => u.id)).filter((id) => id != null) as (string | number)[];
+      const resultado = await buscarDetalhesUnidades(idEmpreendimento!, ids);
+      if (resultado.falhas > 0) {
+        toast({
+          title: 'Algumas unidades sem dados do CV',
+          description: `${resultado.falhas} unidade(s) não puderam ser consultadas no CV CRM e saem com "—".`,
+          variant: 'destructive',
+        });
+      }
+      return resultado;
+    },
+  };
+}
 
 export default function MapaDisponibilidade() {
   const { can } = useAuth();
@@ -64,6 +90,30 @@ export default function MapaDisponibilidade() {
   );
 
   const empNome = mapa?.nome || empAtual?.nome || selectedId || '';
+
+  // ── Filtros ──────────────────────────────────────────────────────────────
+  const [filtros, setFiltros] = useState<Filtros>(FILTROS_MAPA_VAZIOS);
+  const [precisaDetalhes, setPrecisaDetalhes] = useState(false);
+  useEffect(() => {
+    setFiltros(FILTROS_MAPA_VAZIOS);
+    setPrecisaDetalhes(false);
+  }, [selectedId]);
+
+  const detalhesQuery = useQuery({
+    ...consultaDetalhes(selectedId, mapa),
+    enabled: !!selectedId && !!mapa && precisaDetalhes,
+  });
+
+  const completas = useMemo(
+    () => unidadesDoMapa(mapa, valores, detalhesQuery.data?.detalhes),
+    [mapa, valores, detalhesQuery.data],
+  );
+  const opcoes = useMemo(() => opcoesDosFiltros(completas), [completas]);
+  const filtradas = useMemo(() => filtrarUnidades(completas, filtros), [completas, filtros]);
+  const mapaVisivel = useMemo(() => (mapa ? filtrarMapa(mapa, filtradas) : mapa), [mapa, filtradas]);
+  const statusDisponiveis: UnidadeStatus[] = canManage
+    ? ['disponivel', 'reservada', 'vendida', 'bloqueada', 'em_processo']
+    : ['disponivel', 'reservada', 'vendida', 'em_processo'];
 
   // Registra localmente apenas após mapa carregar com sucesso
   const handleRegistrarLocal = async (id: string, nome: string) => {
@@ -145,24 +195,18 @@ export default function MapaDisponibilidade() {
                       <Button
                         variant="outline"
                         size="sm"
-                        disabled={exportando || !mapa || (mapa?.blocos ?? []).flatMap(b => b.unidades).length === 0}
+                        disabled={exportando || !mapa || filtradas.length === 0}
                         onClick={async () => {
                           if (!mapa || !selectedId) return;
                           setExportando(true);
                           try {
                             // Antes de gerar, busca no CV CRM área privativa, vagas, tipologia e
                             // pavimento de cada unidade — a lista do mapa não traz esses dados.
+                            // Reaproveita a consulta dos filtros se ela já foi feita.
                             // Usa `mapa` (e não `mapaRaw`): corretor não enxerga status bloqueada.
-                            const ids = mapa.blocos.flatMap((b) => b.unidades.map((u) => u.id)).filter((id) => id != null) as (string | number)[];
-                            const { detalhes, falhas } = await buscarDetalhesUnidades(selectedId, ids);
-                            if (falhas > 0) {
-                              toast({
-                                title: 'Algumas unidades sem dados do CV',
-                                description: `${falhas} unidade(s) não puderam ser consultadas no CV CRM e saem com "—" no PDF.`,
-                                variant: 'destructive',
-                              });
-                            }
-                            await exportMapaValoresPdf(empNome, unidadesDoMapa(mapa, valores, detalhes));
+                            const { detalhes } = await qc.fetchQuery(consultaDetalhes(selectedId, mapa));
+                            // Exporta o que está filtrado na tela; sem filtro, o empreendimento inteiro.
+                            await exportMapaValoresPdf(empNome, filtrarUnidades(unidadesDoMapa(mapa, valores, detalhes), filtros));
                           } catch {
                             toast({ title: 'Erro ao gerar o PDF', description: 'Não foi possível gerar a tabela. Tente novamente.', variant: 'destructive' });
                           } finally {
@@ -196,15 +240,38 @@ export default function MapaDisponibilidade() {
             </CardContent>
           </Card>
 
+          {mapa.blocos.length > 0 && (
+            <Card>
+              <CardContent className="p-4">
+                <FiltrosMapa
+                  filtros={filtros}
+                  onChange={setFiltros}
+                  opcoes={opcoes}
+                  statusDisponiveis={statusDisponiveis}
+                  carregandoDetalhes={detalhesQuery.isFetching}
+                  onAbrirFiltroDoCv={() => setPrecisaDetalhes(true)}
+                  mostrando={filtradas.length}
+                  total={completas.length}
+                />
+              </CardContent>
+            </Card>
+          )}
+
           {mapa.blocos.length === 0 ? (
             <Card>
               <CardContent className="p-4 text-sm text-muted-foreground">
                 Nenhuma unidade retornada para este empreendimento.
               </CardContent>
             </Card>
+          ) : !mapaVisivel || mapaVisivel.blocos.length === 0 ? (
+            <Card>
+              <CardContent className="p-4 text-sm text-muted-foreground">
+                Nenhuma unidade com esses filtros.
+              </CardContent>
+            </Card>
           ) : (
             <div className="space-y-4">
-              {mapa.blocos.map((b, i) => (
+              {mapaVisivel.blocos.map((b, i) => (
                 <BlocoGrid
                   key={`${b.fase}-${b.bloco}-${i}`}
                   bloco={b}

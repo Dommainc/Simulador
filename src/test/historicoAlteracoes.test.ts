@@ -41,7 +41,8 @@ describe('histórico de alterações', () => {
 
   it('o diálogo mostra o evento "editada" com os campos alterados', () => {
     expect(dialog).toContain("editada: { rotulo: 'Alterada após salvar'");
-    expect(dialog).toContain("e.evento === 'editada' ? e.motivo");
+    // Sem o detalhe "de → para" (sem permissão ou alteração antiga), mostra a lista de campos.
+    expect(dialog).toContain("{editada ? e.motivo : `Motivo: ${e.motivo}`}");
   });
 
   it('o botão Histórico aparece no Resumo só para quem tem a permissão e com simulação salva', () => {

@@ -8,7 +8,7 @@ interface Props {
 
 /**
  * Sem "iniciar simulação livremente", a simulação começa pela escolha da unidade
- * no mapa — ou reabrindo uma já existente.
+ * no mapa — ou reabrindo uma já existente, ou duplicando uma (Meus Registros).
  */
 export function NovaSimulacaoGuard({ children }: Props) {
   const { can } = useAuth();
@@ -19,6 +19,7 @@ export function NovaSimulacaoGuard({ children }: Props) {
     can('simulacoes.criar_livre') ||
     state?._fromMapa === true ||
     state?.loadSimulation?._fromMapa === true ||
+    state?.loadSimulation?._duplicada === true ||
     state?.simulationId != null;
 
   if (!canAccess) {

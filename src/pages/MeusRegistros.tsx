@@ -35,6 +35,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Loader2, Eye, FileText, PlusCircle, Trash2, PenLine, Copy, FileDown, Search, DollarSign, CheckCircle2, XCircle, Filter, FilterX, Building, Map, Send, History } from 'lucide-react';
 import { HistoricoAprovacaoDialog } from '@/components/simulacoes/HistoricoAprovacaoDialog';
+import { DuplicarSimulacaoDialog } from '@/components/simulacoes/DuplicarSimulacaoDialog';
 import { format } from 'date-fns';
 import { calculateTotalFamilyIncome } from '@/lib/calculations';
 import { ptBR } from 'date-fns/locale';
@@ -91,6 +92,7 @@ const MeusRegistros = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [historicoTarget, setHistoricoTarget] = useState<string | null>(null);
+  const [duplicarTarget, setDuplicarTarget] = useState<SimulacaoRecord | null>(null);
   const [approveTarget, setApproveTarget] = useState<string | null>(null);
   const [rejectTarget, setRejectTarget] = useState<string | null>(null);
   const [motivoRejeicao, setMotivoRejeicao] = useState('');
@@ -334,22 +336,14 @@ const MeusRegistros = () => {
     }
   };
 
-  const handleDuplicate = async (simulacao: SimulacaoRecord) => {
-    try {
-      const { error } = await supabase.from('simulacoes').insert({
-        user_id: user?.id,
-        cliente_nome: simulacao.cliente_nome + ' (cópia)',
-        empreendimento: simulacao.empreendimento,
-        valor_venda: simulacao.valor_venda,
-        pro_soluto_final: simulacao.pro_soluto_final,
-        dados_completos: simulacao.dados_completos,
-      });
-      if (error) throw error;
-      toast({ title: 'Simulação duplicada', description: 'A cópia foi salva em Meus Registros.' });
-      await fetchSimulacoes();
-    } catch {
-      toast({ title: 'Erro ao duplicar', description: 'Não foi possível duplicar a simulação.', variant: 'destructive' });
+  // Duplicar abre a cópia no simulador (com os dados atualizados do pré-cadastro,
+  // ver DuplicarSimulacaoDialog); ela só é gravada quando o usuário salvar.
+  const handleDuplicate = (simulacao: SimulacaoRecord) => {
+    if (!simulacao.dados_completos) {
+      toast({ title: 'Não é possível duplicar', description: 'Esta simulação não possui dados completos.', variant: 'destructive' });
+      return;
     }
+    setDuplicarTarget(simulacao);
   };
 
   const formatCurrencyValue = (value: number | null) => {
@@ -795,6 +789,13 @@ const MeusRegistros = () => {
       {can('simulacoes.ver_historico') && (
         <HistoricoAprovacaoDialog simulacaoId={historicoTarget} onClose={() => setHistoricoTarget(null)} />
       )}
+
+      {/* key: cada simulação abre a caixa do zero, sem o resultado da consulta anterior */}
+      <DuplicarSimulacaoDialog
+        key={duplicarTarget?.id ?? 'nenhuma'}
+        simulacao={duplicarTarget}
+        onClose={() => setDuplicarTarget(null)}
+      />
 
       <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
         <AlertDialogContent>

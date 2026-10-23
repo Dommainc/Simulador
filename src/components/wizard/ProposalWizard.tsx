@@ -89,15 +89,27 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
             simulation_start_date: new Date().toISOString().split('T')[0],
           },
         });
+        if (data.precadastro_id) dispatch({ type: 'SET_PRECADASTRO', payload: String(data.precadastro_id) });
         if (data.isManualMode && data.flow) {
           dispatch({ type: 'UPDATE_MANUAL_FLOW', payload: { isManualMode: true, flow: data.flow } });
         }
+        // Cópia vinda do Duplicar: os campos atualizados pelo CV ficam travados, como na busca manual.
+        if (Array.isArray(data._camposTravados) && data._camposTravados.length > 0) {
+          lockFields(data._camposTravados);
+        }
         dispatch({ type: 'SET_STEP', payload: 'summary' });
         setCompletedSteps(['clients', 'intermediaries', 'property', 'approval', 'simulation', 'calculations']);
-        toast({
-          title: 'Simulação carregada',
-          description: 'Os dados da simulação foram restaurados.',
-        });
+        toast(data._duplicada
+          ? {
+              title: 'Cópia aberta',
+              description: data._camposTravados?.length
+                ? 'Dados atualizados do pré-cadastro. Confira os valores e salve para criar a nova simulação.'
+                : 'Confira os dados e salve para criar a nova simulação.',
+            }
+          : {
+              title: 'Simulação carregada',
+              description: 'Os dados da simulação foram restaurados.',
+            });
       } catch {
         toast({
           title: 'Erro ao carregar',
@@ -106,7 +118,7 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
         });
       }
     }
-  }, [loadSimulation, loaded, dispatch, toast]);
+  }, [loadSimulation, loaded, dispatch, toast, lockFields]);
 
   // Simulação enviada para aprovação ou aprovada é somente leitura, a menos que a
   // pessoa tenha a permissão de editá-la. O banco recusa a gravação de qualquer forma (trigger de

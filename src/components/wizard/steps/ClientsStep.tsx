@@ -183,6 +183,9 @@ export function ClientsStep() {
     const resultado = await lookupById(cvCrmId);
     if (!resultado) return;
 
+    // Guarda o número com a simulação: a duplicação consulta de novo o mesmo pré-cadastro.
+    dispatch({ type: 'SET_PRECADASTRO', payload: cvCrmId.trim() });
+
     // 1. Preencher cliente principal no card atual (índice 0)
     dispatch({
       type: 'UPDATE_CLIENT',

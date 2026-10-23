@@ -12,12 +12,16 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { useToast } from '@/hooks/use-toast';
 import { Loader2, PlusCircle, Save, Building, Trash2, Zap, X, Plus, TrendingUp } from 'lucide-react';
 import { getUserFriendlyError } from '@/lib/errorHandler';
+import { PixEmpreendimentoForm } from '@/components/admin/PixEmpreendimentoForm';
 
 interface DbEmpreendimento {
   id: string;
   name: string;
   city: string | null;
   start_date: string | null;
+  spe_nome: string | null;
+  pix_cnpj: string | null;
+  pix_banco: string | null;
 }
 
 interface EvolutionEntry {
@@ -495,6 +499,10 @@ export default function AdminEmpreendimentos() {
                   })()}
                 </div>
               </div>
+
+              {selectedEmp && (
+                <PixEmpreendimentoForm empreendimento={selectedEmp} onSalvo={fetchEmpreendimentos} />
+              )}
 
               {/* Toolbar */}
               <div className="flex justify-end gap-2 px-4 py-2 border-b bg-muted/30">

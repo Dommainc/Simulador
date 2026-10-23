@@ -3,6 +3,8 @@ import type { ProSolutoFlowRow, ProSolutoSummary } from './proSolutoCalculations
 import type { Client, Property, Intermediary } from '@/types/proposal';
 import { formatCurrency, formatDate, formatDateFull } from './calculations';
 import { ultimoMesComEntrada } from './parcelasEntrada';
+import type { DadosPix } from './pix';
+import { buscarPixDoEmpreendimento } from './pixEmpreendimento';
 import seloAprovadoUrl from '@/assets/selo-aprovado.png';
 import logoWideUrl from '@/assets/pdf/logo-domma-horizontal.png';
 import logoSymbolUrl from '@/assets/pdf/logo-domma-simbolo.png';
@@ -52,6 +54,8 @@ export interface PdfData {
   bank?: string;
   amortizationSystem?: string;
   approvalObservation?: string;
+  /** PIX da SPE do empreendimento. Ausente: buscado ao gerar; null: sem PIX. */
+  pix?: DadosPix | null;
 }
 
 // Unidade: pt (A4 = 595,28 x 841,89)
@@ -316,15 +320,25 @@ function renderCover(doc: jsPDF, data: PdfData, a: Assets): { y: number; onCover
     y += h + 15;
   }
 
-  // Dados do imóvel
-  card('Dados do Imóvel', 76);
+  // Dados do imóvel. Com PIX cadastrado no empreendimento, o card ganha duas
+  // linhas: o favorecido (razão social, longa) ocupa a largura toda.
+  const pix = data.pix;
+  const imovelH = pix ? 136 : 76;
+  card('Dados do Imóvel', imovelH);
   field('Empreendimento:', property.empreendimento_name || '—', CX[0], y + 44, 130);
   field('Bloco / Unidade:', `${property.block || '—'} / ${property.unit || '—'}`, CX[1], y + 44, 140);
   // A prévia da tela de Aprovações entrega dados_completos como estão, sem
   // `modalidade` na raiz — nesse caso ela só existe dentro de simulation_params.
   const modalidade = data.modalidade || (data as any).simulation_params?.modalidade || '';
   field('Modalidade:', modalidade || '—', CX[2], y + 44, 150);
-  y += 76 + 15;
+  if (pix) {
+    txt(doc, 'r', 8, GRAY, 'Favorecido (PIX):', CX[0], y + 74);
+    const fav = fit(doc, 'r', 9, pix.favorecido || '—', 420);
+    txt(doc, 'r', fav.size, NAVY, fav.s, CX[0], y + 89);
+    field('Chave PIX (CNPJ):', pix.cnpj, CX[0], y + 104, 130);
+    field('Banco:', pix.banco || '—', CX[1], y + 104, 140);
+  }
+  y += imovelH + 15;
 
   // Dados do intermediador
   const inter = data.intermediary ?? {};
@@ -715,7 +729,8 @@ export async function carregarAssetsPdf(): Promise<Assets> {
   return { logoWide, logoSymbol };
 }
 
-export async function generatePaymentFlowPdf(data: PdfData, watermark?: boolean): Promise<void> {
+export async function generatePaymentFlowPdf(dados: PdfData, watermark?: boolean): Promise<void> {
+  const data: PdfData = dados.pix !== undefined ? dados : { ...dados, pix: await buscarPixDoEmpreendimento(dados.property) };
   const assets = await carregarAssetsPdf();
 
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });

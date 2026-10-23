@@ -220,6 +220,7 @@ export function SummaryStep({ actionsRef, initialSimulationId, somenteLeitura = 
           intermediary,
           approval_letter,
           simulation_params,
+          precadastro_id: state.proposal.precadastro_id ?? null,
           summary,
           flow,
           payment_flow_json: flow,

@@ -112,7 +112,9 @@ export interface ProposalData {
   property: Property;
   approval_letter: ApprovalLetter;
   simulation_params: SimulationParams;
-  
+  /** Número do pré-cadastro no CV CRM, guardado na primeira busca bem-sucedida. */
+  precadastro_id?: string;
+
   payment_flow?: PaymentFlowRow[];
   income_commitment?: IncomeCommitment;
   notes?: string;

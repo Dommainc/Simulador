@@ -24,14 +24,19 @@ describe('parseNumeroBR', () => {
 });
 
 describe('lerDetalhe', () => {
-  it('converte a resposta do CV para os campos da tabela', () => {
-    expect(lerDetalhe({ area_privativa: '44,37', vagas_garagem: '1', tipologia: '2 quartos', pavimento: '3' }))
-      .toEqual({ areaPrivativa: 44.37, vagas: 1, tipologia: '2 quartos', pavimento: '3' });
+  it('converte a resposta do CV para os campos da tabela (não lê o "pavimento" do CV)', () => {
+    expect(lerDetalhe({
+      area_privativa: '44,04', area_comum: '22,07', area_total: '66,11',
+      vagas_garagem: 'S/ VAGA', tipologia: '2Q', pavimento: '31',
+    })).toEqual({
+      areaPrivativa: 44.04, areaComum: 22.07, areaTotal: 66.11,
+      vagas: 'S/ VAGA', tipologia: '2Q',
+    });
   });
 
   it('campo vazio fica null e área zero é ignorada', () => {
-    expect(lerDetalhe({ area_privativa: '0', vagas_garagem: '', tipologia: '', pavimento: '' }))
-      .toEqual({ areaPrivativa: null, vagas: null, tipologia: null, pavimento: null });
+    expect(lerDetalhe({ area_privativa: '0', area_comum: '', area_total: '', vagas_garagem: '', tipologia: '' }))
+      .toEqual({ areaPrivativa: null, areaComum: null, areaTotal: null, vagas: null, tipologia: null });
   });
 });
 
@@ -51,34 +56,35 @@ describe('unidadesDoMapa com detalhes do CV', () => {
     'A::101': { bloco: 'A', unidade: '101', valor_venda: 300000, valor_avaliacao: null, area_total: null, area_privativa: 40, vagas: 0, tipo: 'antigo' },
   } as unknown as ValoresMap;
 
-  it('o dado do CV prevalece e alimenta o valor do m²', () => {
+  it('o dado do CV prevalece e alimenta o valor do m²; o andar vem sempre do número da unidade', () => {
     const [u] = unidadesDoMapa(mapa, valores, {
-      '77': { areaPrivativa: 50, vagas: 2, tipologia: '2 quartos', pavimento: '9' },
+      '77': { areaPrivativa: 50, areaComum: null, areaTotal: null, vagas: '2 vagas', tipologia: '2 quartos' },
     });
-    expect(u).toMatchObject({ areaPrivativa: 50, vagas: 2, tipologia: '2 quartos', pavimento: '9', valorM2: 6000 });
+    expect(u).toMatchObject({ areaPrivativa: 50, vagas: '2 vagas', tipologia: '2 quartos', pavimento: '1º', valorM2: 6000 });
   });
 
   it('sem detalhe do CV usa o que já existia', () => {
     const [u] = unidadesDoMapa(mapa, valores);
-    expect(u).toMatchObject({ areaPrivativa: 40, vagas: 0, tipologia: 'antigo', pavimento: '1º' });
+    expect(u).toMatchObject({ areaPrivativa: 40, vagas: '0', tipologia: 'antigo', pavimento: '1º' });
   });
 
   it('detalhe parcial completa só o que veio', () => {
     const [u] = unidadesDoMapa(mapa, valores, {
-      '77': { areaPrivativa: null, vagas: 1, tipologia: null, pavimento: null },
+      '77': { areaPrivativa: null, areaComum: null, areaTotal: null, vagas: 'S/ VAGA', tipologia: null },
     });
-    expect(u).toMatchObject({ areaPrivativa: 40, vagas: 1, tipologia: 'antigo', pavimento: '1º' });
+    expect(u).toMatchObject({ areaPrivativa: 40, vagas: 'S/ VAGA', tipologia: 'antigo', pavimento: '1º' });
   });
 });
 
 describe('exportar PDF busca no CV antes de gerar', () => {
   const ler = (p: string) => readFileSync(join(process.cwd(), p), 'utf-8');
 
-  it('o botão busca os detalhes e só então gera o PDF', () => {
+  it('o botão busca os detalhes (ou reaproveita os dos filtros) e só então gera o PDF', () => {
     const src = ler('src/pages/MapaDisponibilidade.tsx');
-    expect(src).toContain('buscarDetalhesUnidades(selectedId, ids)');
-    expect(src.indexOf('buscarDetalhesUnidades(selectedId, ids)')).toBeLessThan(src.indexOf('exportMapaValoresPdf(empNome'));
-    expect(src).toContain('unidadesDoMapa(mapa, valores, detalhes)');
+    expect(src).toContain('buscarDetalhesUnidades(idEmpreendimento!, ids)');
+    expect(src).toContain('await qc.fetchQuery(consultaDetalhes(selectedId, mapa))');
+    expect(src.indexOf('await qc.fetchQuery(consultaDetalhes(selectedId, mapa))')).toBeLessThan(src.indexOf('exportMapaValoresPdf(empNome'));
+    expect(src).toContain('filtrarUnidades(unidadesDoMapa(mapa, valores, detalhes), filtros)');
   });
 
   it('a função cv-crm-unidade aceita lote sem mudar o modo unitário', () => {

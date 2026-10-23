@@ -22,25 +22,23 @@ export interface UnidadeCompleta {
   valorM2: number | null;
 }
 
-const CAMPOS_PAVIMENTO = ['pavimento', 'andar', 'numero_andar', 'andar_unidade', 'pavimento_unidade'];
-
 /**
- * Pavimento da unidade: o do CV CRM quando vier; senão, calculado pelo número
- * (tudo menos os 2 últimos dígitos): 101 → 1º, 1203 → 12º, abaixo de 100 → Térreo.
+ * Pavimento da unidade, sempre calculado pelo número dela (nunca pelo campo
+ * "pavimento"/"andar" que o CV CRM manda — observado com valores sem relação
+ * com o andar real, tipo 31, 119, 312): os últimos 2 dígitos do número são a
+ * unidade no andar, o restante é o andar. 101 → 1º, 1203 → 12º, abaixo de 100 →
+ * Térreo.
+ *
+ * O CV às vezes manda a unidade com o código do bloco na frente, tipo
+ * "BL 01-708" — usa só o ÚLTIMO grupo de dígitos (o número real da unidade,
+ * "708"), nunca todos os dígitos da string: incluir o "01" do bloco somava um
+ * deslocamento e dava andar 17 em vez de 7, 110 em vez de 10 etc.
  */
-export function pavimentoDaUnidade(unidade: string, raw?: any): string | null {
-  for (const campo of CAMPOS_PAVIMENTO) {
-    const v = raw?.[campo];
-    if (v == null || String(v).trim() === '') continue;
-    const s = String(v).trim();
-    const n = Number(s.replace(',', '.'));
-    if (Number.isInteger(n)) return n <= 0 ? 'Térreo' : `${n}º`;
-    return s;
-  }
-  const digitos = String(unidade ?? '').replace(/\D/g, '');
-  if (!digitos) return null;
-  const andar = Math.floor(Number(digitos) / 100);
-  return andar === 0 ? 'Térreo' : `${andar}º`;
+export function pavimentoDaUnidade(unidade: string): string | null {
+  const ultimoGrupo = String(unidade ?? '').match(/(\d+)(?!.*\d)/);
+  if (!ultimoGrupo) return null;
+  const andar = Math.floor(Number(ultimoGrupo[1]) / 100);
+  return andar <= 0 ? 'Térreo' : `${andar}º`;
 }
 
 const numOuNull = (...vs: (number | null | undefined)[]) => {
@@ -64,7 +62,7 @@ function completar(u: MapaUnidade, valores: ValoresMap, detalhes?: DetalhesPorId
     bloco: u.bloco,
     unidade: u.unidade,
     status: u.status,
-    pavimento: d?.pavimento || pavimentoDaUnidade(u.unidade, u.raw),
+    pavimento: pavimentoDaUnidade(u.unidade),
     tipologia: d?.tipologia || v?.tipo || u.tipo || null,
     areaPrivativa,
     areaComum,

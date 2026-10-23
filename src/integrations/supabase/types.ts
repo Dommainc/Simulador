@@ -332,6 +332,9 @@ export type Database = {
           created_at: string
           id: string
           name: string
+          pix_banco: string | null
+          pix_cnpj: string | null
+          spe_nome: string | null
           start_date: string | null
           state: string | null
           zip_code: string | null
@@ -342,6 +345,9 @@ export type Database = {
           created_at?: string
           id?: string
           name: string
+          pix_banco?: string | null
+          pix_cnpj?: string | null
+          spe_nome?: string | null
           start_date?: string | null
           state?: string | null
           zip_code?: string | null
@@ -352,6 +358,9 @@ export type Database = {
           created_at?: string
           id?: string
           name?: string
+          pix_banco?: string | null
+          pix_cnpj?: string | null
+          spe_nome?: string | null
           start_date?: string | null
           state?: string | null
           zip_code?: string | null
@@ -801,6 +810,33 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      simulacao_alteracoes: {
+        Row: {
+          antes: Json
+          criado_em: string
+          depois: Json
+          historico_id: string
+          id: string
+          simulacao_id: string
+        }
+        Insert: {
+          antes: Json
+          criado_em?: string
+          depois: Json
+          historico_id: string
+          id?: string
+          simulacao_id: string
+        }
+        Update: {
+          antes?: Json
+          criado_em?: string
+          depois?: Json
+          historico_id?: string
+          id?: string
+          simulacao_id?: string
+        }
+        Relationships: []
       }
       simulacao_historico: {
         Row: {

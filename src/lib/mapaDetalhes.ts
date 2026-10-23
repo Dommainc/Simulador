@@ -8,7 +8,6 @@ export interface DetalheUnidade {
   /** Texto do CV como está ("S/ VAGA", "2 vagas"), igual ao modal da unidade. */
   vagas: string | null;
   tipologia: string | null;
-  pavimento: string | null;
 }
 
 /** Número em texto brasileiro ou simples: "44,37", "44.37", "1.044,37", "2 vagas" → número; vazio → null. */
@@ -28,7 +27,12 @@ const textoOuNull = (v: unknown) => {
   return s && s !== '0' ? s : null;
 };
 
-/** Converte a resposta de uma unidade (`cv-crm-unidade`) para os campos usados na tabela. */
+/**
+ * Converte a resposta de uma unidade (`cv-crm-unidade`) para os campos usados na
+ * tabela. Não lê o "pavimento" que o CV manda: esse campo veio com valores sem
+ * relação com o andar real — o andar é sempre calculado do número da unidade
+ * (ver pavimentoDaUnidade em mapaTabela.ts).
+ */
 export function lerDetalhe(raw: any): DetalheUnidade {
   const positivo = (v: unknown) => {
     const n = parseNumeroBR(v);
@@ -40,7 +44,6 @@ export function lerDetalhe(raw: any): DetalheUnidade {
     areaTotal: positivo(raw?.area_total),
     vagas: String(raw?.vagas_garagem ?? '').trim() || null,
     tipologia: textoOuNull(raw?.tipologia),
-    pavimento: textoOuNull(raw?.pavimento),
   };
 }
 

@@ -24,13 +24,13 @@ export function DashboardLayout() {
 
   return (
     <SidebarProvider>
-      <div className="min-h-screen flex w-full">
+      <div className="min-h-screen flex w-full min-w-0 max-w-full">
         <AppSidebar />
-        <SidebarInset className="flex flex-col flex-1">
+        <SidebarInset className="flex min-w-0 max-w-full flex-col flex-1">
           <header className="flex h-14 items-center gap-4 border-b bg-background px-4 lg:px-6">
             <SidebarTrigger className="-ml-1" />
           </header>
-          <main className="flex-1 overflow-auto">
+          <main className="min-w-0 max-w-full flex-1">
             <Outlet />
           </main>
         </SidebarInset>

@@ -321,28 +321,29 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
     { rotulo: 'Empreendimento', valor: property?.empreendimento_name },
     { rotulo: 'Bloco / Torre',  valor: property?.block },
     { rotulo: 'Unidade',        valor: property?.unit },
+    { rotulo: 'Pré-cadastro', valor: state.proposal.precadastro_id },
   ].filter((item) => !!item.valor);
 
   return (
-    <div className="flex flex-col h-full">
-      <div className="border-b bg-card px-6 py-4 space-y-3">
+    <div className="flex min-w-0 w-full max-w-full flex-col h-full">
+      <div className="min-w-0 border-b bg-card px-3 sm:px-6 py-4 space-y-3">
         <WizardStepper completedSteps={completedSteps} />
-        {fromMapa && resumoMapa.length > 0 && (
+        {(fromMapa || state.proposal.precadastro_id) && resumoMapa.length > 0 && (
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 rounded-lg border border-primary/20 bg-primary/5 px-4 py-2.5 select-none">
             <Home className="h-4 w-4 shrink-0 text-primary" />
             {resumoMapa.map((item) => (
-              <div key={item.rotulo} className="flex items-baseline gap-1.5">
+              <div key={item.rotulo} className="flex min-w-0 max-w-full flex-wrap items-baseline gap-1.5">
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                   {item.rotulo}
                 </span>
-                <span className="text-sm font-medium text-primary">{item.valor}</span>
+                <span className="min-w-0 break-words text-sm font-medium text-primary">{item.valor}</span>
               </div>
             ))}
           </div>
         )}
       </div>
       
-      <div className="flex-1 overflow-auto p-6">
+      <div className="min-w-0 max-w-full flex-1 p-3 sm:p-6">
         {somenteLeitura && (
           <div className="mb-6 flex items-start gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
             <Lock className="mt-0.5 h-4 w-4 shrink-0" />

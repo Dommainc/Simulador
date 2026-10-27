@@ -36,11 +36,11 @@ const NovaSimulacaoInner = ({ loadSimulation, simulationId, isReset }: NovaSimul
   const activeLoadSimulation = recoveredData || loadSimulation;
 
   return (
-    <div className="h-full flex flex-col">
+    <div className="h-full min-w-0 max-w-full flex flex-col">
       {draft && !draftDismissed && (
         <Card className="mx-4 mt-4 border-amber-300/50 bg-amber-50 dark:bg-amber-950/20 dark:border-amber-700/40 shadow-sm">
-          <CardContent className="flex items-center justify-between py-3 px-4">
-            <div className="flex items-center gap-3">
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 py-3 px-4">
+            <div className="flex min-w-0 items-center gap-3">
               <div className="p-2 rounded-full bg-amber-100 dark:bg-amber-900/40">
                 <RotateCcw className="h-4 w-4 text-amber-600 dark:text-amber-400" />
               </div>
@@ -68,7 +68,7 @@ const NovaSimulacaoInner = ({ loadSimulation, simulationId, isReset }: NovaSimul
           </CardContent>
         </Card>
       )}
-      <div className="flex-1">
+      <div className="min-w-0 max-w-full flex-1">
         <ProposalWizard loadSimulation={activeLoadSimulation} simulationId={simulationId} />
       </div>
     </div>

@@ -14,23 +14,24 @@ export function WizardStepper({ completedSteps }: WizardStepperProps) {
   const currentIndex = WIZARD_STEPS.findIndex(s => s.key === currentStep);
 
   return (
-    <div className="w-full overflow-x-auto pb-2">
-      <div className="flex items-center justify-between min-w-[600px] px-4">
+    <div className="w-full min-w-0 pb-2">
+      <div className="grid grid-cols-4 gap-x-1 gap-y-4 sm:grid-cols-7">
         {WIZARD_STEPS.map((step, index) => {
           const isCompleted = completedSteps.includes(step.key);
           const isCurrent = step.key === currentStep;
           const isPast = index < currentIndex;
 
           return (
-            <div key={step.key} className="flex items-center">
+            <div key={step.key} className="flex min-w-0 justify-center">
               <button
                 onClick={() => setStep(step.key)}
                 className={cn(
-                  "flex flex-col items-center gap-1.5 transition-all",
+                  "flex w-full min-w-0 flex-col items-center gap-1.5 transition-all",
                   (isCompleted || isPast) && "cursor-pointer",
                   !isCompleted && !isCurrent && !isPast && "cursor-not-allowed opacity-50"
                 )}
                 disabled={!isCompleted && !isCurrent && !isPast}
+                aria-current={isCurrent ? 'step' : undefined}
               >
                 <div
                   className={cn(
@@ -44,7 +45,7 @@ export function WizardStepper({ completedSteps }: WizardStepperProps) {
                 </div>
                 <span
                   className={cn(
-                    "text-xs font-medium whitespace-nowrap",
+                    "w-full break-words text-center text-[10px] sm:text-xs font-medium",
                     isCurrent && "text-primary",
                     isCompleted && "text-success",
                     !isCurrent && !isCompleted && "text-muted-foreground"
@@ -54,14 +55,6 @@ export function WizardStepper({ completedSteps }: WizardStepperProps) {
                 </span>
               </button>
               
-              {index < WIZARD_STEPS.length - 1 && (
-                <div
-                  className={cn(
-                    "mx-2 h-0.5 w-8 md:w-12 lg:w-16 transition-colors",
-                    index < currentIndex ? "bg-success" : "bg-border"
-                  )}
-                />
-              )}
             </div>
           );
         })}

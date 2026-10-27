@@ -1,125 +1,102 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Copy, Loader2, Search } from 'lucide-react';
+import { Loader2, RefreshCw } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useCVCRMLookup } from '@/hooks/useCVCRMLookup';
-import { montarCopiaComPreCadastro, montarCopiaSemConsulta, type CopiaDuplicada } from '@/lib/duplicarSimulacao';
+import { montarCopiaComPreCadastro } from '@/lib/duplicarSimulacao';
+import { cpfTitular, recuperarVinculoPreCadastro, type DadosVinculoPreCadastro } from '@/lib/vinculoPreCadastro';
 
 interface Props {
-  /** Simulação a duplicar; null fecha a caixa. */
   simulacao: { cliente_nome: string | null; dados_completos: any } | null;
   onClose: () => void;
 }
 
-const MOTIVO: Record<string, string> = {
-  not_found: 'Pré-cadastro não encontrado no CV CRM. Confira o número.',
-  unauthorized: 'Este pré-cadastro pertence a outro corretor.',
-  error: 'Não foi possível consultar o CV CRM agora. Verifique a conexão e tente de novo.',
-};
-
-/**
- * Duplicar: consulta o pré-cadastro da simulação no CV CRM e abre a cópia no
- * simulador com os dados atualizados. Com o número guardado, a consulta começa
- * sozinha; sem ele (simulação antiga), o usuário informa o número ou duplica sem
- * consultar.
- */
 export function DuplicarSimulacaoDialog({ simulacao, onClose }: Props) {
   const navigate = useNavigate();
-  const { lookupById, isLooking, status } = useCVCRMLookup();
-  const [numero, setNumero] = useState('');
-  const [preparando, setPreparando] = useState(false);
-  const consultouSozinho = useRef(false);
-
-  const abrirCopia = ({ dados, camposTravados }: CopiaDuplicada) => {
-    onClose();
-    navigate('/dashboard/nova-simulacao', {
-      state: { loadSimulation: { ...dados, _camposTravados: camposTravados } },
-    });
-  };
-
-  const consultar = async (id: string) => {
-    if (!simulacao || !id.trim()) return;
-    const resultado = await lookupById(id);
-    if (!resultado) return;
-    setPreparando(true);
-    try {
-      // A CCA chega pelo nome; o simulador guarda o id dela, como na busca da etapa Clientes.
-      let ccaId: string | undefined;
-      const ccaNome = resultado.intermediario.cca_company_name;
-      if (ccaNome) {
-        const { data } = await supabase.from('cca_companies').select('id').ilike('name', `%${ccaNome}%`).limit(1).maybeSingle();
-        ccaId = data?.id;
-      }
-      abrirCopia(montarCopiaComPreCadastro(simulacao.dados_completos, resultado, id.trim(), ccaId));
-    } finally {
-      setPreparando(false);
-    }
-  };
+  const { lookupById } = useCVCRMLookup();
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const [tentativa, setTentativa] = useState(0);
+  const consultarRef = useRef(lookupById);
+  consultarRef.current = lookupById;
+  const fecharRef = useRef(onClose);
+  fecharRef.current = onClose;
 
   useEffect(() => {
-    if (!simulacao) {
-      consultouSozinho.current = false;
-      return;
+    if (!simulacao) return;
+    let cancelado = false;
+    setOcupado(true);
+    setErro(null);
+    async function duplicar() {
+      try {
+        const original = simulacao!.dados_completos as DadosVinculoPreCadastro | null;
+        if (!original) throw new Error('Esta simulação não possui dados completos para duplicação.');
+        let id = recuperarVinculoPreCadastro(original, []);
+        if (!id) {
+          const cpf = cpfTitular(original);
+          if (cpf.length === 11) {
+            const formatado = cpf.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
+            // Respeita o RLS: considera apenas simulações visíveis para o usuário.
+            const respostas = await Promise.all([cpf, formatado].map((documento) =>
+              supabase.from('simulacoes').select('dados_completos')
+                .contains('dados_completos', { clients: [{ cpf: documento }] }).limit(1001)));
+            if (cancelado) return;
+            if (respostas.some((resposta) => resposta.error || (resposta.data?.length ?? 0) >= 1001)) {
+              throw new Error('Não foi possível recuperar o vínculo do pré-cadastro com segurança. Tente novamente.');
+            }
+            const candidatos = respostas.flatMap((resposta) => resposta.data ?? [])
+              .map((registro) => registro.dados_completos as DadosVinculoPreCadastro).filter(Boolean);
+            id = recuperarVinculoPreCadastro(original, candidatos);
+          }
+        }
+        if (!id) throw new Error('Esta simulação antiga não possui um pré-cadastro vinculado de forma única. Abra a original, consulte o pré-cadastro na aba Clientes e salve uma vez. As próximas duplicações serão automáticas.');
+        if (cancelado) return;
+        const resultado = await consultarRef.current(id);
+        if (cancelado) return;
+        if (!resultado) throw new Error('Não foi possível atualizar o pré-cadastro no CV CRM. Verifique seu acesso e tente novamente.');
+        const cpfOriginal = cpfTitular(original);
+        const cpfAtual = String(resultado.clientePrincipal.cpf ?? '').replace(/\D/g, '');
+        if (cpfOriginal && cpfAtual !== cpfOriginal) throw new Error('O titular do pré-cadastro não corresponde ao cliente da simulação. Confira o vínculo na original.');
+        let ccaId: string | undefined;
+        const ccaNome = resultado.intermediario.cca_company_name;
+        if (ccaNome) {
+          const { data, error } = await supabase.from('cca_companies').select('id').ilike('name', `%${ccaNome}%`).limit(1).maybeSingle();
+          if (error) throw new Error('Não foi possível consultar a CCA para preparar a cópia. Tente novamente.');
+          ccaId = data?.id;
+        }
+        if (cancelado) return;
+        const { dados, camposTravados } = montarCopiaComPreCadastro(original, resultado, id, ccaId);
+        fecharRef.current();
+        navigate('/dashboard/nova-simulacao', {
+          state: { loadSimulation: { ...dados, _camposTravados: camposTravados } },
+        });
+      } catch (error) {
+        if (!cancelado) setErro(error instanceof Error ? error.message : 'Não foi possível consultar o CV CRM.');
+      } finally {
+        if (!cancelado) setOcupado(false);
+      }
     }
-    const guardado = String(simulacao.dados_completos?.precadastro_id ?? '').trim();
-    setNumero(guardado);
-    if (guardado && !consultouSozinho.current) {
-      consultouSozinho.current = true;
-      consultar(guardado);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [simulacao]);
-
-  const ocupado = isLooking || preparando;
-  const motivo = !ocupado ? MOTIVO[status] : undefined;
-  const temGuardado = !!String(simulacao?.dados_completos?.precadastro_id ?? '').trim();
+    void duplicar();
+    return () => { cancelado = true; };
+  }, [simulacao, tentativa, navigate]);
 
   return (
-    <Dialog open={!!simulacao} onOpenChange={(aberto) => { if (!aberto && !ocupado) onClose(); }}>
+    <Dialog open={!!simulacao} onOpenChange={(aberto) => { if (!aberto) onClose(); }}>
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>Duplicar simulação</DialogTitle>
-          <DialogDescription>
-            {temGuardado
-              ? 'A cópia abre no simulador com os dados atualizados do pré-cadastro. Confira e salve para criar a nova simulação.'
-              : 'Esta simulação não tem o número do pré-cadastro guardado. Informe o número para atualizar os dados, ou duplique sem consultar.'}
-          </DialogDescription>
+          <DialogDescription>A cópia será aberta com os dados atualizados do pré-cadastro. Confira e salve como uma nova simulação.</DialogDescription>
         </DialogHeader>
-
-        <div className="space-y-2">
-          <Label htmlFor="precadastro-duplicar">Número do pré-cadastro (CV CRM)</Label>
-          <Input
-            id="precadastro-duplicar"
-            value={numero}
-            onChange={(e) => setNumero(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && !ocupado) consultar(numero); }}
-            placeholder="Ex: 12345"
-            disabled={ocupado}
-          />
-          {ocupado && (
-            <p className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin" />
-              {preparando ? 'Preparando a cópia...' : 'Consultando o pré-cadastro no CV CRM...'}
-            </p>
-          )}
-          {motivo && <p className="text-sm text-destructive">{motivo}</p>}
-        </div>
-
-        <DialogFooter className="gap-2 sm:gap-0">
-          <Button
-            variant="outline"
-            disabled={ocupado}
-            onClick={() => simulacao && abrirCopia(montarCopiaSemConsulta(simulacao.dados_completos, numero))}
-          >
-            <Copy className="h-4 w-4 mr-1" /> Duplicar sem consultar
-          </Button>
-          <Button disabled={ocupado || !numero.trim()} onClick={() => consultar(numero)}>
-            <Search className="h-4 w-4 mr-1" /> Consultar e duplicar
-          </Button>
+        {ocupado ? (
+          <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" /> Atualizando os dados no CV CRM...
+          </p>
+        ) : erro ? <p role="alert" className="text-sm text-destructive">{erro}</p> : null}
+        <DialogFooter className="gap-2">
+          <Button variant="outline" onClick={onClose}>Cancelar</Button>
+          {!ocupado && erro && <Button onClick={() => setTentativa((valor) => valor + 1)}><RefreshCw className="mr-1 h-4 w-4" /> Tentar novamente</Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>

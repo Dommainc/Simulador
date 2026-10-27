@@ -1,3 +1,4 @@
+import { SimulacaoAcoesDialog } from '@/components/simulacoes/SimulacaoAcoesDialog';
 import { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
@@ -286,34 +287,15 @@ const Aprovacoes = () => {
                     {format(new Date(sim.created_at), 'dd/MM/yyyy', { locale: ptBR })}
                   </TableCell>
                   <TableCell>
-                    <div className="flex items-center justify-end gap-2">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => handleRevisar(sim)}
-                        title="Baixar prévia com marca d'água"
-                      >
-                        <Eye className="h-3.5 w-3.5 mr-1" />
-                        Revisar
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="default"
-                        onClick={() => setApproveTarget(sim.id)}
-                        className="bg-emerald-600 hover:bg-emerald-700 text-white"
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5 mr-1" />
-                        Aprovar
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="destructive"
-                        onClick={() => { setRejectTarget(sim.id); setMotivoRejeicao(''); }}
-                      >
-                        <XCircle className="h-3.5 w-3.5 mr-1" />
-                        Rejeitar
-                      </Button>
-                    </div>
+                    <SimulacaoAcoesDialog
+                      cliente={sim.cliente_nome}
+                      empreendimento={sim.empreendimento}
+                      acoes={[
+                        { label: "Revisar prévia (marca d'água)", icon: Eye, onClick: () => handleRevisar(sim) },
+                        { label: 'Aprovar simulação', icon: CheckCircle2, onClick: () => setApproveTarget(sim.id) },
+                        { label: 'Rejeitar simulação', icon: XCircle, destructive: true, onClick: () => { setRejectTarget(sim.id); setMotivoRejeicao(''); } },
+                      ]}
+                    />
                   </TableCell>
                 </TableRow>
               ))}

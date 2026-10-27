@@ -1,3 +1,4 @@
+import { SimulacaoAcoesDialog } from '@/components/simulacoes/SimulacaoAcoesDialog';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
@@ -697,85 +698,21 @@ const MeusRegistros = () => {
                         </span>
                       </TableCell>
                       <TableCell className="text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          <button
-                            className="records-action-btn"
-                            onClick={() => handleViewDetails(simulacao)}
-                            title="Visualizar"
-                          >
-                            <Eye className="h-3.5 w-3.5" />
-                          </button>
-                          {can('simulacoes.ver_historico') && (
-                            <button
-                              className="records-action-btn"
-                              onClick={() => setHistoricoTarget(simulacao.id)}
-                              title="Histórico de aprovação"
-                            >
-                              <History className="h-3.5 w-3.5" />
-                            </button>
-                          )}
-                          {(simulacao.status || 'rascunho') === 'rascunho' && (
-                            <button
-                              className="records-action-btn"
-                              onClick={() => handleEnviarAprovacao(simulacao)}
-                              title="Enviar para Aprovação"
-                            >
-                              <Send className="h-3.5 w-3.5" />
-                            </button>
-                          )}
-                          {podeAprovar && simulacao.status === 'aguardando_aprovacao' && (
-                            <>
-                              <button
-                                className="records-action-btn"
-                                onClick={() => setApproveTarget(simulacao.id)}
-                                title="Aprovar simulação"
-                              >
-                                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                              </button>
-                              <button
-                                className="records-action-btn-del"
-                                onClick={() => { setRejectTarget(simulacao.id); setMotivoRejeicao(''); }}
-                                title="Rejeitar simulação"
-                              >
-                                <XCircle className="h-3.5 w-3.5" />
-                              </button>
-                            </>
-                          )}
-                          {simulacao.dados_completos && (
-                            <button
-                              className="records-action-btn"
-                              onClick={() => handleDownloadPdf(simulacao, true)}
-                              title="Baixar Prévia (marca d'água)"
-                            >
-                              <FileDown className="h-3.5 w-3.5 opacity-60" />
-                            </button>
-                          )}
-                          {((simulacao.status || 'rascunho') === 'aprovada' || can('simulacoes.gerenciar_todas')) && simulacao.dados_completos && (
-                            <button
-                              className="records-action-btn"
-                              onClick={() => handleDownloadPdf(simulacao, false)}
-                              title="Baixar PDF Oficial"
-                            >
-                              <FileDown className="h-3.5 w-3.5" />
-                            </button>
-                          )}
-                          <button
-                            className="records-action-btn"
-                            onClick={() => handleDuplicate(simulacao)}
-                            title="Duplicar simulação"
-                          >
-                            <Copy className="h-3.5 w-3.5" />
-                          </button>
-                          {(simulacao.status || 'rascunho') === 'rascunho' && (
-                            <button
-                              className="records-action-btn-del"
-                              onClick={() => setDeleteTarget(simulacao.id)}
-                              title="Excluir"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          )}
-                        </div>
+                        <SimulacaoAcoesDialog
+                          cliente={simulacao.cliente_nome}
+                          empreendimento={simulacao.empreendimento}
+                          acoes={[
+                            { label: 'Abrir simulação', icon: Eye, onClick: () => handleViewDetails(simulacao), disabled: !simulacao.dados_completos },
+                            can('simulacoes.ver_historico') && { label: 'Histórico da simulação', icon: History, onClick: () => setHistoricoTarget(simulacao.id) },
+                            (simulacao.status || 'rascunho') === 'rascunho' && { label: 'Enviar para aprovação', icon: Send, onClick: () => handleEnviarAprovacao(simulacao) },
+                            podeAprovar && simulacao.status === 'aguardando_aprovacao' && { label: 'Aprovar simulação', icon: CheckCircle2, onClick: () => setApproveTarget(simulacao.id) },
+                            podeAprovar && simulacao.status === 'aguardando_aprovacao' && { label: 'Rejeitar simulação', icon: XCircle, destructive: true, onClick: () => { setRejectTarget(simulacao.id); setMotivoRejeicao(''); } },
+                            !!simulacao.dados_completos && { label: "Baixar prévia (marca d'água)", icon: FileDown, onClick: () => handleDownloadPdf(simulacao, true) },
+                            ((simulacao.status || 'rascunho') === 'aprovada' || can('simulacoes.gerenciar_todas')) && simulacao.dados_completos && { label: 'Baixar PDF oficial', icon: FileDown, onClick: () => handleDownloadPdf(simulacao, false) },
+                            { label: 'Duplicar simulação', icon: Copy, onClick: () => handleDuplicate(simulacao), disabled: !simulacao.dados_completos },
+                            (simulacao.status || 'rascunho') === 'rascunho' && { label: 'Excluir simulação', icon: Trash2, destructive: true, onClick: () => setDeleteTarget(simulacao.id) },
+                          ]}
+                        />
                       </TableCell>
                     </TableRow>
                   );

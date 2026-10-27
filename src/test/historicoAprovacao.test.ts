@@ -131,7 +131,7 @@ describe('tela do histórico de aprovação', () => {
   it('o botão está em Meus Registros e no painel Simulações', () => {
     for (const tela of [meus, admin]) {
       expect(tela).toContain('HistoricoAprovacaoDialog');
-      expect(tela).toContain('title="Histórico de aprovação"');
+      expect(tela).toContain("label: 'Histórico da simulação'");
       expect(tela).toContain('setHistoricoTarget');
     }
   });

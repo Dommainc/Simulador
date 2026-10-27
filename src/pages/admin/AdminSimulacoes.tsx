@@ -1,3 +1,4 @@
+import { SimulacaoAcoesDialog } from '@/components/simulacoes/SimulacaoAcoesDialog';
 import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent } from '@/components/ui/card';
@@ -367,57 +368,17 @@ export default function AdminSimulacoes() {
                       {format(new Date(s.created_at), 'dd/MM/yyyy', { locale: ptBR })}
                     </TableCell>
                     <TableCell>
-                      <div className="flex items-center justify-end gap-1">
-                        {podeDecidir && (s.status || 'rascunho') === 'rascunho' && (
-                          <Button
-                            variant="ghost" size="icon" className="h-8 w-8"
-                            onClick={() => handleEnviarAprovacao(s.id)}
-                            title="Enviar para aprovação"
-                          >
-                            <Send className="h-4 w-4 text-muted-foreground" />
-                          </Button>
-                        )}
-                        {podeDecidir && s.status === 'aguardando_aprovacao' && (
-                          <>
-                            <Button
-                              variant="ghost" size="icon" className="h-8 w-8"
-                              onClick={() => setApproveTarget(s.id)}
-                              title="Aprovar simulação"
-                            >
-                              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                            </Button>
-                            <Button
-                              variant="ghost" size="icon" className="h-8 w-8"
-                              onClick={() => { setRejectTarget(s.id); setMotivoRejeicao(''); }}
-                              title="Rejeitar simulação"
-                            >
-                              <XCircle className="h-4 w-4 text-destructive" />
-                            </Button>
-                          </>
-                        )}
-                        {can('simulacoes.ver_historico') && (
-                          <Button
-                            variant="ghost" size="icon" className="h-8 w-8"
-                            onClick={() => setHistoricoTarget(s.id)}
-                            title="Histórico de aprovação"
-                          >
-                            <History className="h-4 w-4 text-muted-foreground" />
-                          </Button>
-                        )}
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8"
-                          disabled={!s.dados_completos || downloadingId === s.id}
-                          onClick={() => handleDownloadPdf(s)}
-                          title={s.dados_completos ? 'Baixar PDF' : 'PDF indisponível'}
-                        >
-                          {downloadingId === s.id
-                            ? <Loader2 className="h-4 w-4 animate-spin" />
-                            : <FileDown className={`h-4 w-4 ${s.dados_completos ? 'text-primary' : 'text-muted-foreground/40'}`} />
-                          }
-                        </Button>
-                      </div>
+                      <SimulacaoAcoesDialog
+                        cliente={s.cliente_nome}
+                        empreendimento={s.empreendimento}
+                        acoes={[
+                          podeDecidir && (s.status || 'rascunho') === 'rascunho' && { label: 'Enviar para aprovação', icon: Send, onClick: () => handleEnviarAprovacao(s.id) },
+                          podeDecidir && s.status === 'aguardando_aprovacao' && { label: 'Aprovar simulação', icon: CheckCircle2, onClick: () => setApproveTarget(s.id) },
+                          podeDecidir && s.status === 'aguardando_aprovacao' && { label: 'Rejeitar simulação', icon: XCircle, destructive: true, onClick: () => { setRejectTarget(s.id); setMotivoRejeicao(''); } },
+                          can('simulacoes.ver_historico') && { label: 'Histórico da simulação', icon: History, onClick: () => setHistoricoTarget(s.id) },
+                          { label: downloadingId === s.id ? 'Gerando PDF...' : 'Baixar PDF', icon: FileDown, disabled: !s.dados_completos || downloadingId === s.id, onClick: () => handleDownloadPdf(s) },
+                        ]}
+                      />
                     </TableCell>
                   </TableRow>
                 ))

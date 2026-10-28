@@ -75,7 +75,7 @@ export function SummaryStep({ actionsRef, initialSimulationId, somenteLeitura = 
       .eq('id', initialSimulationId)
       .single()
       .then(({ data }) => {
-        if (data && ['aguardando_aprovacao', 'aprovada', 'rejeitada'].includes(data.status)) {
+        if (data && ['aguardando_aprovacao', 'aprovada', 'rejeitada', 'cancelada'].includes(data.status)) {
           setSentForApproval(true);
         }
       });

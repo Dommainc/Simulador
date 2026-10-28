@@ -5,7 +5,7 @@
  * combinados por E: a simulação precisa passar em todos os que estiverem ativos.
  */
 
-export type StatusFiltro = 'todos' | 'rascunho' | 'aguardando_aprovacao' | 'aprovada' | 'rejeitada';
+export type StatusFiltro = 'todos' | 'rascunho' | 'aguardando_aprovacao' | 'aprovada' | 'rejeitada' | 'cancelada';
 
 export interface FiltrosRegistros {
   busca: string;
@@ -36,6 +36,7 @@ export const ROTULO_STATUS: Record<Exclude<StatusFiltro, 'todos'>, string> = {
   aguardando_aprovacao: 'Aguardando aprovação',
   aprovada: 'Aprovada',
   rejeitada: 'Rejeitada',
+  cancelada: 'Cancelada',
 };
 
 /** Campos da simulação que o filtro usa. */

@@ -32,6 +32,7 @@ const etapa7 = migration('20260915_simplifica_permissoes_sincronizacao.sql');
 const etapa8 = migration('20260923_edicao_simulacao_aprovada.sql');
 const etapa9 = migration('20261007_permissao_ver_historico.sql');
 const etapa10 = migration('20261023c_historico_detalhado.sql');
+const etapa11 = migration('20261027201745_cancelar_simulacao_aprovada.sql');
 
 function chavesDoCatalogo(sql: string): string[] {
   const chaves: string[] = [];
@@ -63,6 +64,7 @@ describe('catálogo de permissões', () => {
     const adicionadas = new Set([
       ...chavesDoCatalogo(etapa1), ...chavesDoCatalogo(etapa2), ...chavesDoCatalogo(etapa3), ...chavesDoCatalogo(etapa5), ...chavesDoCatalogo(etapa8), ...chavesDoCatalogo(etapa9),
       ...chavesDoCatalogo(etapa10),
+      ...chavesDoCatalogo(etapa11),
     ]);
     const removidas = new Set(chavesRemovidasDoCatalogo(etapa7));
     const doBanco = [...adicionadas].filter((c) => !removidas.has(c)).sort();

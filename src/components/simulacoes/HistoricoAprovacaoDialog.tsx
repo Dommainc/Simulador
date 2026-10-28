@@ -27,6 +27,7 @@ const EVENTOS: Record<string, { rotulo: string; icone: typeof Send; classe: stri
   editada: { rotulo: 'Alterada após salvar', icone: FileText, classe: 'text-blue-600 bg-blue-100' },
   aprovada: { rotulo: 'Aprovada', icone: CheckCircle2, classe: 'text-emerald-600 bg-emerald-100' },
   rejeitada: { rotulo: 'Rejeitada', icone: XCircle, classe: 'text-red-600 bg-red-100' },
+  cancelada: { rotulo: 'Simulação cancelada', icone: XCircle, classe: 'text-slate-700 bg-slate-100' },
   voltou_a_rascunho: { rotulo: 'Voltou a rascunho', icone: FileText, classe: 'text-muted-foreground bg-muted' },
 };
 

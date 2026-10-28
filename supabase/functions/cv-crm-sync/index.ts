@@ -490,7 +490,7 @@ async function sincronizar(
 
   const { data: perfis, error: erroPerfis } = await sb
     .from("profiles")
-    .select("user_id, full_name, email, cvcrm_corretor_id, is_blocked");
+    .select("user_id, full_name, email, cvcrm_corretor_id, cvcrm_idtime, cvcrm_time_nome, is_blocked");
   if (erroPerfis) {
     return new Response(
       JSON.stringify({ error: "Não foi possível ler os perfis.", detalhe: erroPerfis.message }),
@@ -557,8 +557,22 @@ async function sincronizar(
       cvcrm_idtime: idtimeOuNull(encontrado.idtime),
       cvcrm_time_nome: encontrado.time ?? null,
     };
+    const emailMudou = !!emailNovo && emailNovo !== normalizarEmail(perfil.email);
 
-    if (emailNovo && emailNovo !== normalizarEmail(perfil.email)) {
+    // Nada mudou no CVCRM: não grava. Antes, cada execução regravava o perfil de
+    // todo corretor só para atualizar cvcrm_sincronizado_em — centenas de
+    // UPDATEs sem efeito por dia, o maior consumo de Disk IO do banco. Agora
+    // cvcrm_sincronizado_em marca a última sincronização que MUDOU o vínculo.
+    if (
+      !emailMudou &&
+      alteracao.cvcrm_idtime === idtimeOuNull(perfil.cvcrm_idtime) &&
+      alteracao.cvcrm_time_nome === (perfil.cvcrm_time_nome ?? null)
+    ) {
+      vinculados.push({ nome: perfil.full_name, idcorretor: idCorretorStr, time: encontrado.time ?? null });
+      continue;
+    }
+
+    if (emailMudou) {
       // Já existe outra conta com o e-mail novo: provavelmente um duplicado
       // antigo (criado antes desta correção existir). Gravar aqui criaria uma
       // colisão de e-mail no Auth; melhor parar e pedir para o admin decidir

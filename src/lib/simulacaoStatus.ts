@@ -15,7 +15,8 @@ export type SimulacaoStatus =
   | 'rascunho'
   | 'aguardando_aprovacao'
   | 'aprovada'
-  | 'rejeitada';
+  | 'rejeitada'
+  | 'cancelada';
 
 interface PatchStatus {
   status: SimulacaoStatus;

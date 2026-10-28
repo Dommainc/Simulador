@@ -134,7 +134,8 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
   }, [simulationId]);
 
   const somenteLeitura =
-    (statusSalvo === 'aprovada' || statusSalvo === 'aguardando_aprovacao') && !can('simulacoes.editar_aprovada');
+    statusSalvo === 'cancelada' ||
+    ((statusSalvo === 'aprovada' || statusSalvo === 'aguardando_aprovacao') && !can('simulacoes.editar_aprovada'));
 
   // Gerente automático em Intermediadores: só numa simulação NOVA, nunca ao
   // reabrir uma salva (nem vinda do Mapa) — as duas chegam por `loadSimulation`,
@@ -349,9 +350,11 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
             <Lock className="mt-0.5 h-4 w-4 shrink-0" />
             <p>
               <strong>
-                {statusSalvo === 'aprovada' ? 'Simulação aprovada' : 'Simulação enviada para aprovação'} — somente leitura.
+                {statusSalvo === 'cancelada' ? 'Simulação cancelada' : statusSalvo === 'aprovada' ? 'Simulação aprovada' : 'Simulação enviada para aprovação'} — somente leitura.
               </strong>{' '}
-              {statusSalvo === 'aprovada'
+              {statusSalvo === 'cancelada'
+                ? 'O cancelamento foi registrado no histórico. Esta simulação não pode ser alterada nem reenviada para aprovação.'
+                : statusSalvo === 'aprovada'
                 ? 'Os dados não podem ser alterados depois da aprovação. Para fazer mudanças, duplique a simulação em Meus Registros e envie a nova versão para aprovação.'
                 : 'Os dados não podem ser alterados enquanto ela aguarda a decisão de quem aprova. Se for rejeitada, você poderá corrigi-la e reenviar.'}
             </p>

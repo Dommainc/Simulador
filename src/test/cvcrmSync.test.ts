@@ -97,6 +97,47 @@ describe('cv-crm-sync — casa corretor pelo id do CVCRM, não só por e-mail', 
 });
 
 /**
+ * Disk IO (aviso do Supabase, 28/10): o passo 1 regravava o perfil de todo
+ * corretor a cada execução só para atualizar cvcrm_sincronizado_em — eram os
+ * UPDATEs de `profiles` no topo das consultas mais caras do banco.
+ */
+describe('cv-crm-sync — só grava o perfil quando o vínculo mudou', () => {
+  const passo1 = blocoEntre('// ── Passo 1:', '// ── Passo 2:');
+
+  it('lê o time atual de cada perfil para poder comparar', () => {
+    expect(fn).toContain('.select("user_id, full_name, email, cvcrm_corretor_id, cvcrm_idtime, cvcrm_time_nome, is_blocked")');
+  });
+
+  it('sem mudança de e-mail, time nem nome do time, segue sem UPDATE', () => {
+    const iPula = passo1.indexOf('continue;');
+    const iUpdate = passo1.indexOf('admin.from("profiles").update(alteracao)');
+    expect(passo1).toContain('alteracao.cvcrm_idtime === idtimeOuNull(perfil.cvcrm_idtime)');
+    expect(passo1).toContain('alteracao.cvcrm_time_nome === (perfil.cvcrm_time_nome ?? null)');
+    expect(passo1).toContain('!emailMudou &&');
+    expect(iPula).toBeGreaterThan(-1);
+    expect(iPula).toBeLessThan(iUpdate);
+  });
+});
+
+describe('Meus Registros — a lista não traz dados_completos inteiro', () => {
+  const tela = readFileSync(join(process.cwd(), 'src/pages/MeusRegistros.tsx'), 'utf-8');
+
+  it('a lista busca só clientes, imóvel e imobiliária dentro de dados_completos', () => {
+    expect(tela).toContain('.select(COLUNAS_DA_LISTA)');
+    expect(tela).toContain('clientes:dados_completos->clients, imovel:dados_completos->property, imobiliaria:dados_completos->intermediary->>imobiliaria_name');
+    const colunas = tela.slice(tela.indexOf('const COLUNAS_DA_LISTA'), tela.indexOf('function registroDaLista'));
+    expect(colunas).not.toMatch(/pro_soluto_final, dados_completos/);
+  });
+
+  it('abrir, baixar o PDF e duplicar buscam os dados completos antes de usar', () => {
+    for (const handler of ['const handleViewDetails', 'const handleDownloadPdf', 'const handleDuplicate']) {
+      const corpo = tela.slice(tela.indexOf(handler), tela.indexOf('};', tela.indexOf(handler)));
+      expect(corpo, handler).toContain('await comDadosCompletos(registro)');
+    }
+  });
+});
+
+/**
  * Achado em produção (17/09): o filtro de elegibilidade exigia idtime
  * preenchido, e 53 corretores ativos ficavam de fora por não terem time no
  * CVCRM — parte corretor parceiro de imobiliária externa (não tem time

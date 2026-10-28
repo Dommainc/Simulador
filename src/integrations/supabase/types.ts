@@ -876,6 +876,9 @@ export type Database = {
       }
       simulacoes: {
         Row: {
+          cancelado_por: string | null
+          cancelado_em: string | null
+          motivo_cancelamento: string | null
           aprovado_em: string | null
           aprovado_por: string | null
           cliente_nome: string
@@ -890,6 +893,9 @@ export type Database = {
           valor_venda: number | null
         }
         Insert: {
+          cancelado_por?: string | null
+          cancelado_em?: string | null
+          motivo_cancelamento?: string | null
           aprovado_em?: string | null
           aprovado_por?: string | null
           cliente_nome: string
@@ -904,6 +910,9 @@ export type Database = {
           valor_venda?: number | null
         }
         Update: {
+          cancelado_por?: string | null
+          cancelado_em?: string | null
+          motivo_cancelamento?: string | null
           aprovado_em?: string | null
           aprovado_por?: string | null
           cliente_nome?: string

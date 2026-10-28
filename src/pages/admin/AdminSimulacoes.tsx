@@ -1,4 +1,6 @@
 import { SimulacaoAcoesDialog } from '@/components/simulacoes/SimulacaoAcoesDialog';
+import { CancelarSimulacaoDialog, type AlvoCancelamento } from '@/components/simulacoes/CancelarSimulacaoDialog';
+import { podeCancelarSimulacao } from '@/lib/cancelarSimulacao';
 import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent } from '@/components/ui/card';
@@ -62,6 +64,7 @@ const STATUS_META: Record<string, { label: string; className: string }> = {
   aguardando_aprovacao: { label: 'Aguardando', className: 'bg-amber-100 text-amber-800 border-amber-200' },
   aprovada:             { label: 'Aprovada',   className: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
   rejeitada:            { label: 'Rejeitada',  className: 'bg-rose-100 text-rose-800 border-rose-200' },
+  cancelada:            { label: 'Cancelada',  className: 'bg-slate-100 text-slate-700 border-slate-300' },
 };
 
 export default function AdminSimulacoes() {
@@ -77,6 +80,7 @@ export default function AdminSimulacoes() {
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [historicoTarget, setHistoricoTarget] = useState<string | null>(null);
   const [approveTarget, setApproveTarget] = useState<string | null>(null);
+  const [cancelarTarget, setCancelarTarget] = useState<AlvoCancelamento | null>(null);
   const [rejectTarget, setRejectTarget] = useState<string | null>(null);
   const [motivoRejeicao, setMotivoRejeicao] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
@@ -229,7 +233,7 @@ export default function AdminSimulacoes() {
         guarantorEmail:       d.simulation_params?.guarantor_email || '',
         modalidade:           d.simulation_params?.modalidade || '',
         simulationId:         s.id,
-      }, s.status !== 'aprovada' && !can('simulacoes.gerenciar_todas'));
+      }, s.status === 'cancelada' || (s.status !== 'aprovada' && !can('simulacoes.gerenciar_todas')));
     } catch {
       toast({ title: 'Erro ao gerar PDF', variant: 'destructive' });
     } finally {
@@ -376,6 +380,7 @@ export default function AdminSimulacoes() {
                           podeDecidir && s.status === 'aguardando_aprovacao' && { label: 'Aprovar simulação', icon: CheckCircle2, onClick: () => setApproveTarget(s.id) },
                           podeDecidir && s.status === 'aguardando_aprovacao' && { label: 'Rejeitar simulação', icon: XCircle, destructive: true, onClick: () => { setRejectTarget(s.id); setMotivoRejeicao(''); } },
                           can('simulacoes.ver_historico') && { label: 'Histórico da simulação', icon: History, onClick: () => setHistoricoTarget(s.id) },
+                          podeCancelarSimulacao(can, s.status) && { label: 'Cancelar simulação aprovada', icon: XCircle, destructive: true, onClick: () => setCancelarTarget(s) },
                           { label: downloadingId === s.id ? 'Gerando PDF...' : 'Baixar PDF', icon: FileDown, disabled: !s.dados_completos || downloadingId === s.id, onClick: () => handleDownloadPdf(s) },
                         ]}
                       />
@@ -387,6 +392,8 @@ export default function AdminSimulacoes() {
           </Table>
         </CardContent>
       </Card>
+
+      <CancelarSimulacaoDialog simulacao={cancelarTarget} onClose={() => setCancelarTarget(null)} onCancelada={(id) => patchStatus(id, { status: 'cancelada' })} />
 
       {can('simulacoes.ver_historico') && (
         <HistoricoAprovacaoDialog simulacaoId={historicoTarget} onClose={() => setHistoricoTarget(null)} />

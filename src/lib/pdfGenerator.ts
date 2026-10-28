@@ -5,6 +5,7 @@ import { formatCurrency, formatDate, formatDateFull } from './calculations';
 import { ultimoMesComEntrada } from './parcelasEntrada';
 import type { DadosPix } from './pix';
 import { buscarPixDoEmpreendimento } from './pixEmpreendimento';
+import { simulacaoFoiCancelada } from './statusPdf';
 import seloAprovadoUrl from '@/assets/selo-aprovado.png';
 import logoWideUrl from '@/assets/pdf/logo-domma-horizontal.png';
 import logoSymbolUrl from '@/assets/pdf/logo-domma-simbolo.png';
@@ -730,6 +731,7 @@ export async function carregarAssetsPdf(): Promise<Assets> {
 }
 
 export async function generatePaymentFlowPdf(dados: PdfData, watermark?: boolean): Promise<void> {
+  if (!watermark && dados.simulationId && await simulacaoFoiCancelada(dados.simulationId)) watermark = true;
   const data: PdfData = dados.pix !== undefined ? dados : { ...dados, pix: await buscarPixDoEmpreendimento(dados.property) };
   const assets = await carregarAssetsPdf();
 

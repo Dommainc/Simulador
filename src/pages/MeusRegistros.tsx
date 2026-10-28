@@ -1,4 +1,6 @@
 import { SimulacaoAcoesDialog } from '@/components/simulacoes/SimulacaoAcoesDialog';
+import { CancelarSimulacaoDialog, type AlvoCancelamento } from '@/components/simulacoes/CancelarSimulacaoDialog';
+import { podeCancelarSimulacao } from '@/lib/cancelarSimulacao';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
@@ -55,11 +57,35 @@ interface SimulacaoRecord {
   valor_venda: number | null;
   pro_soluto_final: number | null;
   dados_completos: any;
+  /** false: a lista trouxe só parte de dados_completos (ver COLUNAS_DA_LISTA). */
+  completo: boolean;
   status: string;
   motivo_rejeicao: string | null;
   aprovado_por: string | null;
   aprovado_em: string | null;
   user_id: string;
+}
+
+/**
+ * A lista não traz dados_completos inteiro — o fluxo mês a mês e o resumo pesam
+ * dezenas de KB por simulação, e essa consulta era a mais cara do banco. Só vem
+ * o que a tabela e os filtros usam (clientes, imóvel e imobiliária); o restante
+ * é buscado ao abrir, baixar o PDF ou duplicar (comDadosCompletos).
+ */
+const COLUNAS_DA_LISTA =
+  'id, created_at, cliente_nome, empreendimento, valor_venda, pro_soluto_final, status, motivo_rejeicao, aprovado_por, aprovado_em, user_id, ' +
+  'clientes:dados_completos->clients, imovel:dados_completos->property, imobiliaria:dados_completos->intermediary->>imobiliaria_name';
+
+function registroDaLista({ clientes, imovel, imobiliaria, ...s }: any): SimulacaoRecord {
+  // Simulação salva sempre tem clientes e imóvel; sem os dois, não há dados_completos.
+  const temDados = clientes != null || imovel != null;
+  return {
+    ...s,
+    dados_completos: temDados
+      ? { clients: clientes ?? [], property: imovel ?? {}, intermediary: { imobiliaria_name: imobiliaria ?? undefined } }
+      : null,
+    completo: false,
+  };
 }
 
 const avatarPalette = [
@@ -95,6 +121,7 @@ const MeusRegistros = () => {
   const [historicoTarget, setHistoricoTarget] = useState<string | null>(null);
   const [duplicarTarget, setDuplicarTarget] = useState<SimulacaoRecord | null>(null);
   const [approveTarget, setApproveTarget] = useState<string | null>(null);
+  const [cancelarTarget, setCancelarTarget] = useState<AlvoCancelamento | null>(null);
   const [rejectTarget, setRejectTarget] = useState<string | null>(null);
   const [motivoRejeicao, setMotivoRejeicao] = useState('');
   const [rejectLoading, setRejectLoading] = useState(false);
@@ -139,7 +166,7 @@ const MeusRegistros = () => {
     try {
       let query = supabase
         .from('simulacoes')
-        .select('id, created_at, cliente_nome, empreendimento, valor_venda, pro_soluto_final, dados_completos, status, motivo_rejeicao, aprovado_por, aprovado_em, user_id')
+        .select(COLUNAS_DA_LISTA)
         .order('created_at', { ascending: false });
 
       if (escopo === 'todas') {
@@ -154,10 +181,11 @@ const MeusRegistros = () => {
         query = query.eq('user_id', user.id);
       }
 
-      const { data, error } = await query;
+      const { data: linhas, error } = await query;
       if (seq !== requestSeq.current) return; // resposta obsoleta — ignora
       if (error) throw error;
-      setSimulacoes(data || []);
+      const data = (linhas ?? []).map(registroDaLista);
+      setSimulacoes(data);
 
       // Busca nomes dos corretores e imobiliárias (apenas para gerente/admin)
       if (veEquipe && data && data.length > 0) {
@@ -220,8 +248,20 @@ const MeusRegistros = () => {
     );
   };
 
-  const handleViewDetails = (simulacao: SimulacaoRecord) => {
-    if (!simulacao.dados_completos) {
+  /** A simulação com dados_completos inteiro: busca no banco na primeira vez e guarda na lista. */
+  const comDadosCompletos = async (s: SimulacaoRecord): Promise<SimulacaoRecord | null> => {
+    if (s.completo) return s;
+    if (!s.dados_completos) return null;
+    const { data, error } = await supabase.from('simulacoes').select('dados_completos').eq('id', s.id).single();
+    if (error || !data?.dados_completos) return null;
+    const completa: SimulacaoRecord = { ...s, dados_completos: data.dados_completos, completo: true };
+    setSimulacoes((prev) => prev.map((x) => (x.id === s.id ? completa : x)));
+    return completa;
+  };
+
+  const handleViewDetails = async (registro: SimulacaoRecord) => {
+    const simulacao = await comDadosCompletos(registro);
+    if (!simulacao) {
       toast({ title: 'Dados indisponíveis', description: 'Esta simulação não possui dados completos para visualização.', variant: 'destructive' });
       return;
     }
@@ -259,8 +299,9 @@ const MeusRegistros = () => {
     };
   };
 
-  const handleDownloadPdf = async (simulacao: SimulacaoRecord, isWatermark = false) => {
-    const pdfData = buildPdfData(simulacao);
+  const handleDownloadPdf = async (registro: SimulacaoRecord, isWatermark = false) => {
+    const simulacao = await comDadosCompletos(registro);
+    const pdfData = simulacao ? buildPdfData(simulacao) : null;
     if (!pdfData) {
       toast({ title: 'PDF indisponível', description: 'Esta simulação não possui dados completos.', variant: 'destructive', duration: 5000 });
       return;
@@ -339,8 +380,9 @@ const MeusRegistros = () => {
 
   // Duplicar abre a cópia no simulador (com os dados atualizados do pré-cadastro,
   // ver DuplicarSimulacaoDialog); ela só é gravada quando o usuário salvar.
-  const handleDuplicate = (simulacao: SimulacaoRecord) => {
-    if (!simulacao.dados_completos) {
+  const handleDuplicate = async (registro: SimulacaoRecord) => {
+    const simulacao = await comDadosCompletos(registro);
+    if (!simulacao) {
       toast({ title: 'Não é possível duplicar', description: 'Esta simulação não possui dados completos.', variant: 'destructive' });
       return;
     }
@@ -680,6 +722,7 @@ const MeusRegistros = () => {
                         {(() => {
                           const s = simulacao.status || 'rascunho';
                           if (s === 'aprovada') return <Badge className="bg-emerald-100 text-emerald-700 border-emerald-200">Aprovada</Badge>;
+                          if (s === 'cancelada') return <Badge className="bg-slate-100 text-slate-700 border-slate-300">Cancelada</Badge>;
                           if (s === 'aguardando_aprovacao') return <Badge className="bg-amber-100 text-amber-700 border-amber-200">Aguardando</Badge>;
                           if (s === 'rejeitada') return (
                             <div className="space-y-1">
@@ -708,7 +751,8 @@ const MeusRegistros = () => {
                             podeAprovar && simulacao.status === 'aguardando_aprovacao' && { label: 'Aprovar simulação', icon: CheckCircle2, onClick: () => setApproveTarget(simulacao.id) },
                             podeAprovar && simulacao.status === 'aguardando_aprovacao' && { label: 'Rejeitar simulação', icon: XCircle, destructive: true, onClick: () => { setRejectTarget(simulacao.id); setMotivoRejeicao(''); } },
                             !!simulacao.dados_completos && { label: "Baixar prévia (marca d'água)", icon: FileDown, onClick: () => handleDownloadPdf(simulacao, true) },
-                            ((simulacao.status || 'rascunho') === 'aprovada' || can('simulacoes.gerenciar_todas')) && simulacao.dados_completos && { label: 'Baixar PDF oficial', icon: FileDown, onClick: () => handleDownloadPdf(simulacao, false) },
+                            simulacao.status !== 'cancelada' && ((simulacao.status || 'rascunho') === 'aprovada' || can('simulacoes.gerenciar_todas')) && simulacao.dados_completos && { label: 'Baixar PDF oficial', icon: FileDown, onClick: () => handleDownloadPdf(simulacao, false) },
+                            podeCancelarSimulacao(can, simulacao.status) && { label: 'Cancelar simulação aprovada', icon: XCircle, destructive: true, onClick: () => setCancelarTarget(simulacao) },
                             { label: 'Duplicar simulação', icon: Copy, onClick: () => handleDuplicate(simulacao), disabled: !simulacao.dados_completos },
                             (simulacao.status || 'rascunho') === 'rascunho' && { label: 'Excluir simulação', icon: Trash2, destructive: true, onClick: () => setDeleteTarget(simulacao.id) },
                           ]}
@@ -726,6 +770,12 @@ const MeusRegistros = () => {
       {can('simulacoes.ver_historico') && (
         <HistoricoAprovacaoDialog simulacaoId={historicoTarget} onClose={() => setHistoricoTarget(null)} />
       )}
+
+      <CancelarSimulacaoDialog
+        simulacao={cancelarTarget}
+        onClose={() => setCancelarTarget(null)}
+        onCancelada={(id) => setSimulacoes((anteriores) => anteriores.map((s) => s.id === id ? { ...s, status: 'cancelada' } : s))}
+      />
 
       {/* key: cada simulação abre a caixa do zero, sem o resultado da consulta anterior */}
       <DuplicarSimulacaoDialog

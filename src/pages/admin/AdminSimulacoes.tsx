@@ -34,7 +34,8 @@ import {
 } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
-import { Loader2, Search, FileDown, BarChart3, TrendingUp, Users, Building, CheckCircle2, XCircle, Send, History } from 'lucide-react';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Loader2, Search, Filter, FileDown, BarChart3, TrendingUp, Users, Building, CheckCircle2, XCircle, Send, History } from 'lucide-react';
 import { HistoricoAprovacaoDialog } from '@/components/simulacoes/HistoricoAprovacaoDialog';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -42,6 +43,8 @@ import { calculateTotalFamilyIncome } from '@/lib/calculations';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { patchAprovar, patchRejeitar, patchEnviarParaAprovacao } from '@/lib/simulacaoStatus';
+import { FiltrosRegistrosCampos } from '@/components/simulacoes/FiltrosRegistrosCampos';
+import { FILTROS_VAZIOS, contarFiltrosAtivos, filtrarRegistros, type FiltrosRegistros } from '@/lib/filtrosRegistros';
 
 interface SimulacaoRow {
   id: string;
@@ -75,8 +78,8 @@ export default function AdminSimulacoes() {
   const podeDecidir = can('simulacoes.gerenciar_todas') || podeAprovar;
   const [simulacoes, setSimulacoes] = useState<SimulacaoRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [filterCliente, setFilterCliente] = useState('');
-  const [filterEmpreendimento, setFilterEmpreendimento] = useState('');
+  const [filtros, setFiltros] = useState<FiltrosRegistros>(FILTROS_VAZIOS);
+  const atualizarFiltros = (parcial: Partial<FiltrosRegistros>) => setFiltros((anterior) => ({ ...anterior, ...parcial }));
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [historicoTarget, setHistoricoTarget] = useState<string | null>(null);
   const [approveTarget, setApproveTarget] = useState<string | null>(null);
@@ -183,22 +186,43 @@ export default function AdminSimulacoes() {
     }
   }
 
-  const filtered = useMemo(() => {
-    return simulacoes.filter((s) => {
-      const matchCliente =
-        !filterCliente ||
-        s.cliente_nome.toLowerCase().includes(filterCliente.toLowerCase()) ||
-        (s.corretor_nome || '').toLowerCase().includes(filterCliente.toLowerCase());
-      const matchEmp =
-        !filterEmpreendimento ||
-        (s.empreendimento || '').toLowerCase().includes(filterEmpreendimento.toLowerCase());
-      return matchCliente && matchEmp;
-    });
-  }, [simulacoes, filterCliente, filterEmpreendimento]);
+  // Mesmos dados que Meus Registros usa nos filtros: nome do corretor por usuário e
+  // imobiliária (campo intermediary da própria simulação) por simulação.
+  const contextoFiltros = useMemo(() => {
+    const nomeCorretor: Record<string, string> = {};
+    const imobiliariaPorSimulacao: Record<string, string> = {};
+    for (const s of simulacoes) {
+      nomeCorretor[s.user_id] = s.corretor_nome || '—';
+      const imobiliaria = s.dados_completos?.intermediary?.imobiliaria_name;
+      if (imobiliaria) imobiliariaPorSimulacao[s.id] = imobiliaria;
+    }
+    return { nomeCorretor, imobiliariaPorSimulacao };
+  }, [simulacoes]);
+
+  const filtered = useMemo(
+    () => filtrarRegistros(simulacoes, filtros, contextoFiltros),
+    [simulacoes, filtros, contextoFiltros],
+  );
+  const filtrosAtivos = contarFiltrosAtivos(filtros);
+
+  const opcoesCorretor = useMemo(
+    () => Object.entries(contextoFiltros.nomeCorretor)
+      .map(([id, nome]) => ({ id, nome }))
+      .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
+    [contextoFiltros],
+  );
+  const opcoesImobiliaria = useMemo(
+    () => [...new Set(Object.values(contextoFiltros.imobiliariaPorSimulacao))].sort((a, b) => a.localeCompare(b, 'pt-BR')),
+    [contextoFiltros],
+  );
+  const opcoesEmpreendimento = useMemo(
+    () => [...new Set(simulacoes.map((s) => s.empreendimento).filter(Boolean))] as string[],
+    [simulacoes],
+  );
 
   const totalValor = simulacoes.reduce((s, sim) => s + (sim.valor_venda || 0), 0);
   const corretoresUnicos = new Set(simulacoes.map((s) => s.user_id)).size;
-  const empreendimentosUnicos = new Set(simulacoes.map((s) => s.empreendimento).filter(Boolean)).size;
+  const empreendimentosUnicos = opcoesEmpreendimento.length;
 
   const formatCurrency = (value: number | null) => {
     if (!value) return '—';
@@ -274,41 +298,49 @@ export default function AdminSimulacoes() {
       </div>
 
       {/* Filtros */}
-      <div className="flex gap-3 flex-col sm:flex-row">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder="Filtrar por cliente ou corretor..."
-            value={filterCliente}
-            onChange={(e) => setFilterCliente(e.target.value)}
-            className="pl-10"
-          />
+      <Card className="overflow-hidden">
+        <div className="flex flex-col sm:flex-row gap-2.5 p-4 border-b">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              placeholder="Buscar por cliente, CPF, unidade ou corretor..."
+              value={filtros.busca}
+              onChange={(e) => atualizarFiltros({ busca: e.target.value })}
+              className="pl-9"
+            />
+          </div>
+          <Select value={filtros.empreendimento} onValueChange={(v) => atualizarFiltros({ empreendimento: v })}>
+            <SelectTrigger className="w-full sm:w-[220px]">
+              <div className="flex items-center gap-2">
+                <Filter className="h-3.5 w-3.5 text-muted-foreground" />
+                <SelectValue placeholder="Empreendimento" />
+              </div>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="todos">Todos os empreendimentos</SelectItem>
+              {opcoesEmpreendimento.map((emp) => (
+                <SelectItem key={emp} value={emp}>{emp}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder="Filtrar por empreendimento..."
-            value={filterEmpreendimento}
-            onChange={(e) => setFilterEmpreendimento(e.target.value)}
-            className="pl-10"
-          />
-        </div>
-      </div>
+        <FiltrosRegistrosCampos
+          filtros={filtros}
+          onChange={atualizarFiltros}
+          onLimpar={() => setFiltros(FILTROS_VAZIOS)}
+          filtrosAtivos={filtrosAtivos}
+          veEquipe
+          corretores={opcoesCorretor}
+          imobiliarias={opcoesImobiliaria}
+        />
+      </Card>
 
       {/* Contagem */}
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">
-          {filtered.length === simulacoes.length
-            ? `${simulacoes.length} simulação(ões)`
-            : `${filtered.length} de ${simulacoes.length} simulação(ões)`}
-        </p>
-        {(filterCliente || filterEmpreendimento) && (
-          <Button variant="ghost" size="sm" className="text-xs h-7 gap-1"
-            onClick={() => { setFilterCliente(''); setFilterEmpreendimento(''); }}>
-            Limpar filtros
-          </Button>
-        )}
-      </div>
+      <p className="text-sm text-muted-foreground">
+        {filtered.length === simulacoes.length
+          ? `${simulacoes.length} simulação(ões)`
+          : `${filtered.length} de ${simulacoes.length} simulação(ões)`}
+      </p>
 
       {/* Tabela */}
       <Card>

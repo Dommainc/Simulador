@@ -38,6 +38,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Loader2, Eye, FileText, PlusCircle, Trash2, PenLine, Copy, FileDown, Search, DollarSign, CheckCircle2, XCircle, Filter, FilterX, Building, Map, Send, History } from 'lucide-react';
 import { HistoricoAprovacaoDialog } from '@/components/simulacoes/HistoricoAprovacaoDialog';
+import { FiltrosRegistrosCampos } from '@/components/simulacoes/FiltrosRegistrosCampos';
 import { DuplicarSimulacaoDialog } from '@/components/simulacoes/DuplicarSimulacaoDialog';
 import { format } from 'date-fns';
 import { calculateTotalFamilyIncome } from '@/lib/calculations';
@@ -532,105 +533,15 @@ const MeusRegistros = () => {
             </div>
 
             {/* Mais filtros */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 px-5 py-4 border-b bg-muted/20">
-              <div className="space-y-1">
-                <label className="text-[11px] uppercase tracking-wider text-muted-foreground">Status</label>
-                <Select value={filtros.status} onValueChange={(v) => atualizarFiltros({ status: v as StatusFiltro })}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="todos">Todos os status</SelectItem>
-                    {(Object.keys(ROTULO_STATUS) as Exclude<StatusFiltro, 'todos'>[]).map((st) => (
-                      <SelectItem key={st} value={st}>{ROTULO_STATUS[st]}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[11px] uppercase tracking-wider text-muted-foreground">Criada entre</label>
-                <div className="flex items-center gap-2">
-                  <Input
-                    type="date"
-                    aria-label="Criada a partir de"
-                    value={filtros.de}
-                    max={filtros.ate || undefined}
-                    onChange={(e) => atualizarFiltros({ de: e.target.value })}
-                  />
-                  <span className="text-xs text-muted-foreground">e</span>
-                  <Input
-                    type="date"
-                    aria-label="Criada até"
-                    value={filtros.ate}
-                    min={filtros.de || undefined}
-                    onChange={(e) => atualizarFiltros({ ate: e.target.value })}
-                  />
-                </div>
-              </div>
-
-              {veEquipe && (
-                <div className="space-y-1">
-                  <label className="text-[11px] uppercase tracking-wider text-muted-foreground">Corretor</label>
-                  <Select value={filtros.corretor} onValueChange={(v) => atualizarFiltros({ corretor: v })}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="todos">Todos os corretores</SelectItem>
-                      {corretoresUnicos.map((c) => (
-                        <SelectItem key={c.id} value={c.id}>{c.nome}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
-
-              {veEquipe && (
-                <div className="space-y-1">
-                  <label className="text-[11px] uppercase tracking-wider text-muted-foreground">Imobiliária</label>
-                  <Select value={filtros.imobiliaria} onValueChange={(v) => atualizarFiltros({ imobiliaria: v })}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="todos">Todas as imobiliárias</SelectItem>
-                      {imobiliariasUnicas.map((nome) => (
-                        <SelectItem key={nome} value={nome}>{nome}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
-
-              <div className="space-y-1">
-                <label className="text-[11px] uppercase tracking-wider text-muted-foreground">Valor de venda (R$)</label>
-                <div className="flex items-center gap-2">
-                  <Input
-                    inputMode="decimal"
-                    placeholder="mínimo"
-                    aria-label="Valor de venda mínimo"
-                    value={filtros.valorMin}
-                    onChange={(e) => atualizarFiltros({ valorMin: e.target.value })}
-                  />
-                  <span className="text-xs text-muted-foreground">a</span>
-                  <Input
-                    inputMode="decimal"
-                    placeholder="máximo"
-                    aria-label="Valor de venda máximo"
-                    value={filtros.valorMax}
-                    onChange={(e) => atualizarFiltros({ valorMax: e.target.value })}
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-end">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="gap-1.5"
-                  disabled={filtrosAtivos === 0}
-                  onClick={() => setFiltros(FILTROS_VAZIOS)}
-                >
-                  <FilterX className="h-4 w-4" />
-                  Limpar filtros{filtrosAtivos > 0 ? ` (${filtrosAtivos})` : ''}
-                </Button>
-              </div>
-            </div>
+            <FiltrosRegistrosCampos
+              filtros={filtros}
+              onChange={atualizarFiltros}
+              onLimpar={() => setFiltros(FILTROS_VAZIOS)}
+              filtrosAtivos={filtrosAtivos}
+              veEquipe={veEquipe}
+              corretores={corretoresUnicos}
+              imobiliarias={imobiliariasUnicas}
+            />
 
             {/* Table */}
             <Table>

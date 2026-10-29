@@ -157,15 +157,43 @@ describe('tela Meus Registros', () => {
     expect(tela).not.toContain('filterEmp');
   });
 
-  it('corretor e imobiliária só aparecem para quem vê a equipe', () => {
-    const corretor = tela.indexOf('Todos os corretores');
-    const imob = tela.indexOf('Todas as imobiliárias');
-    expect(tela.slice(tela.lastIndexOf('{veEquipe && (', corretor), corretor)).toContain('veEquipe');
-    expect(tela.slice(tela.lastIndexOf('{veEquipe && (', imob), imob)).toContain('veEquipe');
+  it('usa os campos de filtro compartilhados, repassando se o usuário vê a equipe', () => {
+    expect(tela).toContain('<FiltrosRegistrosCampos');
+    expect(tela).toContain('veEquipe={veEquipe}');
   });
 
-  it('há botão de limpar e mensagem quando nada é encontrado', () => {
-    expect(tela).toContain('Limpar filtros');
+  it('há mensagem quando nada é encontrado', () => {
     expect(tela).toContain('Nenhuma simulação encontrada com esses filtros.');
+  });
+});
+
+describe('campos de filtro compartilhados', () => {
+  const campos = readFileSync(join(process.cwd(), 'src/components/simulacoes/FiltrosRegistrosCampos.tsx'), 'utf-8');
+
+  it('corretor e imobiliária só aparecem para quem vê a equipe', () => {
+    const corretor = campos.indexOf('Todos os corretores');
+    const imob = campos.indexOf('Todas as imobiliárias');
+    expect(campos.slice(campos.lastIndexOf('{veEquipe && (', corretor), corretor)).toContain('veEquipe');
+    expect(campos.slice(campos.lastIndexOf('{veEquipe && (', imob), imob)).toContain('veEquipe');
+  });
+
+  it('há botão de limpar com a contagem de filtros ativos', () => {
+    expect(campos).toContain('Limpar filtros');
+    expect(campos).toContain('filtrosAtivos');
+  });
+});
+
+describe('painel administrativo — Simulações', () => {
+  const tela = readFileSync(join(process.cwd(), 'src/pages/admin/AdminSimulacoes.tsx'), 'utf-8');
+
+  it('usa os mesmos filtros de Meus Registros, com corretor e imobiliária sempre visíveis', () => {
+    expect(tela).toContain('filtrarRegistros(simulacoes, filtros, contextoFiltros)');
+    expect(tela).toMatch(/<FiltrosRegistrosCampos[\s\S]*?veEquipe\s/);
+    expect(tela).not.toContain('filterCliente');
+    expect(tela).not.toContain('filterEmpreendimento');
+  });
+
+  it('a imobiliária de cada simulação vem do campo intermediary, como em Meus Registros', () => {
+    expect(tela).toContain('dados_completos?.intermediary?.imobiliaria_name');
   });
 });

@@ -43,6 +43,11 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 const SEM_PERMISSOES: ReadonlySet<Permissao> = new Set();
 
+/** Intervalo entre as checagens de conta bloqueada (só com a aba visível). */
+const INTERVALO_CHECAGEM_BLOQUEIO_MS = 3 * 60 * 1000;
+/** Quanto tempo perfil e permissões carregados valem antes de uma nova consulta. */
+const REVALIDAR_PERFIL_MS = 10 * 60 * 1000;
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
@@ -54,6 +59,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // De quem são as permissões carregadas. Distingue um login novo (precisa
   // esperar as permissões) da renovação de token do mesmo usuário (não precisa).
   const carregadoPara = useRef<string | null>(null);
+  // Quando o perfil/permissões deste usuário foram pedidos pela última vez. O
+  // Supabase avisa a cada renovação de token, a cada volta à aba e, na abertura,
+  // duas vezes (INITIAL_SESSION e getSession): sem isto cada aviso refaz as três
+  // consultas de perfil e permissões.
+  const ultimaCarga = useRef<{ id: string; em: number } | null>(null);
+
+  const cargaRecente = (userId: string) =>
+    ultimaCarga.current?.id === userId && Date.now() - ultimaCarga.current.em < REVALIDAR_PERFIL_MS;
 
   useEffect(() => {
     // Set up auth state listener BEFORE checking session
@@ -63,15 +76,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(newSession?.user ?? null);
 
         if (newSession?.user) {
+          const userId = newSession.user.id;
+          if (cargaRecente(userId)) return;
           // Quem encerra o carregamento é fetchUserData. Antes isLoading virava
           // false aqui mesmo, antes de as permissões chegarem — e um guard como o
           // do painel administrativo redirecionava quem tinha acesso num refresh.
-          if (carregadoPara.current !== newSession.user.id) setIsLoading(true);
+          if (carregadoPara.current !== userId) setIsLoading(true);
+          ultimaCarga.current = { id: userId, em: Date.now() };
           setTimeout(async () => {
-            await fetchUserData(newSession.user.id);
+            await fetchUserData(userId);
           }, 0);
         } else {
           carregadoPara.current = null;
+          ultimaCarga.current = null;
           setProfile(null);
           setPerfilNome(null);
           setPermissoes(SEM_PERMISSOES);
@@ -87,7 +104,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(existingSession?.user ?? null);
 
       if (existingSession?.user) {
-        fetchUserData(existingSession.user.id);
+        if (!cargaRecente(existingSession.user.id)) fetchUserData(existingSession.user.id);
       } else {
         setIsLoading(false);
       }
@@ -117,12 +134,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [user?.id]);
 
-  // Periodic block check every 60s
+  // Verificação periódica de bloqueio. Só com a aba visível: aba em segundo plano
+  // não precisa perguntar ao banco, e ao voltar a ela a checagem roda na hora.
   useEffect(() => {
     if (!user) return;
     let cancelled = false;
+    let ultimaChecagem = 0;
 
     const checkBlocked = async () => {
+      if (document.hidden) return;
+      ultimaChecagem = Date.now();
       try {
         const { data } = await supabase
           .from('profiles')
@@ -138,21 +159,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     };
 
+    const aoVoltarParaAba = () => {
+      if (!document.hidden && Date.now() - ultimaChecagem >= INTERVALO_CHECAGEM_BLOQUEIO_MS) checkBlocked();
+    };
+
     checkBlocked();
-    const interval = setInterval(checkBlocked, 60000);
+    const interval = setInterval(checkBlocked, INTERVALO_CHECAGEM_BLOQUEIO_MS);
+    document.addEventListener('visibilitychange', aoVoltarParaAba);
     return () => {
       cancelled = true;
       clearInterval(interval);
+      document.removeEventListener('visibilitychange', aoVoltarParaAba);
     };
   }, [user?.id]);
 
   async function fetchUserData(userId: string) {
+    ultimaCarga.current = { id: userId, em: Date.now() };
     try {
       const { data: profileData } = await supabase
         .from('profiles')
         .select('*')
         .eq('user_id', userId)
         .single();
+
+      // Sem perfil a carga não valeu: a próxima notificação tenta de novo.
+      if (!profileData) ultimaCarga.current = null;
 
       if (profileData) {
         setProfile({
@@ -190,6 +221,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setPerfilNome(null);
       }
     } catch (error) {
+      ultimaCarga.current = null;
       // Only log in development to avoid exposing internal details
       if (import.meta.env.DEV) {
         console.error('Error fetching user data:', error);

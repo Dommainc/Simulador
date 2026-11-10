@@ -35,7 +35,7 @@ import {
 } from '@/lib/calculations';
 import { useEmpreendimentoData } from '@/hooks/useEmpreendimentoData';
 import { useManualFlowEditor, type ManualFlowRow } from '@/hooks/useManualFlowEditor';
-import { resumoEntrada, linhasVisiveis, entradaDoMes, taxaObraDoMes } from '@/lib/parcelasEntrada';
+import { resumoEntrada, linhasVisiveis, entradaDoMes, taxaObraDoMes, LIMITE_PADRAO_PARCELAS_ENTRADA } from '@/lib/parcelasEntrada';
 import { FlowBalanceSummary } from './FlowBalanceSummary';
 import { BarraParcelasEntrada } from './BarraParcelasEntrada';
 import { FlowChart } from './FlowChart';
@@ -438,6 +438,7 @@ export function CalculationsStep() {
               <BarraParcelasEntrada
                 fluxo={displayFlow}
                 proSolutoTotal={balanceSummary.totalProSolutoToPay}
+                limiteParcelas={empreendimento?.maxParcelasEntrada ?? LIMITE_PADRAO_PARCELAS_ENTRADA}
                 onCriarSerie={lancarSerie}
                 onLancarParcela={lancarParcela}
                 onLimparTodas={limparTodas}

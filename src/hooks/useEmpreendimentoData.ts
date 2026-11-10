@@ -8,6 +8,8 @@ export interface EmpreendimentoData {
   constructionMonths: number;
   startDate: string;
   monthlyEvolutionPercentages: number[];
+  /** Máximo de parcelas de entrada (pró-soluto). Ausente = padrão do sistema (100). */
+  maxParcelasEntrada?: number;
 }
 
 async function buscarEmpreendimentos(): Promise<EmpreendimentoData[]> {
@@ -35,6 +37,7 @@ async function buscarEmpreendimentos(): Promise<EmpreendimentoData[]> {
         constructionMonths: 18,
         startDate: emp.start_date || '2026-01-01',
         monthlyEvolutionPercentages: [],
+        maxParcelasEntrada: emp.max_parcelas_entrada ?? undefined,
       };
     }
 
@@ -60,6 +63,7 @@ async function buscarEmpreendimentos(): Promise<EmpreendimentoData[]> {
       constructionMonths,
       startDate: emp.start_date || '2026-01-01',
       monthlyEvolutionPercentages: percentages,
+      maxParcelasEntrada: emp.max_parcelas_entrada ?? undefined,
     };
   });
 }

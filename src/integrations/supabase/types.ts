@@ -332,6 +332,7 @@ export type Database = {
           created_at: string
           id: string
           name: string
+          max_parcelas_entrada: number | null
           pix_banco: string | null
           pix_cnpj: string | null
           spe_nome: string | null
@@ -344,6 +345,7 @@ export type Database = {
           city?: string | null
           created_at?: string
           id?: string
+          max_parcelas_entrada?: number | null
           name: string
           pix_banco?: string | null
           pix_cnpj?: string | null
@@ -357,6 +359,7 @@ export type Database = {
           city?: string | null
           created_at?: string
           id?: string
+          max_parcelas_entrada?: number | null
           name?: string
           pix_banco?: string | null
           pix_cnpj?: string | null

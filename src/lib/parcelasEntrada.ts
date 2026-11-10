@@ -244,3 +244,51 @@ export function ultimoMesComEntrada(flow: { month: number; proSolutoPayment: num
   const comEntrada = flow.filter((row) => (row.proSolutoPayment ?? 0) > 0);
   return comEntrada.length > 0 ? Math.max(...comEntrada.map((row) => row.month)) : null;
 }
+
+/** Teto de parcelas de entrada que um empreendimento pode configurar. */
+export const LIMITE_MAXIMO_PARCELAS_ENTRADA = 100;
+
+/** Limite aplicado quando o empreendimento não tem valor configurado. */
+export const LIMITE_PADRAO_PARCELAS_ENTRADA = 100;
+
+/** Quantos meses têm parcela de entrada lançada. */
+export function contarParcelas(fluxo: ManualFlowRow[]): number {
+  return fluxo.filter((row) => entradaDoMes(row) > 0).length;
+}
+
+/**
+ * Quantas parcelas ainda cabem no limite. Nunca negativo: reduzir o limite depois
+ * de lançar não apaga as parcelas existentes, só impede novas.
+ */
+export function parcelasDisponiveis(fluxo: ManualFlowRow[], limite: number): number {
+  return Math.max(0, limite - contarParcelas(fluxo));
+}
+
+/**
+ * Total de parcelas depois de aplicar a série. Meses da série que já tinham
+ * parcela são substituídos, então contam uma vez; meses fora do horizonte não
+ * são criados e não entram na conta.
+ */
+export function parcelasAposSerie(fluxo: ManualFlowRow[], { valor, mesInicial, quantidade }: ParametrosSerie): number {
+  if (valor <= 0) return contarParcelas(fluxo);
+  const alvo = new Set<number>();
+  for (let i = 0; i < quantidade; i++) alvo.add(mesInicial + i);
+
+  const existentes = new Set(fluxo.map((row) => row.month));
+  const criadasNoHorizonte = [...alvo].filter((mes) => existentes.has(mes)).length;
+  const foraDaSerie = fluxo.filter((row) => !alvo.has(row.month) && entradaDoMes(row) > 0).length;
+  return foraDaSerie + criadasNoHorizonte;
+}
+
+/**
+ * Total de parcelas depois de lançar (ou zerar, com valor 0) um mês. Lançar
+ * sobre um mês que já tem parcela substitui, então não aumenta a conta.
+ */
+export function parcelasAposLancamento(fluxo: ManualFlowRow[], mes: number, valor: number): number {
+  const total = contarParcelas(fluxo);
+  const linha = fluxo.find((row) => row.month === mes);
+  if (!linha) return total;
+  const jaTemParcela = entradaDoMes(linha) > 0;
+  if (valor > 0) return total + (jaTemParcela ? 0 : 1);
+  return total - (jaTemParcela ? 1 : 0);
+}

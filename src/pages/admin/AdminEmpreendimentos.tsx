@@ -13,6 +13,7 @@ import { useToast } from '@/hooks/use-toast';
 import { Loader2, PlusCircle, Save, Building, Trash2, Zap, X, Plus, TrendingUp } from 'lucide-react';
 import { getUserFriendlyError } from '@/lib/errorHandler';
 import { PixEmpreendimentoForm } from '@/components/admin/PixEmpreendimentoForm';
+import { LimiteParcelasEntradaForm } from '@/components/admin/LimiteParcelasEntradaForm';
 
 interface DbEmpreendimento {
   id: string;
@@ -22,6 +23,7 @@ interface DbEmpreendimento {
   spe_nome: string | null;
   pix_cnpj: string | null;
   pix_banco: string | null;
+  max_parcelas_entrada: number | null;
 }
 
 interface EvolutionEntry {
@@ -502,6 +504,9 @@ export default function AdminEmpreendimentos() {
 
               {selectedEmp && (
                 <PixEmpreendimentoForm empreendimento={selectedEmp} onSalvo={fetchEmpreendimentos} />
+              )}
+              {selectedEmp && (
+                <LimiteParcelasEntradaForm empreendimento={selectedEmp} onSalvo={fetchEmpreendimentos} />
               )}
 
               {/* Toolbar */}

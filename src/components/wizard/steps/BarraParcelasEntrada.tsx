@@ -14,12 +14,21 @@ import {
 import { CurrencyInput } from '@/components/ui/currency-input';
 import { AlertTriangle, ListPlus, Plus, Eraser } from 'lucide-react';
 import { formatCurrency } from '@/lib/calculations';
-import { conflitosDaSerie, resumoEntrada, type ParametrosSerie } from '@/lib/parcelasEntrada';
+import {
+  conflitosDaSerie,
+  parcelasAposLancamento,
+  parcelasAposSerie,
+  parcelasDisponiveis,
+  resumoEntrada,
+  type ParametrosSerie,
+} from '@/lib/parcelasEntrada';
 import type { ManualFlowRow } from '@/hooks/useManualFlowEditor';
 
 interface Props {
   fluxo: ManualFlowRow[];
   proSolutoTotal: number;
+  /** Máximo de parcelas de entrada deste empreendimento. */
+  limiteParcelas: number;
   onCriarSerie: (params: ParametrosSerie) => void;
   onLancarParcela: (mes: number, valor: number) => void;
   onLimparTodas: () => void;
@@ -35,6 +44,7 @@ interface Props {
 export function BarraParcelasEntrada({
   fluxo,
   proSolutoTotal,
+  limiteParcelas,
   onCriarSerie,
   onLancarParcela,
   onLimparTodas,
@@ -92,7 +102,17 @@ export function BarraParcelasEntrada({
   );
 
   const foraDoHorizonte = Math.max(0, mesInicial + quantidade - 1 - ultimoMesDisponivel);
-  const serieValida = valorSerie > 0 && quantidade >= 1 && mesInicial >= 1;
+
+  // Limite de parcelas do empreendimento: a série e o lançamento avulso não podem
+  // levar a simulação além dele.
+  const disponiveis = parcelasDisponiveis(fluxo, limiteParcelas);
+  const totalComSerie = parcelasAposSerie(fluxo, { valor: valorSerie, mesInicial, quantidade });
+  const serieExcedeLimite = valorSerie > 0 && totalComSerie > limiteParcelas;
+  const totalComAvulsa = parcelasAposLancamento(fluxo, mesAvulso, valorAvulso);
+  const avulsaExcedeLimite = valorAvulso > 0 && totalComAvulsa > limiteParcelas;
+  const acimaDoLimite = resumo.quantidadeParcelas > limiteParcelas;
+
+  const serieValida = valorSerie > 0 && quantidade >= 1 && mesInicial >= 1 && !serieExcedeLimite;
 
   const confirmarSerie = () => {
     if (!serieValida) return;
@@ -101,7 +121,7 @@ export function BarraParcelasEntrada({
   };
 
   const confirmarAvulsa = () => {
-    if (valorAvulso <= 0 || mesAvulso < 1) return;
+    if (valorAvulso <= 0 || mesAvulso < 1 || avulsaExcedeLimite) return;
     onLancarParcela(mesAvulso, valorAvulso);
     setAvulsaAberta(false);
     setValorAvulso(0);
@@ -138,8 +158,9 @@ export function BarraParcelasEntrada({
 
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
           <span className="text-muted-foreground">
-            {resumo.quantidadeParcelas} parcela(s)
+            {resumo.quantidadeParcelas} de {limiteParcelas} parcela(s)
             {resumo.ultimoMes !== null && <> · última no mês {resumo.ultimoMes}</>}
+            {disponiveis === 0 && <> · limite atingido</>}
           </span>
           <span className="font-mono">{formatCurrency(resumo.totalLancado)}</span>
           {resumo.fechou ? (
@@ -168,6 +189,18 @@ export function BarraParcelasEntrada({
             A primeira parcela de entrada está no mês {resumo.primeiroMes}, mas a taxa de obra
             já começa no mês {primeiroMesComTaxaDeObra}. A entrada deve começar antes —
             no mês {mesSugeridoParaEntrada}, 30 dias após a simulação.
+          </span>
+        </div>
+      )}
+
+      {/* Mais parcelas do que o limite atual: só acontece se o limite foi reduzido
+          depois de lançar. As existentes ficam; só as novas são bloqueadas. */}
+      {acimaDoLimite && (
+        <div className="flex items-start gap-2 rounded border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">
+          <AlertTriangle className="h-4 w-4 flex-shrink-0 mt-px" />
+          <span>
+            Esta simulação tem {resumo.quantidadeParcelas} parcelas, acima do limite de {limiteParcelas} deste
+            empreendimento. As existentes foram mantidas; não é possível criar novas até reduzir o número.
           </span>
         </div>
       )}
@@ -232,6 +265,16 @@ export function BarraParcelasEntrada({
               </div>
             )}
 
+            {serieExcedeLimite && (
+              <div className="flex items-start gap-2 text-xs text-destructive bg-destructive/10 border border-destructive/30 rounded p-2">
+                <AlertTriangle className="h-4 w-4 flex-shrink-0 mt-px" />
+                <span>
+                  A série levaria a simulação a {totalComSerie} parcelas. O limite deste empreendimento é de {limiteParcelas}.
+                  Reduza a quantidade (restam {disponiveis} parcela(s) livres).
+                </span>
+              </div>
+            )}
+
             {foraDoHorizonte > 0 && (
               <div className="flex items-start gap-2 text-xs text-destructive bg-destructive/10 border border-destructive/30 rounded p-2">
                 <AlertTriangle className="h-4 w-4 flex-shrink-0 mt-px" />
@@ -282,13 +325,18 @@ export function BarraParcelasEntrada({
                 O fluxo vai até o mês {ultimoMesDisponivel}.
               </p>
             )}
+            {avulsaExcedeLimite && (
+              <p className="text-xs text-destructive">
+                Esta parcela levaria a simulação a {totalComAvulsa} parcelas. O limite deste empreendimento é de {limiteParcelas}.
+              </p>
+            )}
           </div>
 
           <DialogFooter>
             <Button variant="outline" onClick={() => setAvulsaAberta(false)}>Cancelar</Button>
             <Button
               onClick={confirmarAvulsa}
-              disabled={valorAvulso <= 0 || mesAvulso > ultimoMesDisponivel}
+              disabled={valorAvulso <= 0 || mesAvulso > ultimoMesDisponivel || avulsaExcedeLimite}
             >
               Lançar parcela
             </Button>

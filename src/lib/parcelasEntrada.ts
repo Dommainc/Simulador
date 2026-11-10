@@ -281,6 +281,14 @@ export function parcelasAposSerie(fluxo: ManualFlowRow[], { valor, mesInicial, q
 }
 
 /**
+ * Verdadeiro quando lançar `valor` no mês levaria o fluxo além do limite. Valido
+ * tanto para a célula da tabela quanto para o redistribuir.
+ */
+export function lancamentoExcedeLimite(fluxo: ManualFlowRow[], mes: number, valor: number, limite: number): boolean {
+  return valor > 0 && parcelasAposLancamento(fluxo, mes, valor) > limite;
+}
+
+/**
  * Total de parcelas depois de lançar (ou zerar, com valor 0) um mês. Lançar
  * sobre um mês que já tem parcela substitui, então não aumenta a conta.
  */

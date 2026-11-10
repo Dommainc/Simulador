@@ -34,8 +34,9 @@ import {
   clampDay,
 } from '@/lib/calculations';
 import { useEmpreendimentoData } from '@/hooks/useEmpreendimentoData';
+import { useToast } from '@/hooks/use-toast';
 import { useManualFlowEditor, type ManualFlowRow } from '@/hooks/useManualFlowEditor';
-import { resumoEntrada, linhasVisiveis, entradaDoMes, taxaObraDoMes, LIMITE_PADRAO_PARCELAS_ENTRADA } from '@/lib/parcelasEntrada';
+import { resumoEntrada, linhasVisiveis, entradaDoMes, taxaObraDoMes, lancamentoExcedeLimite, LIMITE_PADRAO_PARCELAS_ENTRADA } from '@/lib/parcelasEntrada';
 import { FlowBalanceSummary } from './FlowBalanceSummary';
 import { BarraParcelasEntrada } from './BarraParcelasEntrada';
 import { FlowChart } from './FlowChart';
@@ -110,6 +111,25 @@ export function CalculationsStep() {
   }, [originalFlow]);
 
   const displayFlow = getDisplayFlow();
+
+  const { toast } = useToast();
+  const limiteParcelas = empreendimento?.maxParcelasEntrada ?? LIMITE_PADRAO_PARCELAS_ENTRADA;
+  // Sobe a cada lançamento recusado: a célula remonta com o valor que de fato está no fluxo.
+  const [versaoEntrada, setVersaoEntrada] = useState(0);
+
+  const recusarLancamento = () => {
+    setVersaoEntrada((v) => v + 1);
+    toast({
+      variant: 'destructive',
+      title: 'Limite de parcelas atingido',
+      description: `Este empreendimento permite até ${limiteParcelas} parcelas de entrada.`,
+    });
+  };
+
+  const lancarNaCelula = (mes: number, valor: number) => {
+    if (lancamentoExcedeLimite(displayFlow, mes, valor, limiteParcelas)) return recusarLancamento();
+    updateRow(mes, 'proSoluto', valor);
+  };
 
   // Persist manual flow to global context so SummaryStep and PDF can use it
   useEffect(() => {
@@ -438,7 +458,7 @@ export function CalculationsStep() {
               <BarraParcelasEntrada
                 fluxo={displayFlow}
                 proSolutoTotal={balanceSummary.totalProSolutoToPay}
-                limiteParcelas={empreendimento?.maxParcelasEntrada ?? LIMITE_PADRAO_PARCELAS_ENTRADA}
+                limiteParcelas={limiteParcelas}
                 onCriarSerie={lancarSerie}
                 onLancarParcela={lancarParcela}
                 onLimparTodas={limparTodas}
@@ -561,8 +581,9 @@ export function CalculationsStep() {
                            <td className="text-center">
                             {isManualMode ? (
                               <CurrencyInput
+                                key={`${row.month}-${versaoEntrada}`}
                                 value={Math.round(proSolutoValue * 100) / 100}
-                                onChange={(val) => updateRow(row.month, 'proSoluto', Math.round(val * 100) / 100)}
+                                onChange={(val) => lancarNaCelula(row.month, Math.round(val * 100) / 100)}
                                 className="w-full h-8 text-sm"
                                 maxDigits={8}
                               />
@@ -601,7 +622,12 @@ export function CalculationsStep() {
                                         variant="ghost"
                                         size="icon"
                                         className="h-8 w-8 text-muted-foreground hover:text-primary hover:bg-primary/10"
-                                        onClick={() => redistributeBalance(row.month)}
+                                        onClick={() => {
+                                          const atual = entradaDoMes(displayFlow.find((r) => r.month === row.month)!);
+                                          const novo = Math.round((atual + balanceSummary.remainingBalance) * 100) / 100;
+                                          if (lancamentoExcedeLimite(displayFlow, row.month, novo, limiteParcelas)) return recusarLancamento();
+                                          redistributeBalance(row.month);
+                                        }}
                                         disabled={balanceSummary.isBalanced}
                                       >
                                         <RefreshCw className="h-4 w-4" />

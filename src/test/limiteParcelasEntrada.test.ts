@@ -3,6 +3,7 @@ import {
   LIMITE_MAXIMO_PARCELAS_ENTRADA,
   LIMITE_PADRAO_PARCELAS_ENTRADA,
   contarParcelas,
+  lancamentoExcedeLimite,
   parcelasAposLancamento,
   parcelasAposSerie,
   parcelasDisponiveis,
@@ -66,6 +67,23 @@ describe('limite de parcelas de entrada', () => {
     it('série com valor zero não altera a contagem', () => {
       const f = fluxo(12, { 1: 100 });
       expect(parcelasAposSerie(f, { valor: 0, mesInicial: 2, quantidade: 5 })).toBe(1);
+    });
+  });
+
+  describe('lançamento na célula da tabela', () => {
+    it('bloqueia um mês novo quando o limite já foi atingido', () => {
+      const f = fluxo(12, { 1: 100, 2: 100, 3: 100 });
+      expect(lancamentoExcedeLimite(f, 4, 50, 3)).toBe(true);
+    });
+
+    it('permite substituir o valor de um mês que já tem parcela', () => {
+      const f = fluxo(12, { 1: 100, 2: 100, 3: 100 });
+      expect(lancamentoExcedeLimite(f, 2, 300, 3)).toBe(false);
+    });
+
+    it('zerar um mês nunca excede', () => {
+      const f = fluxo(12, { 1: 100, 2: 100, 3: 100 });
+      expect(lancamentoExcedeLimite(f, 4, 0, 3)).toBe(false);
     });
   });
 

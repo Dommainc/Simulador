@@ -7,6 +7,7 @@ import {
   parcelasAposLancamento,
   parcelasAposSerie,
   parcelasDisponiveis,
+  serieCabeNoLimite,
 } from '@/lib/parcelasEntrada';
 import type { ManualFlowRow } from '@/hooks/useManualFlowEditor';
 
@@ -67,6 +68,23 @@ describe('limite de parcelas de entrada', () => {
     it('série com valor zero não altera a contagem', () => {
       const f = fluxo(12, { 1: 100 });
       expect(parcelasAposSerie(f, { valor: 0, mesInicial: 2, quantidade: 5 })).toBe(1);
+    });
+  });
+
+  describe('série no limite', () => {
+    // Limite 5, já com parcelas em 1, 2, 3, 4 e 60 (o fim do fluxo).
+    const f = fluxo(60, { 1: 100, 2: 100, 3: 100, 4: 100, 60: 100 });
+
+    it('bloqueia uma série maior que as vagas, mesmo com meses depois do fim do fluxo', () => {
+      expect(serieCabeNoLimite(f, { valor: 500, mesInicial: 60, quantidade: 12 }, 5)).toBe(false);
+    });
+
+    it('aceita a série que cabe nas vagas, substituindo o mês já ocupado', () => {
+      expect(serieCabeNoLimite(f, { valor: 500, mesInicial: 60, quantidade: 1 }, 5)).toBe(true);
+    });
+
+    it('bloqueia uma série nova que estoura o limite', () => {
+      expect(serieCabeNoLimite(f, { valor: 500, mesInicial: 10, quantidade: 2 }, 5)).toBe(false);
     });
   });
 

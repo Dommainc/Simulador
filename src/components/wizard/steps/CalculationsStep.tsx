@@ -36,7 +36,7 @@ import {
 import { useEmpreendimentoData } from '@/hooks/useEmpreendimentoData';
 import { useToast } from '@/hooks/use-toast';
 import { useManualFlowEditor, type ManualFlowRow } from '@/hooks/useManualFlowEditor';
-import { resumoEntrada, linhasVisiveis, entradaDoMes, taxaObraDoMes, lancamentoExcedeLimite, LIMITE_PADRAO_PARCELAS_ENTRADA } from '@/lib/parcelasEntrada';
+import { resumoEntrada, linhasVisiveis, entradaDoMes, taxaObraDoMes, lancamentoExcedeLimite, parcelasDisponiveis, LIMITE_PADRAO_PARCELAS_ENTRADA } from '@/lib/parcelasEntrada';
 import { FlowBalanceSummary } from './FlowBalanceSummary';
 import { BarraParcelasEntrada } from './BarraParcelasEntrada';
 import { FlowChart } from './FlowChart';
@@ -116,6 +116,8 @@ export function CalculationsStep() {
   const limiteParcelas = empreendimento?.maxParcelasEntrada ?? LIMITE_PADRAO_PARCELAS_ENTRADA;
   // Sobe a cada lançamento recusado: a célula remonta com o valor que de fato está no fluxo.
   const [versaoEntrada, setVersaoEntrada] = useState(0);
+  // Com o limite cheio, meses sem parcela não recebem campo: só os já lançados são editáveis.
+  const limiteAtingido = parcelasDisponiveis(displayFlow, limiteParcelas) === 0;
 
   const recusarLancamento = () => {
     setVersaoEntrada((v) => v + 1);
@@ -579,7 +581,9 @@ export function CalculationsStep() {
                             {formatDateFull(row.date)}
                           </td>
                            <td className="text-center">
-                            {isManualMode ? (
+                            {isManualMode && limiteAtingido && proSolutoValue <= 0 ? (
+                              <span className="font-mono text-muted-foreground">—</span>
+                            ) : isManualMode ? (
                               <CurrencyInput
                                 key={`${row.month}-${versaoEntrada}`}
                                 value={Math.round(proSolutoValue * 100) / 100}
@@ -628,7 +632,7 @@ export function CalculationsStep() {
                                           if (lancamentoExcedeLimite(displayFlow, row.month, novo, limiteParcelas)) return recusarLancamento();
                                           redistributeBalance(row.month);
                                         }}
-                                        disabled={balanceSummary.isBalanced}
+                                        disabled={balanceSummary.isBalanced || (limiteAtingido && proSolutoValue <= 0)}
                                       >
                                         <RefreshCw className="h-4 w-4" />
                                       </Button>

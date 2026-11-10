@@ -281,6 +281,18 @@ export function parcelasAposSerie(fluxo: ManualFlowRow[], { valor, mesInicial, q
 }
 
 /**
+ * Verdadeiro quando a série cabe no limite pela quantidade pedida. Conta todas as
+ * parcelas pedidas, inclusive as que cairiam depois do fim do fluxo: a série diz
+ * quantas parcelas o corretor quer, e o limite precisa comportar essa quantidade.
+ * Meses da série que já têm parcela são substituídos e liberam a vaga.
+ */
+export function serieCabeNoLimite(fluxo: ManualFlowRow[], params: ParametrosSerie, limite: number): boolean {
+  const substituidas = conflitosDaSerie(fluxo, params).length;
+  const vagas = parcelasDisponiveis(fluxo, limite) + substituidas;
+  return params.quantidade <= vagas && parcelasAposSerie(fluxo, params) <= limite;
+}
+
+/**
  * Verdadeiro quando lançar `valor` no mês levaria o fluxo além do limite. Valido
  * tanto para a célula da tabela quanto para o redistribuir.
  */

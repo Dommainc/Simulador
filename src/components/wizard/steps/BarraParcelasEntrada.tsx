@@ -20,6 +20,7 @@ import {
   parcelasAposSerie,
   parcelasDisponiveis,
   resumoEntrada,
+  serieCabeNoLimite,
   type ParametrosSerie,
 } from '@/lib/parcelasEntrada';
 import type { ManualFlowRow } from '@/hooks/useManualFlowEditor';
@@ -107,7 +108,8 @@ export function BarraParcelasEntrada({
   // levar a simulação além dele.
   const disponiveis = parcelasDisponiveis(fluxo, limiteParcelas);
   const totalComSerie = parcelasAposSerie(fluxo, { valor: valorSerie, mesInicial, quantidade });
-  const serieExcedeLimite = valorSerie > 0 && totalComSerie > limiteParcelas;
+  const serieExcedeLimite = valorSerie > 0 && !serieCabeNoLimite(fluxo, { valor: valorSerie, mesInicial, quantidade }, limiteParcelas);
+  const vagasParaSerie = disponiveis + conflitos.length;
   const totalComAvulsa = parcelasAposLancamento(fluxo, mesAvulso, valorAvulso);
   const avulsaExcedeLimite = valorAvulso > 0 && totalComAvulsa > limiteParcelas;
   const acimaDoLimite = resumo.quantidadeParcelas > limiteParcelas;
@@ -255,6 +257,10 @@ export function BarraParcelasEntrada({
               </p>
             )}
 
+            <p className="text-xs text-muted-foreground">
+              Limite do empreendimento: {limiteParcelas} parcelas · vagas para esta série: {vagasParaSerie}
+            </p>
+
             {conflitos.length > 0 && (
               <div className="flex items-start gap-2 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded p-2">
                 <AlertTriangle className="h-4 w-4 flex-shrink-0 mt-px" />
@@ -269,8 +275,9 @@ export function BarraParcelasEntrada({
               <div className="flex items-start gap-2 text-xs text-destructive bg-destructive/10 border border-destructive/30 rounded p-2">
                 <AlertTriangle className="h-4 w-4 flex-shrink-0 mt-px" />
                 <span>
-                  A série levaria a simulação a {totalComSerie} parcelas. O limite deste empreendimento é de {limiteParcelas}.
-                  Reduza a quantidade (restam {disponiveis} parcela(s) livres).
+                  {quantidade > vagasParaSerie
+                    ? `A série tem ${quantidade} parcelas, mas restam ${vagasParaSerie} vaga(s) no limite de ${limiteParcelas} deste empreendimento. Reduza a quantidade.`
+                    : `A série levaria a simulação a ${totalComSerie} parcelas. O limite deste empreendimento é de ${limiteParcelas}.`}
                 </span>
               </div>
             )}

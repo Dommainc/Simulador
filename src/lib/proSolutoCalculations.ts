@@ -35,7 +35,7 @@ export interface ProSolutoSummary {
   documentationCost: number;
   entryAto: number; // Valor pago no ato (entrada)
   valorFinalVenda: number; // Valor Final de Venda (antigo entryValue)
-  proSolutoReal: number; // Pró-Soluto Real = (Venda - Financiamento - Desconto - Entrada/Ato) + Documentação
+  proSolutoReal: number; // Pró-Soluto Real = (Venda - Financiamento - Subsídio - FGTS - Desconto + Documentação) - Ato
   financedValue: number;
   firstInstallment: number; // Primeira prestação para cálculo da taxa de obra
   // Campos legados para compatibilidade
@@ -61,6 +61,43 @@ export interface IncomeBasedFlowResult {
   hasBalloonPayments: boolean;
 }
 
+export interface EntradaProSoluto {
+  documentationCost: number;
+  /** Saldo a pagar na entrada: parte financiada e subsídio/FGTS já descontados, mais a documentação. */
+  totalAPagar: number;
+  /** Ato efetivamente aplicado: o valor digitado, limitado ao total a pagar. */
+  atoEfetivo: number;
+  /** Pró-Soluto Real: o que ainda falta parcelar no fluxo (nunca negativo). */
+  proSolutoReal: number;
+}
+
+interface ParametrosProSoluto {
+  saleValue: number;
+  appraisalValue: number;
+  financedValue: number;
+  subsidy: number;
+  fgts: number;
+  discount: number;
+  entryAto: number;
+  hasDocumentation: boolean;
+}
+
+const arredondarCentavos = (valor: number) => Math.round(valor * 100) / 100;
+
+/**
+ * Regra única da entrada. A documentação (5% da avaliação) faz parte do que o
+ * cliente paga na entrada, então entra no total a pagar antes do Ato: o Ato cobre
+ * primeiro a documentação e depois o saldo. O Pró-Soluto é o que sobra.
+ */
+export function calcularProSoluto(params: ParametrosProSoluto): EntradaProSoluto {
+  const documentationCost = params.hasDocumentation ? params.appraisalValue * 0.05 : 0;
+  const saldo = Math.max(0, params.saleValue - params.financedValue - params.subsidy - params.fgts - params.discount);
+  const totalAPagar = arredondarCentavos(saldo + documentationCost);
+  const atoEfetivo = arredondarCentavos(Math.min(Math.max(0, params.entryAto), totalAPagar));
+  const proSolutoReal = arredondarCentavos(totalAPagar - atoEfetivo);
+  return { documentationCost, totalAPagar, atoEfetivo, proSolutoReal };
+}
+
 export function calculateProSolutoSummary(
   property: Property,
   approvalLetter: ApprovalLetter,
@@ -71,23 +108,24 @@ export function calculateProSolutoSummary(
   const subsidy = approvalLetter.subsidy || 0;
   const fgts = approvalLetter.fgts || 0;
   const financedValue = approvalLetter.financed_value || 0;
-  const entryAto = simulationParams.entry_ato || 0;
   const firstInstallment = approvalLetter.first_installment || 0;
-  
-  let totalDiscount = simulationParams.discount || 0;
-  
-  const documentationCost = simulationParams.has_documentation 
-    ? appraisalValue * 0.05 
-    : 0;
-  
+
+  const totalDiscount = simulationParams.discount || 0;
+
   // Valor Final de Venda = Venda - Desconto (documentação NÃO é somada)
   const valorFinalVenda = Math.max(0, saleValue - totalDiscount);
-  
-  // Pró-Soluto Real: valor a ser parcelado no fluxo
-  // = (Venda - Financiamento - Subsídio - FGTS - Desconto - Entrada/Ato) + Documentação
-  const subtotal = saleValue - financedValue - subsidy - fgts - totalDiscount - entryAto;
-  const proSolutoReal = Math.max(0, subtotal) + documentationCost;
-  
+
+  const { documentationCost, atoEfetivo: entryAto, proSolutoReal } = calcularProSoluto({
+    saleValue,
+    appraisalValue,
+    financedValue,
+    subsidy,
+    fgts,
+    discount: totalDiscount,
+    entryAto: simulationParams.entry_ato || 0,
+    hasDocumentation: !!simulationParams.has_documentation,
+  });
+
   // Valores legados para compatibilidade
   const entryValue = saleValue - subsidy - fgts - totalDiscount; // valor antigo para compatibilidade
   const proSolutoTotal = proSolutoReal;

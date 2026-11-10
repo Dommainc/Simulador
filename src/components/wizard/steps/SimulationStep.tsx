@@ -6,8 +6,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { CurrencyInput } from '@/components/ui/currency-input';
 import { Input } from '@/components/ui/input';
 import { Calendar, DollarSign, FileText, UserCheck, AlertTriangle } from 'lucide-react';
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { formatCurrency } from '@/lib/calculations';
+import { calcularProSoluto } from '@/lib/proSolutoCalculations';
 
 const MAX_DISCOUNT = 60000;
 const MAX_DISCOUNT_DIGITS = 99999999; // 8 digits
@@ -25,29 +25,41 @@ export function SimulationStep() {
 
   // Validation warnings
   const discountWarning = simulation_params.discount > MAX_DISCOUNT;
-  const atoWarning = simulation_params.entry_ato > saleValue && saleValue > 0;
 
-  // Cálculos em tempo real com fórmula CORRIGIDA
+  // O Ato não passa do total a pagar na entrada (saldo mais documentação)
+  const totalAPagarCom = (params: typeof simulation_params) =>
+    calcularProSoluto({
+      saleValue,
+      appraisalValue,
+      financedValue,
+      subsidy,
+      fgts,
+      discount: params.discount || 0,
+      entryAto: 0,
+      hasDocumentation: !!params.has_documentation,
+    }).totalAPagar;
+  const limiteDoAto = totalAPagarCom(simulation_params);
+
+  // Cálculos em tempo real: mesma regra usada no resumo e no PDF
   const calculations = useMemo(() => {
-    const documentationCost = simulation_params.has_documentation 
-      ? appraisalValue * 0.05 
-      : 0;
-    
+    const entrada = calcularProSoluto({
+      saleValue,
+      appraisalValue,
+      financedValue,
+      subsidy,
+      fgts,
+      discount: simulation_params.discount || 0,
+      entryAto: simulation_params.entry_ato || 0,
+      hasDocumentation: !!simulation_params.has_documentation,
+    });
     // Valor Final de Venda = Venda - Desconto
     const valorFinalVenda = Math.max(0, saleValue - simulation_params.discount);
-    
-    // Pró-Soluto Real = Max(0, Venda - Financiamento - Subsídio - FGTS - Desconto - Ato) + Documentação
-    const entryAto = simulation_params.entry_ato || 0;
-    const subtotal = saleValue - financedValue - subsidy - fgts - simulation_params.discount - entryAto;
-    const proSolutoReal = Math.max(0, subtotal) + documentationCost;
-    const isNegativeProSoluto = subtotal < 0;
 
     return {
-      documentationCost,
+      documentationCost: entrada.documentationCost,
       valorFinalVenda,
-      proSolutoReal,
-      entryAto,
-      isNegativeProSoluto,
+      proSolutoReal: entrada.proSolutoReal,
+      entryAto: entrada.atoEfetivo,
     };
   }, [saleValue, appraisalValue, financedValue, subsidy, fgts, simulation_params.has_documentation, simulation_params.discount, simulation_params.entry_ato]);
 
@@ -56,13 +68,14 @@ export function SimulationStep() {
     if ('discount' in updates && (updates.discount ?? 0) > MAX_DISCOUNT) {
       updates.discount = MAX_DISCOUNT;
     }
-    // Clamp ato to sale value
-    if ('entry_ato' in updates && saleValue > 0 && (updates.entry_ato ?? 0) > saleValue) {
-      updates.entry_ato = saleValue;
+    const proximos = { ...simulation_params, ...updates };
+    // O Ato não passa do total a pagar, inclusive quando o desconto ou a documentação mudam
+    if (saleValue > 0 && (proximos.entry_ato || 0) > totalAPagarCom(proximos)) {
+      proximos.entry_ato = totalAPagarCom(proximos);
     }
     dispatch({
       type: 'UPDATE_SIMULATION_PARAMS',
-      payload: { ...simulation_params, ...updates },
+      payload: proximos,
     });
   };
 
@@ -166,12 +179,9 @@ export function SimulationStep() {
                 <p className="text-xs text-muted-foreground">
                   Valor pago na assinatura do contrato
                 </p>
-                {atoWarning && (
-                  <p className="text-xs text-destructive flex items-center gap-1">
-                    <AlertTriangle className="h-3 w-3" />
-                    O Ato não pode ultrapassar o Valor de Venda ({formatCurrency(saleValue)})
-                  </p>
-                )}
+                <p className="text-xs text-muted-foreground">
+                  Máximo: {formatCurrency(limiteDoAto)} (saldo mais documentação)
+                </p>
               </div>
 
               <div className="space-y-2">
@@ -275,21 +285,13 @@ export function SimulationStep() {
                     {formatCurrency(calculations.proSolutoReal)}
                   </div>
                   <p className="text-xs text-muted-foreground text-center">
-                    Entrada + Documentação – Saldo a parcelar no fluxo
+                    Saldo a parcelar no fluxo (após Ato e documentação)
                   </p>
                 </div>
               </div>
             </div>
           </div>
 
-          {calculations.isNegativeProSoluto && (
-            <Alert variant="destructive" className="mt-4">
-              <AlertTriangle className="h-4 w-4" />
-              <AlertDescription>
-                O Pró-Soluto Real resultou em valor negativo. Reduza o Desconto ou o valor do Ato para gerar um fluxo válido.
-              </AlertDescription>
-            </Alert>
-          )}
         </CardContent>
       </Card>
 

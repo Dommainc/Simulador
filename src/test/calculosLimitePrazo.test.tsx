@@ -142,6 +142,26 @@ describe('etapa de cálculos respeita o limite de parcelas do empreendimento', (
     expect(comValor).toBe(20);
   });
 
+  it('LIV (limite 48): série de 48 parcelas a partir do mês 1 aparece na tabela', async () => {
+    const { container } = abrir(proposta('liv', 'LIV Primavera'));
+    await waitFor(() => expect(linhasDaTabela(container).length).toBeGreaterThan(40));
+
+    fireEvent.click(screen.getByRole('button', { name: /Criar série de parcelas/i }));
+    const dialogo = await screen.findByRole('dialog');
+    const [, quantidade] = within(dialogo).getAllByRole('spinbutton') as HTMLInputElement[];
+    fireEvent.change(within(dialogo).getByRole('textbox'), { target: { value: '100000' } });
+    fireEvent.change(quantidade, { target: { value: '48' } });
+    fireEvent.click(within(dialogo).getByRole('button', { name: /Criar parcelas|Substituir e criar/i }));
+
+    await waitFor(() => {
+      const comValor = Array.from(container.querySelectorAll('tbody tr')).filter((tr) => {
+        const campo = tr.querySelectorAll('td')[2]?.querySelector('input') as HTMLInputElement | null;
+        return !!campo && /[1-9]/.test(campo.value);
+      });
+      expect(comValor.length).toBe(48);
+    });
+  });
+
   it('Prime (limite 100): a entrada tem campo em todos os meses do fluxo', async () => {
     const { container } = abrir(proposta('prime', 'Prime Caxias'));
 

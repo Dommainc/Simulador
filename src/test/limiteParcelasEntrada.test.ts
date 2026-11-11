@@ -88,6 +88,12 @@ describe('limite de parcelas de entrada', () => {
     });
   });
 
+  describe('série que começa tarde', () => {
+    it('série de 20 parcelas a partir do mês 60 cabe no limite de 100 quando o fluxo tem 120 meses', () => {
+      expect(serieCabeNoLimite(fluxo(120), { valor: 300, mesInicial: 60, quantidade: 20 }, 100)).toBe(true);
+    });
+  });
+
   describe('lançamento na célula da tabela', () => {
     it('bloqueia um mês novo quando o limite já foi atingido', () => {
       const f = fluxo(12, { 1: 100, 2: 100, 3: 100 });

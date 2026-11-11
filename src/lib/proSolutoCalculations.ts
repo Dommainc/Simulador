@@ -214,8 +214,10 @@ export function generateIncomeBasedProSolutoFlow(
   // parcelas de entrada mesmo em obras curtas. Substituiu o campo configurável
   // "Prazo de parcelas Pró-soluto", removido dos Parâmetros — a entrada é toda
   // manual agora, então não há mais um prazo definido de antemão para basear o
-  // horizonte; 60 meses cobre o histórico de uso (config anterior ia até 52).
-  const HORIZONTE_MINIMO_MESES = 60;
+  // horizonte. O limite de parcelas de entrada do empreendimento (máximo 100) é a
+  // única regra de quantidade: o fluxo precisa ter meses para comportar uma série
+  // que comece tarde, como a do mês 60 com 20 parcelas. 120 meses cobrem isso.
+  const HORIZONTE_MINIMO_MESES = 120;
   const totalMonths = Math.max(HORIZONTE_MINIMO_MESES, effectiveConstructionEnd + 12);
 
   // --- FASE 1: calendário e evolução de obra de cada mês ---

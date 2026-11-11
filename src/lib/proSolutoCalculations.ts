@@ -181,7 +181,8 @@ export function generateIncomeBasedProSolutoFlow(
   simulationParams: SimulationParams,
   totalFamilyIncome: number,
   property: Property,
-  empreendimentoOverride?: EmpreendimentoData
+  empreendimentoOverride?: EmpreendimentoData,
+  mesesMinimos = 0
 ): IncomeBasedFlowResult {
   const { simulation_start_date, has_guarantor, payment_day = 15, financing_interest_rate = 9 } = simulationParams;
   // Taxa de Obra always starts 60 days (2 months) after simulation date
@@ -214,11 +215,14 @@ export function generateIncomeBasedProSolutoFlow(
   // parcelas de entrada mesmo em obras curtas. Substituiu o campo configurável
   // "Prazo de parcelas Pró-soluto", removido dos Parâmetros — a entrada é toda
   // manual agora, então não há mais um prazo definido de antemão para basear o
-  // horizonte. O limite de parcelas de entrada do empreendimento (máximo 100) é a
-  // única regra de quantidade: o fluxo precisa ter meses para comportar uma série
-  // que comece tarde, como a do mês 60 com 20 parcelas. 120 meses cobrem isso.
-  const HORIZONTE_MINIMO_MESES = 120;
-  const totalMonths = Math.max(HORIZONTE_MINIMO_MESES, effectiveConstructionEnd + 12);
+  // horizonte; 60 meses cobre o histórico de uso (config anterior ia até 52).
+  //
+  // `mesesMinimos` estende o fluxo quando uma parcela de entrada é lançada além
+  // dele. O limite de parcelas do empreendimento vale só para a coluna Entrada; o
+  // tamanho do fluxo (taxa de obra, prestação) não depende dele, apenas cresce o
+  // necessário para ter onde lançar a parcela.
+  const HORIZONTE_MINIMO_MESES = 60;
+  const totalMonths = Math.max(HORIZONTE_MINIMO_MESES, effectiveConstructionEnd + 12, mesesMinimos);
 
   // --- FASE 1: calendário e evolução de obra de cada mês ---
   //

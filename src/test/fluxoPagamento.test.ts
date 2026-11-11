@@ -62,6 +62,28 @@ const resultado = generateIncomeBasedProSolutoFlow(
 );
 
 describe('Fluxo de pagamento', () => {
+  it('o limite de parcelas do empreendimento não muda o tamanho do fluxo', () => {
+    const com100 = generateIncomeBasedProSolutoFlow(
+      summary, simulationParams, RENDA, property, { ...empreendimento, maxParcelasEntrada: 100 },
+    );
+    const com20 = generateIncomeBasedProSolutoFlow(
+      summary, simulationParams, RENDA, property, { ...empreendimento, maxParcelasEntrada: 20 },
+    );
+    expect(com100.flow).toHaveLength(resultado.flow.length);
+    expect(com20.flow).toHaveLength(resultado.flow.length);
+  });
+
+  it('estende o fluxo, com os encargos calculados, quando uma parcela cai além do fim', () => {
+    const base = resultado.flow.length;
+    const estendido = generateIncomeBasedProSolutoFlow(
+      summary, simulationParams, RENDA, property, empreendimento, base + 40,
+    );
+    expect(estendido.flow).toHaveLength(base + 40);
+    // A prestação segue nos meses novos, e as linhas existentes não mudam.
+    expect(estendido.flow[base + 39].financingInstallment).toBeGreaterThan(0);
+    expect(estendido.flow.slice(0, base)).toEqual(resultado.flow);
+  });
+
   it('devolve a coluna de pró-soluto zerada, para preenchimento manual', () => {
     const comValor = resultado.flow.filter(r => r.proSolutoPayment > 0.001).map(r => r.month);
     expect(comValor, `meses com pró-soluto automático: ${comValor.join(', ')}`).toEqual([]);

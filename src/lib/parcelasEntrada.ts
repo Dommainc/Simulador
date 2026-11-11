@@ -265,19 +265,28 @@ export function parcelasDisponiveis(fluxo: ManualFlowRow[], limite: number): num
 }
 
 /**
+ * Último mês em que uma parcela de entrada pode cair (35 anos, o maior prazo de
+ * financiamento). O fluxo cresce até aí quando o corretor lança uma parcela além
+ * do seu fim atual; a quantidade de parcelas é regida só pelo limite do
+ * empreendimento.
+ */
+export const MES_MAXIMO_FLUXO = 420;
+
+/**
  * Total de parcelas depois de aplicar a série. Meses da série que já tinham
- * parcela são substituídos, então contam uma vez; meses fora do horizonte não
- * são criados e não entram na conta.
+ * parcela são substituídos, então contam uma vez. Meses além do fim atual do
+ * fluxo contam: o fluxo é estendido para recebê-los. Só o que passa de
+ * `MES_MAXIMO_FLUXO` fica de fora.
  */
 export function parcelasAposSerie(fluxo: ManualFlowRow[], { valor, mesInicial, quantidade }: ParametrosSerie): number {
   if (valor <= 0) return contarParcelas(fluxo);
   const alvo = new Set<number>();
-  for (let i = 0; i < quantidade; i++) alvo.add(mesInicial + i);
+  for (let i = 0; i < quantidade; i++) {
+    if (mesInicial + i <= MES_MAXIMO_FLUXO) alvo.add(mesInicial + i);
+  }
 
-  const existentes = new Set(fluxo.map((row) => row.month));
-  const criadasNoHorizonte = [...alvo].filter((mes) => existentes.has(mes)).length;
   const foraDaSerie = fluxo.filter((row) => !alvo.has(row.month) && entradaDoMes(row) > 0).length;
-  return foraDaSerie + criadasNoHorizonte;
+  return foraDaSerie + alvo.size;
 }
 
 /**
@@ -307,7 +316,8 @@ export function lancamentoExcedeLimite(fluxo: ManualFlowRow[], mes: number, valo
 export function parcelasAposLancamento(fluxo: ManualFlowRow[], mes: number, valor: number): number {
   const total = contarParcelas(fluxo);
   const linha = fluxo.find((row) => row.month === mes);
-  if (!linha) return total;
+  // Mês além do fim do fluxo: o fluxo é estendido, então é uma parcela nova.
+  if (!linha) return valor > 0 && mes >= 1 && mes <= MES_MAXIMO_FLUXO ? total + 1 : total;
   const jaTemParcela = entradaDoMes(linha) > 0;
   if (valor > 0) return total + (jaTemParcela ? 0 : 1);
   return total - (jaTemParcela ? 1 : 0);

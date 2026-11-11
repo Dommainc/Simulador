@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   LIMITE_MAXIMO_PARCELAS_ENTRADA,
   LIMITE_PADRAO_PARCELAS_ENTRADA,
+  MES_MAXIMO_FLUXO,
   contarParcelas,
   lancamentoExcedeLimite,
   parcelasAposLancamento,
@@ -61,8 +62,12 @@ describe('limite de parcelas de entrada', () => {
       expect(parcelasAposSerie(f, { valor: 200, mesInicial: 1, quantidade: 5 })).toBe(5);
     });
 
-    it('meses depois do fim do fluxo não são criados e não contam', () => {
-      expect(parcelasAposSerie(fluxo(12), { valor: 100, mesInicial: 10, quantidade: 10 })).toBe(3);
+    it('meses depois do fim do fluxo contam, porque o fluxo é estendido para recebê-los', () => {
+      expect(parcelasAposSerie(fluxo(12), { valor: 100, mesInicial: 10, quantidade: 10 })).toBe(10);
+    });
+
+    it('só o que passa do prazo máximo fica de fora', () => {
+      expect(parcelasAposSerie(fluxo(12), { valor: 100, mesInicial: MES_MAXIMO_FLUXO - 1, quantidade: 10 })).toBe(2);
     });
 
     it('série com valor zero não altera a contagem', () => {
@@ -89,8 +94,12 @@ describe('limite de parcelas de entrada', () => {
   });
 
   describe('série que começa tarde', () => {
-    it('série de 20 parcelas a partir do mês 60 cabe no limite de 100 quando o fluxo tem 120 meses', () => {
-      expect(serieCabeNoLimite(fluxo(120), { valor: 300, mesInicial: 60, quantidade: 20 }, 100)).toBe(true);
+    it('série de 20 parcelas a partir do mês 60 cabe no limite de 100, mesmo num fluxo de 60 meses', () => {
+      expect(serieCabeNoLimite(fluxo(60), { valor: 300, mesInicial: 60, quantidade: 20 }, 100)).toBe(true);
+    });
+
+    it('a série continua limitada pelo limite do empreendimento, não pelo fim do fluxo', () => {
+      expect(serieCabeNoLimite(fluxo(60), { valor: 300, mesInicial: 60, quantidade: 20 }, 15)).toBe(false);
     });
   });
 
@@ -128,8 +137,12 @@ describe('limite de parcelas de entrada', () => {
       expect(parcelasAposLancamento(fluxo(12, { 1: 100 }), 5, 0)).toBe(1);
     });
 
-    it('mês fora do fluxo não muda nada', () => {
-      expect(parcelasAposLancamento(fluxo(12), 99, 200)).toBe(0);
+    it('mês além do fim do fluxo conta como parcela nova, porque o fluxo é estendido', () => {
+      expect(parcelasAposLancamento(fluxo(12), 99, 200)).toBe(1);
+    });
+
+    it('mês além do prazo máximo não conta', () => {
+      expect(parcelasAposLancamento(fluxo(12), MES_MAXIMO_FLUXO + 1, 200)).toBe(0);
     });
   });
 });

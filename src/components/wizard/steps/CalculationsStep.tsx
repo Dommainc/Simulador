@@ -36,7 +36,7 @@ import {
 import { useEmpreendimentoData } from '@/hooks/useEmpreendimentoData';
 import { useToast } from '@/hooks/use-toast';
 import { useManualFlowEditor, type ManualFlowRow } from '@/hooks/useManualFlowEditor';
-import { resumoEntrada, linhasVisiveis, entradaDoMes, taxaObraDoMes, lancamentoExcedeLimite, parcelasDisponiveis, LIMITE_PADRAO_PARCELAS_ENTRADA } from '@/lib/parcelasEntrada';
+import { resumoEntrada, linhasVisiveis, entradaDoMes, taxaObraDoMes, lancamentoExcedeLimite, parcelasDisponiveis, LIMITE_PADRAO_PARCELAS_ENTRADA, MES_MAXIMO_FLUXO } from '@/lib/parcelasEntrada';
 import { FlowBalanceSummary } from './FlowBalanceSummary';
 import { BarraParcelasEntrada } from './BarraParcelasEntrada';
 import { FlowChart } from './FlowChart';
@@ -62,9 +62,13 @@ export function CalculationsStep() {
   // Only compute flow when empreendimento data has loaded (if an empreendimento is selected)
   const isWaitingForEmpreendimento = !!property.empreendimento_id && isLoadingEmpreendimentos;
 
+  // Meses que o fluxo precisa ter para receber as parcelas de entrada já lançadas.
+  // Começa pelo que veio salvo e só cresce, quando uma série ou parcela cai além do fim.
+  const [mesesFluxo, setMesesFluxo] = useState(() => state.manualFlow?.flow?.length ?? 0);
+
   const flowResult = useMemo(
-    () => generateIncomeBasedProSolutoFlow(summary, simulation_params, totalIncome, property, empreendimento),
-    [summary, simulation_params, totalIncome, property, empreendimento]
+    () => generateIncomeBasedProSolutoFlow(summary, simulation_params, totalIncome, property, empreendimento, mesesFluxo),
+    [summary, simulation_params, totalIncome, property, empreendimento, mesesFluxo]
   );
 
   const { flow: originalFlow, monthlyIncomeCeiling, commitmentPercentage } = flowResult;
@@ -109,6 +113,25 @@ export function CalculationsStep() {
     syncEncargosAutomaticos(originalFlow);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [originalFlow]);
+
+  // Série ou parcela que cai além do fim do fluxo: estende o fluxo e só então aplica.
+  // O efeito vem depois do que ressincroniza os encargos, então quando `aplicar` roda
+  // as linhas novas já existem.
+  const [pendente, setPendente] = useState<{ ate: number; aplicar: () => void } | null>(null);
+
+  const estenderEAplicar = (ate: number, aplicar: () => void) => {
+    const fim = Math.min(ate, MES_MAXIMO_FLUXO);
+    if (fim <= originalFlow.length) return aplicar();
+    setPendente({ ate: fim, aplicar });
+    setMesesFluxo(fim);
+  };
+
+  useEffect(() => {
+    if (pendente && originalFlow.length >= pendente.ate) {
+      pendente.aplicar();
+      setPendente(null);
+    }
+  }, [pendente, originalFlow]);
 
   const displayFlow = getDisplayFlow();
 
@@ -461,8 +484,8 @@ export function CalculationsStep() {
                 fluxo={displayFlow}
                 proSolutoTotal={balanceSummary.totalProSolutoToPay}
                 limiteParcelas={limiteParcelas}
-                onCriarSerie={lancarSerie}
-                onLancarParcela={lancarParcela}
+                onCriarSerie={(params) => estenderEAplicar(params.mesInicial + params.quantidade - 1, () => lancarSerie(params))}
+                onLancarParcela={(mes, valor) => estenderEAplicar(mes, () => lancarParcela(mes, valor))}
                 onLimparTodas={limparTodas}
               />
             </div>

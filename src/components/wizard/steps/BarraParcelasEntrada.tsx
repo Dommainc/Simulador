@@ -21,6 +21,7 @@ import {
   parcelasDisponiveis,
   resumoEntrada,
   serieCabeNoLimite,
+  MES_MAXIMO_FLUXO,
   type ParametrosSerie,
 } from '@/lib/parcelasEntrada';
 import type { ManualFlowRow } from '@/hooks/useManualFlowEditor';
@@ -65,7 +66,9 @@ export function BarraParcelasEntrada({
     [fluxo, proSolutoTotal]
   );
 
-  const ultimoMesDisponivel = fluxo.length > 0 ? Math.max(...fluxo.map((r) => r.month)) : 1;
+  // O fluxo é estendido quando a parcela cai além do seu fim, então o único teto de
+  // mês é o prazo máximo; a quantidade de parcelas é regida só pelo limite.
+  const ultimoMesDisponivel = MES_MAXIMO_FLUXO;
 
   /**
    * A entrada começa no mês 1: 30 dias após a simulação.
@@ -114,7 +117,7 @@ export function BarraParcelasEntrada({
   const avulsaExcedeLimite = valorAvulso > 0 && totalComAvulsa > limiteParcelas;
   const acimaDoLimite = resumo.quantidadeParcelas > limiteParcelas;
 
-  const serieValida = valorSerie > 0 && quantidade >= 1 && mesInicial >= 1 && !serieExcedeLimite;
+  const serieValida = valorSerie > 0 && quantidade >= 1 && mesInicial >= 1 && !serieExcedeLimite && foraDoHorizonte === 0;
 
   const confirmarSerie = () => {
     if (!serieValida) return;
@@ -244,8 +247,9 @@ export function BarraParcelasEntrada({
                 <Input
                   type="number"
                   min={1}
+                  max={limiteParcelas}
                   value={quantidade}
-                  onChange={(e) => setQuantidade(Math.max(1, parseInt(e.target.value) || 1))}
+                  onChange={(e) => setQuantidade(Math.min(limiteParcelas, Math.max(1, parseInt(e.target.value) || 1)))}
                 />
               </div>
             </div>
@@ -287,7 +291,7 @@ export function BarraParcelasEntrada({
                 <AlertTriangle className="h-4 w-4 flex-shrink-0 mt-px" />
                 <span>
                   {foraDoHorizonte} parcela(s) cairiam depois do mês {ultimoMesDisponivel},
-                  que é o fim do fluxo, e não seriam criadas. Reduza a quantidade.
+                  o prazo máximo do fluxo, e não seriam criadas. Reduza a quantidade.
                 </span>
               </div>
             )}
@@ -329,7 +333,7 @@ export function BarraParcelasEntrada({
             </div>
             {mesAvulso > ultimoMesDisponivel && (
               <p className="text-xs text-destructive">
-                O fluxo vai até o mês {ultimoMesDisponivel}.
+                O prazo máximo do fluxo é o mês {ultimoMesDisponivel}.
               </p>
             )}
             {avulsaExcedeLimite && (

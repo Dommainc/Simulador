@@ -36,7 +36,7 @@ import {
 import { useEmpreendimentoData } from '@/hooks/useEmpreendimentoData';
 import { useToast } from '@/hooks/use-toast';
 import { useManualFlowEditor, type ManualFlowRow } from '@/hooks/useManualFlowEditor';
-import { resumoEntrada, linhasVisiveis, entradaDoMes, taxaObraDoMes, lancamentoExcedeLimite, parcelasDisponiveis, LIMITE_PADRAO_PARCELAS_ENTRADA, MES_MAXIMO_FLUXO } from '@/lib/parcelasEntrada';
+import { resumoEntrada, linhasVisiveis, entradaDoMes, taxaObraDoMes, lancamentoExcedeLimite, parcelasDisponiveis, mesDentroDoPrazo, LIMITE_PADRAO_PARCELAS_ENTRADA, MES_MAXIMO_FLUXO } from '@/lib/parcelasEntrada';
 import { FlowBalanceSummary } from './FlowBalanceSummary';
 import { BarraParcelasEntrada } from './BarraParcelasEntrada';
 import { FlowChart } from './FlowChart';
@@ -141,13 +141,16 @@ export function CalculationsStep() {
   const [versaoEntrada, setVersaoEntrada] = useState(0);
   // Com o limite cheio, meses sem parcela não recebem campo: só os já lançados são editáveis.
   const limiteAtingido = parcelasDisponiveis(displayFlow, limiteParcelas) === 0;
+  // O limite é também o prazo da entrada: um empreendimento de 48 parcelas aceita
+  // entrada até o mês 48, mesmo com o fluxo mostrando 60 meses.
+  const semVagaNoMes = (mes: number) => limiteAtingido || !mesDentroDoPrazo(mes, limiteParcelas);
 
   const recusarLancamento = () => {
     setVersaoEntrada((v) => v + 1);
     toast({
       variant: 'destructive',
       title: 'Limite de parcelas atingido',
-      description: `Este empreendimento permite até ${limiteParcelas} parcelas de entrada.`,
+      description: `Este empreendimento permite até ${limiteParcelas} parcelas de entrada, até o mês ${limiteParcelas}.`,
     });
   };
 
@@ -604,7 +607,7 @@ export function CalculationsStep() {
                             {formatDateFull(row.date)}
                           </td>
                            <td className="text-center">
-                            {isManualMode && limiteAtingido && proSolutoValue <= 0 ? (
+                            {isManualMode && semVagaNoMes(row.month) && proSolutoValue <= 0 ? (
                               <span className="font-mono text-muted-foreground">—</span>
                             ) : isManualMode ? (
                               <CurrencyInput
@@ -655,7 +658,7 @@ export function CalculationsStep() {
                                           if (lancamentoExcedeLimite(displayFlow, row.month, novo, limiteParcelas)) return recusarLancamento();
                                           redistributeBalance(row.month);
                                         }}
-                                        disabled={balanceSummary.isBalanced || (limiteAtingido && proSolutoValue <= 0)}
+                                        disabled={balanceSummary.isBalanced || (semVagaNoMes(row.month) && proSolutoValue <= 0)}
                                       >
                                         <RefreshCw className="h-4 w-4" />
                                       </Button>

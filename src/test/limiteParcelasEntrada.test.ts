@@ -77,25 +77,39 @@ describe('limite de parcelas de entrada', () => {
   });
 
   describe('série no limite', () => {
-    // Limite 5, já com parcelas em 1, 2, 3, 4 e 60 (o fim do fluxo).
-    const f = fluxo(60, { 1: 100, 2: 100, 3: 100, 4: 100, 60: 100 });
+    // Limite 5, já com parcelas nos meses 1 a 4.
+    const f = fluxo(60, { 1: 100, 2: 100, 3: 100, 4: 100 });
 
-    it('bloqueia uma série maior que as vagas, mesmo com meses depois do fim do fluxo', () => {
-      expect(serieCabeNoLimite(f, { valor: 500, mesInicial: 60, quantidade: 12 }, 5)).toBe(false);
+    it('bloqueia uma série maior que as vagas', () => {
+      expect(serieCabeNoLimite(f, { valor: 500, mesInicial: 5, quantidade: 12 }, 5)).toBe(false);
     });
 
-    it('aceita a série que cabe nas vagas, substituindo o mês já ocupado', () => {
-      expect(serieCabeNoLimite(f, { valor: 500, mesInicial: 60, quantidade: 1 }, 5)).toBe(true);
+    it('aceita a série que cabe nas vagas', () => {
+      expect(serieCabeNoLimite(f, { valor: 500, mesInicial: 5, quantidade: 1 }, 5)).toBe(true);
     });
 
-    it('bloqueia uma série nova que estoura o limite', () => {
-      expect(serieCabeNoLimite(f, { valor: 500, mesInicial: 10, quantidade: 2 }, 5)).toBe(false);
+    it('aceita a série que substitui parcelas já lançadas', () => {
+      expect(serieCabeNoLimite(f, { valor: 500, mesInicial: 1, quantidade: 5 }, 5)).toBe(true);
+    });
+
+    it('bloqueia uma série que passa do mês do limite', () => {
+      expect(serieCabeNoLimite(f, { valor: 500, mesInicial: 5, quantidade: 2 }, 5)).toBe(false);
+    });
+
+    it('bloqueia uma série que começa depois do mês do limite, mesmo com vagas', () => {
+      expect(serieCabeNoLimite(fluxo(60), { valor: 500, mesInicial: 10, quantidade: 1 }, 5)).toBe(false);
     });
   });
 
   describe('série que começa tarde', () => {
     it('série de 20 parcelas a partir do mês 60 cabe no limite de 100, mesmo num fluxo de 60 meses', () => {
       expect(serieCabeNoLimite(fluxo(60), { valor: 300, mesInicial: 60, quantidade: 20 }, 100)).toBe(true);
+    });
+
+    it('LIV (limite 48) não aceita série que passa do mês 48, mesmo com o fluxo de 60 meses', () => {
+      expect(serieCabeNoLimite(fluxo(60), { valor: 300, mesInicial: 1, quantidade: 48 }, 48)).toBe(true);
+      expect(serieCabeNoLimite(fluxo(60), { valor: 300, mesInicial: 1, quantidade: 60 }, 48)).toBe(false);
+      expect(serieCabeNoLimite(fluxo(60), { valor: 300, mesInicial: 13, quantidade: 48 }, 48)).toBe(false);
     });
 
     it('a série continua limitada pelo limite do empreendimento, não pelo fim do fluxo', () => {
@@ -117,6 +131,14 @@ describe('limite de parcelas de entrada', () => {
     it('zerar um mês nunca excede', () => {
       const f = fluxo(12, { 1: 100, 2: 100, 3: 100 });
       expect(lancamentoExcedeLimite(f, 4, 0, 3)).toBe(false);
+    });
+
+    it('bloqueia um mês depois do prazo do limite, mesmo sem parcelas lançadas', () => {
+      // LIV: limite de 48. O fluxo mostra 60 meses, mas a entrada vai só até o mês 48.
+      const f = fluxo(60);
+      expect(lancamentoExcedeLimite(f, 48, 500, 48)).toBe(false);
+      expect(lancamentoExcedeLimite(f, 49, 500, 48)).toBe(true);
+      expect(lancamentoExcedeLimite(f, 60, 500, 48)).toBe(true);
     });
   });
 

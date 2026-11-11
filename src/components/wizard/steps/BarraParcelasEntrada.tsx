@@ -19,6 +19,7 @@ import {
   parcelasAposLancamento,
   parcelasAposSerie,
   parcelasDisponiveis,
+  mesDentroDoPrazo,
   resumoEntrada,
   serieCabeNoLimite,
   MES_MAXIMO_FLUXO,
@@ -114,8 +115,10 @@ export function BarraParcelasEntrada({
   const serieExcedeLimite = valorSerie > 0 && !serieCabeNoLimite(fluxo, { valor: valorSerie, mesInicial, quantidade }, limiteParcelas);
   const vagasParaSerie = disponiveis + conflitos.length;
   const totalComAvulsa = parcelasAposLancamento(fluxo, mesAvulso, valorAvulso);
-  const avulsaExcedeLimite = valorAvulso > 0 && totalComAvulsa > limiteParcelas;
-  const acimaDoLimite = resumo.quantidadeParcelas > limiteParcelas;
+  const avulsaForaDoPrazo = !mesDentroDoPrazo(mesAvulso, limiteParcelas);
+  const avulsaExcedeLimite = valorAvulso > 0 && (totalComAvulsa > limiteParcelas || avulsaForaDoPrazo);
+  const acimaDoLimite = resumo.quantidadeParcelas > limiteParcelas || (resumo.ultimoMes ?? 0) > limiteParcelas;
+  const fimDaSerie = mesInicial + quantidade - 1;
 
   const serieValida = valorSerie > 0 && quantidade >= 1 && mesInicial >= 1 && !serieExcedeLimite && foraDoHorizonte === 0;
 
@@ -204,8 +207,9 @@ export function BarraParcelasEntrada({
         <div className="flex items-start gap-2 rounded border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">
           <AlertTriangle className="h-4 w-4 flex-shrink-0 mt-px" />
           <span>
-            Esta simulação tem {resumo.quantidadeParcelas} parcelas, acima do limite de {limiteParcelas} deste
-            empreendimento. As existentes foram mantidas; não é possível criar novas até reduzir o número.
+            Esta simulação tem {resumo.quantidadeParcelas} parcelas, com a última no mês {resumo.ultimoMes}, acima do
+            limite de {limiteParcelas} deste empreendimento (entrada até o mês {limiteParcelas}). As existentes foram
+            mantidas; não é possível criar novas fora do limite.
           </span>
         </div>
       )}
@@ -262,7 +266,7 @@ export function BarraParcelasEntrada({
             )}
 
             <p className="text-xs text-muted-foreground">
-              Limite do empreendimento: {limiteParcelas} parcelas · vagas para esta série: {vagasParaSerie}
+              Limite do empreendimento: {limiteParcelas} parcelas (entrada até o mês {limiteParcelas}) · vagas para esta série: {vagasParaSerie}
             </p>
 
             {conflitos.length > 0 && (
@@ -279,7 +283,9 @@ export function BarraParcelasEntrada({
               <div className="flex items-start gap-2 text-xs text-destructive bg-destructive/10 border border-destructive/30 rounded p-2">
                 <AlertTriangle className="h-4 w-4 flex-shrink-0 mt-px" />
                 <span>
-                  {quantidade > vagasParaSerie
+                  {fimDaSerie > limiteParcelas
+                    ? `A série iria até o mês ${fimDaSerie}, mas a entrada deste empreendimento vai até o mês ${limiteParcelas} (limite de ${limiteParcelas} parcelas). Reduza a quantidade ou antecipe o mês inicial.`
+                    : quantidade > vagasParaSerie
                     ? `A série tem ${quantidade} parcelas, mas restam ${vagasParaSerie} vaga(s) no limite de ${limiteParcelas} deste empreendimento. Reduza a quantidade.`
                     : `A série levaria a simulação a ${totalComSerie} parcelas. O limite deste empreendimento é de ${limiteParcelas}.`}
                 </span>
@@ -338,7 +344,9 @@ export function BarraParcelasEntrada({
             )}
             {avulsaExcedeLimite && (
               <p className="text-xs text-destructive">
-                Esta parcela levaria a simulação a {totalComAvulsa} parcelas. O limite deste empreendimento é de {limiteParcelas}.
+                {avulsaForaDoPrazo
+                  ? `A entrada deste empreendimento vai até o mês ${limiteParcelas} (limite de ${limiteParcelas} parcelas).`
+                  : `Esta parcela levaria a simulação a ${totalComAvulsa} parcelas. O limite deste empreendimento é de ${limiteParcelas}.`}
               </p>
             )}
           </div>

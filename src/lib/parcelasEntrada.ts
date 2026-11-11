@@ -298,7 +298,20 @@ export function parcelasAposSerie(fluxo: ManualFlowRow[], { valor, mesInicial, q
 export function serieCabeNoLimite(fluxo: ManualFlowRow[], params: ParametrosSerie, limite: number): boolean {
   const substituidas = conflitosDaSerie(fluxo, params).length;
   const vagas = parcelasDisponiveis(fluxo, limite) + substituidas;
-  return params.quantidade <= vagas && parcelasAposSerie(fluxo, params) <= limite;
+  return (
+    params.mesInicial + params.quantidade - 1 <= limite
+    && params.quantidade <= vagas
+    && parcelasAposSerie(fluxo, params) <= limite
+  );
+}
+
+/**
+ * Último mês em que o empreendimento aceita parcela de entrada: o limite de
+ * parcelas é também o prazo da entrada, então um empreendimento de 48 parcelas
+ * recebe entrada do mês 1 ao mês 48, mesmo que o fluxo tenha 60 meses.
+ */
+export function mesDentroDoPrazo(mes: number, limite: number): boolean {
+  return mes >= 1 && mes <= limite;
 }
 
 /**
@@ -306,7 +319,7 @@ export function serieCabeNoLimite(fluxo: ManualFlowRow[], params: ParametrosSeri
  * tanto para a célula da tabela quanto para o redistribuir.
  */
 export function lancamentoExcedeLimite(fluxo: ManualFlowRow[], mes: number, valor: number, limite: number): boolean {
-  return valor > 0 && parcelasAposLancamento(fluxo, mes, valor) > limite;
+  return valor > 0 && (!mesDentroDoPrazo(mes, limite) || parcelasAposLancamento(fluxo, mes, valor) > limite);
 }
 
 /**

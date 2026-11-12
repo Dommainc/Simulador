@@ -246,7 +246,7 @@ export function ultimoMesComEntrada(flow: { month: number; proSolutoPayment: num
 }
 
 /** Teto de parcelas de entrada que um empreendimento pode configurar. */
-export const LIMITE_MAXIMO_PARCELAS_ENTRADA = 100;
+export const LIMITE_MAXIMO_PARCELAS_ENTRADA = 500;
 
 /** Limite aplicado quando o empreendimento não tem valor configurado. */
 export const LIMITE_PADRAO_PARCELAS_ENTRADA = 100;
@@ -265,12 +265,11 @@ export function parcelasDisponiveis(fluxo: ManualFlowRow[], limite: number): num
 }
 
 /**
- * Último mês em que uma parcela de entrada pode cair (35 anos, o maior prazo de
- * financiamento). O fluxo cresce até aí quando o corretor lança uma parcela além
- * do seu fim atual; a quantidade de parcelas é regida só pelo limite do
- * empreendimento.
+ * Último mês em que uma parcela de entrada pode cair. A entrada vai do mês 1 até o
+ * mês do limite do empreendimento, então o teto é o maior limite aceito. O fluxo
+ * cresce até aí quando o corretor lança uma parcela além do seu fim atual.
  */
-export const MES_MAXIMO_FLUXO = 420;
+export const MES_MAXIMO_FLUXO = LIMITE_MAXIMO_PARCELAS_ENTRADA;
 
 /**
  * Total de parcelas depois de aplicar a série. Meses da série que já tinham

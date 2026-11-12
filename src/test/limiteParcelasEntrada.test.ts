@@ -32,8 +32,8 @@ function fluxo(meses: number, parcelas: Record<number, number> = {}): ManualFlow
 }
 
 describe('limite de parcelas de entrada', () => {
-  it('teto e padrão são 100', () => {
-    expect(LIMITE_MAXIMO_PARCELAS_ENTRADA).toBe(100);
+  it('teto é 500 e padrão continua 100', () => {
+    expect(LIMITE_MAXIMO_PARCELAS_ENTRADA).toBe(500);
     expect(LIMITE_PADRAO_PARCELAS_ENTRADA).toBe(100);
   });
 

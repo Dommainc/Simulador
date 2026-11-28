@@ -363,6 +363,16 @@ serve(async (req) => {
 
     const ecPrincipal = EC[Number(c.estado_civil)] ?? "";
 
+    // Conta do corretor dono do pré-cadastro no simulador (se houver), para a
+    // simulação ficar vinculada a ele e aparecer no Meus registros dele.
+    let corretorUserId: string | null = null;
+    if (decisao.corretorPreCadastro) {
+      const { data: contaCorretor } = await supabaseClient
+        .from("profiles").select("user_id")
+        .eq("cvcrm_corretor_id", decisao.corretorPreCadastro).maybeSingle();
+      corretorUserId = contaCorretor?.user_id ?? null;
+    }
+
     const resultado = {
       cliente: {
         nome:         c.nome      ?? "",
@@ -388,6 +398,7 @@ serve(async (req) => {
         valor_aprovado:      pre.valor_aprovado      ?? "0",
         valor_subsidio:      pre.valor_subsidio      ?? "0",
         valor_fgts:          pre.valor_fgts          ?? "0",
+        valor_ato:           pre.valor_ato           ?? "0",
         valor_prestacao:     pre.valor_prestacao     ?? "0",
         prazo_financiamento: pre.prazo_financiamento ?? "0",
         renda_total:         rendaTotal,
@@ -396,6 +407,7 @@ serve(async (req) => {
         imobiliaria_name: pre.imobiliaria?.nome            ?? "",
         corretor_name:    pre.corretor?.nome               ?? "",
         corretor_email:   pre.corretor?.email              ?? "",
+        corretor_user_id: corretorUserId,
         cca_company_name: pre.empresa_correspondente?.nome ?? "",
       },
       empreendimento_nome: pre.empreendimento?.nome ?? "",

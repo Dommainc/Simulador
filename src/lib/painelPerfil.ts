@@ -1,0 +1,214 @@
+/**
+ * Métricas dos painéis da tela Início, uma aba por perfil de acesso. Tudo é função pura
+ * sobre as simulações que a tela já carregou, então cada pessoa vê só o que o seu acesso
+ * permite (o banco decide quais simulações chegam: próprias, do time ou todas).
+ */
+import type { EscopoSimulacoes } from '@/lib/permissoes';
+
+export interface RegistroPainel {
+  status: string;
+  user_id: string;
+  corretor_user_id: string | null;
+  empreendimento: string | null;
+  valor_venda: number | null;
+  created_at: string;
+  aprovado_em: string | null;
+}
+
+export type ChaveAba = 'corretor' | 'gerente' | 'geral';
+
+export interface AbaPainel {
+  chave: ChaveAba;
+  rotulo: string;
+}
+
+/** Uma aba por perfil, segundo o alcance de simulações que o acesso dá. */
+export function abasDoPainel(escopo: EscopoSimulacoes): AbaPainel[] {
+  if (escopo === 'todas') return [{ chave: 'geral', rotulo: 'Visão geral' }];
+  if (escopo === 'time') return [{ chave: 'gerente', rotulo: 'Meu time' }];
+  return [{ chave: 'corretor', rotulo: 'Meu painel' }];
+}
+
+const statusDe = (r: RegistroPainel) => r.status || 'rascunho';
+const valorDe = (v: number | null) => Number(v) || 0;
+
+const mesmoMes = (iso: string | null, agora: Date) => {
+  if (!iso) return false;
+  const d = new Date(iso);
+  return !isNaN(d.getTime()) && d.getFullYear() === agora.getFullYear() && d.getMonth() === agora.getMonth();
+};
+
+const MESES_CURTOS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
+export interface PontoMensal {
+  chave: string;
+  /** "nov" */
+  rotulo: string;
+  quantidade: number;
+  valor: number;
+  /** O mês em andamento. */
+  atual: boolean;
+}
+
+/** Aprovadas por mês (pela data de aprovação), os últimos `meses` meses até o atual. */
+export function aprovadasPorMes(regs: RegistroPainel[], agora = new Date(), meses = 6): PontoMensal[] {
+  const pontos: PontoMensal[] = [];
+  for (let i = meses - 1; i >= 0; i--) {
+    const d = new Date(agora.getFullYear(), agora.getMonth() - i, 1);
+    const doMes = regs.filter((r) => statusDe(r) === 'aprovada' && mesmoMes(r.aprovado_em, d));
+    pontos.push({
+      chave: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`,
+      rotulo: MESES_CURTOS[d.getMonth()],
+      quantidade: doMes.length,
+      valor: doMes.reduce((s, r) => s + valorDe(r.valor_venda), 0),
+      atual: i === 0,
+    });
+  }
+  return pontos;
+}
+
+export interface Variacao {
+  direcao: 'alta' | 'queda' | 'igual';
+  /** Variação em %, arredondada; nula quando o mês anterior foi zero. */
+  percentual: number | null;
+}
+
+/** Variação do mês atual contra o anterior. Sem base (anterior zero) não há percentual. */
+export function variacao(atual: number, anterior: number): Variacao {
+  if (atual === anterior) return { direcao: 'igual', percentual: anterior === 0 ? null : 0 };
+  return {
+    direcao: atual > anterior ? 'alta' : 'queda',
+    percentual: anterior === 0 ? null : Math.round(((atual - anterior) / anterior) * 100),
+  };
+}
+
+/** Mês atual contra o anterior, a partir da série mensal. */
+export function variacaoDoMes(pontos: PontoMensal[], campo: 'quantidade' | 'valor'): Variacao {
+  const n = pontos.length;
+  return variacao(pontos[n - 1]?.[campo] ?? 0, pontos[n - 2]?.[campo] ?? 0);
+}
+
+export interface Funil {
+  criadas: number;
+  rascunhos: number;
+  aguardando: number;
+  /** Já enviadas para aprovação (aguardando, aprovadas e rejeitadas). */
+  enviadas: number;
+  aprovadas: number;
+  rejeitadas: number;
+  /** % de aprovadas entre as que já tiveram decisão; nulo enquanto não houve nenhuma. */
+  taxaAprovacao: number | null;
+}
+
+export function funilDeSimulacoes(regs: RegistroPainel[]): Funil {
+  const conta = (s: string) => regs.filter((r) => statusDe(r) === s).length;
+  const rascunhos = conta('rascunho');
+  const aguardando = conta('aguardando_aprovacao');
+  const aprovadas = conta('aprovada');
+  const rejeitadas = conta('rejeitada');
+  const decididas = aprovadas + rejeitadas;
+  return {
+    criadas: regs.length,
+    rascunhos,
+    aguardando,
+    enviadas: aguardando + aprovadas + rejeitadas,
+    aprovadas,
+    rejeitadas,
+    taxaAprovacao: decididas > 0 ? Math.round((aprovadas / decididas) * 100) : null,
+  };
+}
+
+function contarPor(regs: RegistroPainel[]): { nome: string; quantidade: number }[] {
+  const mapa = new Map<string, number>();
+  for (const r of regs) {
+    if (!r.empreendimento) continue;
+    mapa.set(r.empreendimento, (mapa.get(r.empreendimento) ?? 0) + 1);
+  }
+  return [...mapa.entries()]
+    .map(([nome, quantidade]) => ({ nome, quantidade }))
+    .sort((a, b) => b.quantidade - a.quantidade || a.nome.localeCompare(b.nome));
+}
+
+function aprovadasNoMes(regs: RegistroPainel[], agora: Date) {
+  const doMes = regs.filter((r) => statusDe(r) === 'aprovada' && mesmoMes(r.aprovado_em, agora));
+  return { quantidade: doMes.length, valor: doMes.reduce((s, r) => s + valorDe(r.valor_venda), 0) };
+}
+
+export function painelCorretor(regs: RegistroPainel[], agora = new Date()) {
+  const funil = funilDeSimulacoes(regs);
+  const porMes = aprovadasPorMes(regs, agora);
+  return {
+    funil,
+    pendencias: { rascunhos: funil.rascunhos, rejeitadas: funil.rejeitadas, aguardando: funil.aguardando },
+    aprovadasNoMes: aprovadasNoMes(regs, agora),
+    porMes,
+    variacaoValor: variacaoDoMes(porMes, 'valor'),
+    empreendimentos: contarPor(regs).slice(0, 5),
+  };
+}
+
+export interface DesempenhoCorretor {
+  id: string;
+  nome: string;
+  total: number;
+  aguardando: number;
+  aprovadas: number;
+  rejeitadas: number;
+  valorAprovado: number;
+  taxaAprovacao: number | null;
+}
+
+export function painelGerente(regs: RegistroPainel[], nomes: Record<string, string>, agora = new Date()) {
+  const porAutor = new Map<string, RegistroPainel[]>();
+  for (const r of regs) porAutor.set(r.user_id, [...(porAutor.get(r.user_id) ?? []), r]);
+
+  const porCorretor: DesempenhoCorretor[] = [...porAutor.entries()]
+    .map(([id, lista]) => {
+      const f = funilDeSimulacoes(lista);
+      return {
+        id,
+        nome: nomes[id] || '—',
+        total: f.criadas,
+        aguardando: f.aguardando,
+        aprovadas: f.aprovadas,
+        rejeitadas: f.rejeitadas,
+        valorAprovado: lista.filter((r) => statusDe(r) === 'aprovada').reduce((s, r) => s + valorDe(r.valor_venda), 0),
+        taxaAprovacao: f.taxaAprovacao,
+      };
+    })
+    .sort((a, b) => b.aprovadas - a.aprovadas || b.total - a.total);
+
+  const funil = funilDeSimulacoes(regs);
+  const porMes = aprovadasPorMes(regs, agora);
+  return {
+    funil,
+    filaDeAprovacao: funil.aguardando,
+    porCorretor,
+    aprovadasNoMes: aprovadasNoMes(regs, agora),
+    porMes,
+    variacaoValor: variacaoDoMes(porMes, 'valor'),
+  };
+}
+
+export function painelVisaoGeral(regs: RegistroPainel[], agora = new Date()) {
+  const porMes = aprovadasPorMes(regs, agora);
+  const aprovadas = regs.filter((r) => statusDe(r) === 'aprovada');
+  const mapa = new Map<string, { quantidade: number; valor: number }>();
+  for (const r of aprovadas) {
+    const nome = r.empreendimento || '—';
+    const atual = mapa.get(nome) ?? { quantidade: 0, valor: 0 };
+    mapa.set(nome, { quantidade: atual.quantidade + 1, valor: atual.valor + valorDe(r.valor_venda) });
+  }
+  return {
+    funil: funilDeSimulacoes(regs),
+    vgvAprovado: aprovadas.reduce((s, r) => s + valorDe(r.valor_venda), 0),
+    aprovadasNoMes: aprovadasNoMes(regs, agora),
+    porMes,
+    variacaoValor: variacaoDoMes(porMes, 'valor'),
+    porEmpreendimento: [...mapa.entries()]
+      .map(([nome, v]) => ({ nome, ...v }))
+      .sort((a, b) => b.valor - a.valor)
+      .slice(0, 6),
+    cancelamentos: regs.filter((r) => statusDe(r) === 'cancelada').length,
+  };
+}

@@ -23,6 +23,7 @@ const Login = lazy(() => import("./pages/Login"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const MeusRegistros = lazy(() => import("./pages/MeusRegistros"));
 const NovaSimulacao = lazy(() => import("./pages/NovaSimulacao"));
+const SimulacaoRapida = lazy(() => import("./pages/SimulacaoRapida"));
 const Perfil = lazy(() => import("./pages/Perfil"));
 const AdminPanel = lazy(() => import("./pages/admin/AdminPanel"));
 const GerenteMeuTime = lazy(() => import("./pages/GerenteMeuTime"));
@@ -61,6 +62,7 @@ const App = () => (
               <Route path="/dashboard" element={<DashboardLayout />}>
                 <Route index element={<MeusRegistros />} />
                 <Route path="nova-simulacao" element={<NovaSimulacaoGuard><NovaSimulacao /></NovaSimulacaoGuard>} />
+                <Route path="simulacao-rapida" element={<SimulacaoRapida />} />
                 <Route path="perfil" element={<Perfil />} />
                 <Route path="admin" element={<AdminRoute><AdminPanel /></AdminRoute>} />
                 <Route path="meu-time" element={<GerenteMeuTime />} />

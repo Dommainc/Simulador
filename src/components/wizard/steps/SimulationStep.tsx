@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useProposal } from '@/contexts/ProposalContext';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Calendar, DollarSign, FileText, UserCheck, AlertTriangle } from 'lucide-react';
 import { formatCurrency } from '@/lib/calculations';
 import { calcularProSoluto } from '@/lib/proSolutoCalculations';
+import { atoMinimoDireta, tipoDaSimulacao } from '@/lib/tiposDeVenda';
 
 const MAX_DISCOUNT = 60000;
 const MAX_DISCOUNT_DIGITS = 99999999; // 8 digits
@@ -22,6 +23,10 @@ export function SimulationStep() {
   const financedValue = approval_letter.financed_value || 0;
   const subsidy = approval_letter.subsidy || 0;
   const fgts = approval_letter.fgts || 0;
+
+  // Venda Direta: sem financiamento, subsídio, FGTS nem fiador, e com ato mínimo de 40%.
+  const ehDireta = tipoDaSimulacao(simulation_params) === 'direta';
+  const atoMinimo = ehDireta ? atoMinimoDireta(saleValue, simulation_params.discount || 0) : 0;
 
   // Validation warnings
   const discountWarning = simulation_params.discount > MAX_DISCOUNT;
@@ -63,6 +68,19 @@ export function SimulationStep() {
     };
   }, [saleValue, appraisalValue, financedValue, subsidy, fgts, simulation_params.has_documentation, simulation_params.discount, simulation_params.entry_ato]);
 
+  // Na Venda Direta o Ato já vem com o mínimo (uma vez só): o corretor aumenta se quiser.
+  const atoPreenchido = useRef(false);
+  useEffect(() => {
+    if (!ehDireta || atoPreenchido.current || saleValue <= 0) return;
+    atoPreenchido.current = true;
+    if ((simulation_params.entry_ato || 0) > 0) return;
+    dispatch({
+      type: 'UPDATE_SIMULATION_PARAMS',
+      payload: { ...simulation_params, entry_ato: Math.min(atoMinimo, limiteDoAto) },
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ehDireta, saleValue]);
+
   const updateParams = (updates: Partial<typeof simulation_params>) => {
     // Clamp discount
     if ('discount' in updates && (updates.discount ?? 0) > MAX_DISCOUNT) {
@@ -102,34 +120,38 @@ export function SimulationStep() {
             <div className="space-y-4">
               <div className="space-y-2">
                 <Label className="text-muted-foreground text-sm">Valor de Venda</Label>
-                <div className="p-3 bg-muted/50 rounded-lg font-mono text-lg">
+                <div className="rounded-xl border border-[#d6e3f5] bg-[#f1f6fe] px-3.5 py-2.5 text-[16px] font-semibold tabular-nums text-[#14223d]">
                   {formatCurrency(saleValue)}
                 </div>
               </div>
               <div className="space-y-2">
                 <Label className="text-muted-foreground text-sm">Valor de Avaliação</Label>
-                <div className="p-3 bg-muted/50 rounded-lg font-mono text-lg">
+                <div className="rounded-xl border border-[#d6e3f5] bg-[#f1f6fe] px-3.5 py-2.5 text-[16px] font-semibold tabular-nums text-[#14223d]">
                   {formatCurrency(appraisalValue)}
                 </div>
               </div>
-              <div className="space-y-2">
-                <Label className="text-muted-foreground text-sm">Financiamento</Label>
-                <div className="p-3 bg-muted/50 rounded-lg font-mono text-lg">
-                  {formatCurrency(financedValue)}
-                </div>
-              </div>
-              <div className="space-y-2">
-                <Label className="text-muted-foreground text-sm">Subsídio</Label>
-                <div className="p-3 bg-muted/50 rounded-lg font-mono text-lg">
-                  {formatCurrency(subsidy)}
-                </div>
-              </div>
-              <div className="space-y-2">
-                <Label className="text-muted-foreground text-sm">FGTS</Label>
-                <div className="p-3 bg-muted/50 rounded-lg font-mono text-lg">
-                  {formatCurrency(fgts)}
-                </div>
-              </div>
+              {!ehDireta && (
+                <>
+                  <div className="space-y-2">
+                    <Label className="text-muted-foreground text-sm">Financiamento</Label>
+                    <div className="rounded-xl border border-[#d6e3f5] bg-[#f1f6fe] px-3.5 py-2.5 text-[16px] font-semibold tabular-nums text-[#14223d]">
+                      {formatCurrency(financedValue)}
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-muted-foreground text-sm">Subsídio</Label>
+                    <div className="rounded-xl border border-[#d6e3f5] bg-[#f1f6fe] px-3.5 py-2.5 text-[16px] font-semibold tabular-nums text-[#14223d]">
+                      {formatCurrency(subsidy)}
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-muted-foreground text-sm">FGTS</Label>
+                    <div className="rounded-xl border border-[#d6e3f5] bg-[#f1f6fe] px-3.5 py-2.5 text-[16px] font-semibold tabular-nums text-[#14223d]">
+                      {formatCurrency(fgts)}
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
 
             {/* Coluna 2 - Campos editáveis */}
@@ -179,11 +201,17 @@ export function SimulationStep() {
                 <p className="text-xs text-muted-foreground">
                   Valor pago na assinatura do contrato
                 </p>
+                {ehDireta && (
+                  <p className="text-xs font-semibold text-foreground">
+                    Mínimo: {formatCurrency(atoMinimo)} (40% do valor de venda final, após o desconto)
+                  </p>
+                )}
                 <p className="text-xs text-muted-foreground">
                   Máximo: {formatCurrency(limiteDoAto)} (saldo mais documentação)
                 </p>
               </div>
 
+              {!ehDireta && (
               <div className="space-y-2">
                 <Label className="flex items-center gap-2">
                   <UserCheck className="h-4 w-4" />
@@ -205,8 +233,9 @@ export function SimulationStep() {
                   </SelectContent>
                 </Select>
               </div>
+              )}
 
-              {simulation_params.has_guarantor && (
+              {!ehDireta && simulation_params.has_guarantor && (
                 <>
                   <div className="space-y-2">
                     <Label htmlFor="guarantor-name">Nome do Fiador</Label>
@@ -230,11 +259,12 @@ export function SimulationStep() {
                 </>
               )}
 
+              {!ehDireta && (
               <div className="space-y-2">
                 <Label>Modalidade de Venda <span className="text-destructive">*</span></Label>
                 <Select
                   value={simulation_params.modalidade || ''}
-                  onValueChange={(value) => updateParams({ modalidade: value as 'MCMV' | 'SBPE' | 'Venda Direta' })}
+                  onValueChange={(value) => updateParams({ modalidade: value as 'MCMV' | 'SBPE' })}
                 >
                   <SelectTrigger>
                     <SelectValue placeholder="Selecione a modalidade" />
@@ -242,51 +272,50 @@ export function SimulationStep() {
                   <SelectContent>
                     <SelectItem value="MCMV">MCMV</SelectItem>
                     <SelectItem value="SBPE">SBPE</SelectItem>
-                    <SelectItem value="Venda Direta">Venda Direta</SelectItem>
+                    {/* Simulações antigas gravaram "Venda Direta" aqui: mantém o valor visível. */}
+                    {simulation_params.modalidade === 'Venda Direta' && (
+                      <SelectItem value="Venda Direta">Venda Direta</SelectItem>
+                    )}
                   </SelectContent>
                 </Select>
               </div>
+              )}
             </div>
 
             {/* Coluna 3 - Resultados calculados */}
             <div className="space-y-4">
               <div className="space-y-2">
                 <Label className="text-muted-foreground text-sm">Ato</Label>
-                <div className="p-3 bg-muted/50 rounded-lg font-mono text-lg">
+                <div className="rounded-xl border border-[#d6e3f5] bg-[#f1f6fe] px-3.5 py-2.5 text-[16px] font-semibold tabular-nums text-[#14223d]">
                   {formatCurrency(calculations.entryAto)}
                 </div>
               </div>
 
               <div className="space-y-2">
                 <Label className="text-muted-foreground text-sm">Documentação (5%)</Label>
-                <div className="p-3 bg-muted/50 rounded-lg font-mono text-lg">
+                <div className="rounded-xl border border-[#d6e3f5] bg-[#f1f6fe] px-3.5 py-2.5 text-[16px] font-semibold tabular-nums text-[#14223d]">
                   {formatCurrency(calculations.documentationCost)}
                 </div>
               </div>
 
               {/* Cards lado a lado para Valor Final e Pró-Soluto */}
-              <div className="grid grid-cols-2 gap-3 mt-4">
+              <div className="mt-4 grid gap-3">
                 {/* Valor Final de Venda */}
-                <div className="space-y-2">
-                  <Label className="text-primary font-semibold text-sm">Valor Final de Venda</Label>
-                  <div className="p-3 bg-primary text-primary-foreground rounded-xl font-mono text-lg font-bold text-center shadow-lg">
+                <div className="rounded-2xl bg-gradient-to-br from-[#1d3658] via-[#2c5fb3] to-[#3b7ae0] p-4 text-white shadow-[0_14px_26px_-16px_rgba(44,95,179,.85)]">
+                  <div className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[#cfe0fb]">Valor Final de Venda</div>
+                  <div className="mt-1 break-words text-[26px] font-bold leading-tight tracking-[-0.01em] tabular-nums">
                     {formatCurrency(calculations.valorFinalVenda)}
                   </div>
-                  <p className="text-xs text-muted-foreground text-center">
-                    Venda - Desconto
-              </p>
-              </div>
+                  <p className="mt-1 text-[12.5px] text-[#cfe0fb]">Venda - Desconto</p>
+                </div>
 
-                
                 {/* Pró-Soluto Real */}
-                <div className="space-y-2">
-                  <Label className="text-primary font-semibold text-sm">Pró-Soluto Real</Label>
-                  <div className="p-3 bg-primary text-primary-foreground rounded-xl font-mono text-lg font-bold text-center shadow-lg">
+                <div className="rounded-2xl bg-gradient-to-br from-[#0f6b43] via-[#14935c] to-[#20ac6b] p-4 text-white shadow-[0_14px_26px_-16px_rgba(20,147,92,.85)]">
+                  <div className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[#d3f5e4]">Pró-Soluto Real</div>
+                  <div className="mt-1 break-words text-[26px] font-bold leading-tight tracking-[-0.01em] tabular-nums">
                     {formatCurrency(calculations.proSolutoReal)}
                   </div>
-                  <p className="text-xs text-muted-foreground text-center">
-                    Saldo a parcelar no fluxo (após Ato e documentação)
-                  </p>
+                  <p className="mt-1 text-[12.5px] text-[#d3f5e4]">Saldo a parcelar no fluxo (após Ato e documentação)</p>
                 </div>
               </div>
             </div>

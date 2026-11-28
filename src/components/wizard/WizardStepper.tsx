@@ -1,64 +1,56 @@
 import { useProposal } from '@/contexts/ProposalContext';
-import { WIZARD_STEPS, WizardStep } from '@/types/proposal';
-import { Check } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import type { WizardStep } from '@/types/proposal';
+import { passosDoTipo, tipoDaSimulacao } from '@/lib/tiposDeVenda';
 
 interface WizardStepperProps {
   completedSteps: WizardStep[];
 }
 
+/**
+ * Etapas do assistente no formato do novo layout: uma barra por etapa, com o
+ * número e o nome abaixo. Azul-marinho na atual, azul nas concluídas.
+ */
 export function WizardStepper({ completedSteps }: WizardStepperProps) {
   const { state, setStep } = useProposal();
   const { currentStep } = state;
-
-  const currentIndex = WIZARD_STEPS.findIndex(s => s.key === currentStep);
+  const passos = passosDoTipo(tipoDaSimulacao(state.proposal.simulation_params));
+  const currentIndex = passos.findIndex((s) => s.key === currentStep);
 
   return (
-    <div className="w-full min-w-0 pb-2">
-      <div className="grid grid-cols-4 gap-x-1 gap-y-4 sm:grid-cols-7">
-        {WIZARD_STEPS.map((step, index) => {
-          const isCompleted = completedSteps.includes(step.key);
-          const isCurrent = step.key === currentStep;
-          const isPast = index < currentIndex;
-
-          return (
-            <div key={step.key} className="flex min-w-0 justify-center">
-              <button
-                onClick={() => setStep(step.key)}
-                className={cn(
-                  "flex w-full min-w-0 flex-col items-center gap-1.5 transition-all",
-                  (isCompleted || isPast) && "cursor-pointer",
-                  !isCompleted && !isCurrent && !isPast && "cursor-not-allowed opacity-50"
-                )}
-                disabled={!isCompleted && !isCurrent && !isPast}
-                aria-current={isCurrent ? 'step' : undefined}
+    <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${passos.length}, minmax(0, 1fr))` }}>
+      {passos.map((step, index) => {
+        const atual = step.key === currentStep;
+        const feita = completedSteps.includes(step.key) || index < currentIndex;
+        const liberada = atual || feita;
+        return (
+          <button
+            key={step.key}
+            type="button"
+            onClick={() => setStep(step.key)}
+            disabled={!liberada}
+            aria-current={atual ? 'step' : undefined}
+            className="min-w-0 text-left disabled:cursor-not-allowed"
+          >
+            <div
+              className={`h-[3px] rounded-sm transition-colors duration-200 ${
+                atual ? 'bg-[#2c5fb3]' : feita ? 'bg-[#3b7ae0]' : 'bg-[#d6e3f5]'
+              }`}
+            />
+            <div className="mt-2.5 flex min-w-0 items-baseline gap-[7px]">
+              <span className={`text-xs font-bold tabular-nums ${atual || feita ? 'text-[#2c5fb3]' : 'text-[#7d90b0]'}`}>
+                {String(step.number).padStart(2, '0')}
+              </span>
+              <span
+                className={`hidden truncate text-[13px] sm:inline ${atual ? 'font-bold' : 'font-semibold'} ${
+                  atual || feita ? 'text-[#14223d]' : 'text-[#5a6f92]'
+                }`}
               >
-                <div
-                  className={cn(
-                    "flex h-9 w-9 items-center justify-center rounded-full text-sm font-semibold transition-all",
-                    isCurrent && "bg-primary text-primary-foreground ring-4 ring-primary/20",
-                    isCompleted && "bg-success text-success-foreground",
-                    !isCurrent && !isCompleted && "bg-muted text-muted-foreground"
-                  )}
-                >
-                  {isCompleted ? <Check className="h-4 w-4" /> : step.number}
-                </div>
-                <span
-                  className={cn(
-                    "w-full break-words text-center text-[10px] sm:text-xs font-medium",
-                    isCurrent && "text-primary",
-                    isCompleted && "text-success",
-                    !isCurrent && !isCompleted && "text-muted-foreground"
-                  )}
-                >
-                  {step.label}
-                </span>
-              </button>
-              
+                {step.label}
+              </span>
             </div>
-          );
-        })}
-      </div>
+          </button>
+        );
+      })}
     </div>
   );
 }

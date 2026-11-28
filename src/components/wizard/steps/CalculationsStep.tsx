@@ -40,10 +40,14 @@ import { resumoEntrada, linhasVisiveis, entradaDoMes, taxaObraDoMes, lancamentoE
 import { FlowBalanceSummary } from './FlowBalanceSummary';
 import { BarraParcelasEntrada } from './BarraParcelasEntrada';
 import { FlowChart } from './FlowChart';
+import { tipoDaSimulacao } from '@/lib/tiposDeVenda';
 
 export function CalculationsStep() {
   const { state, dispatch } = useProposal();
   const { clients, approval_letter, simulation_params, property, intermediary } = state.proposal;
+  // Venda Direta não passa por análise de crédito: sem teto/comprometimento de renda,
+  // taxa de obra nem prestação de financiamento.
+  const ehDireta = tipoDaSimulacao(simulation_params) === 'direta';
 
   const totalIncome = useMemo(() => calculateTotalFamilyIncome(clients), [clients]);
 
@@ -252,6 +256,8 @@ export function CalculationsStep() {
       guarantorName: simulation_params.guarantor_name,
       guarantorEmail: simulation_params.guarantor_email,
       modalidade: simulation_params.modalidade,
+      tipoVenda: tipoDaSimulacao(simulation_params),
+      pendencias: simulation_params.pendencias_venda,
     }, true);
   };
 
@@ -270,6 +276,7 @@ export function CalculationsStep() {
       </div>
 
       {/* Income Ceiling Card - Primary Highlight */}
+      {!ehDireta && (
       <Card className="border-2 border-accent bg-gradient-to-br from-accent/10 via-accent/5 to-transparent">
         <CardContent className="pt-6">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -316,6 +323,7 @@ export function CalculationsStep() {
           </div>
         </CardContent>
       </Card>
+      )}
 
       {/* Card Principal: Valor Final de Venda */}
       <Card className="border-2 border-primary bg-gradient-to-br from-primary/10 via-primary/5 to-transparent">
@@ -339,7 +347,7 @@ export function CalculationsStep() {
         <CardContent className="pt-6">
           <div className="text-center space-y-2">
             <p className="text-sm text-muted-foreground uppercase tracking-wider font-medium">
-              Pró-Soluto Real (Saldo a Parcelar)
+              {ehDireta ? 'Saldo parcelado com a construtora' : 'Pró-Soluto Real (Saldo a Parcelar)'}
             </p>
             <p className="text-3xl font-bold text-accent-foreground">
               {formatCurrency(summary.proSolutoReal)}
@@ -367,7 +375,8 @@ export function CalculationsStep() {
       {/* Summary cards removed per requirement */}
 
       {/* Commitment Details */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className={`grid grid-cols-1 gap-6 ${ehDireta ? '' : 'lg:grid-cols-2'}`}>
+        {!ehDireta && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-lg">
@@ -400,6 +409,7 @@ export function CalculationsStep() {
             </div>
           </CardContent>
         </Card>
+        )}
 
         <Card>
           <CardHeader>
@@ -413,12 +423,14 @@ export function CalculationsStep() {
               <span className="text-muted-foreground">Valor de Venda</span>
               <span className="font-bold">{formatCurrency(summary.saleValue)}</span>
             </div>
+            {!ehDireta && (
             <div className="flex items-center justify-between py-2 border-b">
               <span className="text-muted-foreground">(-) Financiamento</span>
               <span className="font-bold text-destructive">
                 -{formatCurrency(summary.financedValue)}
               </span>
             </div>
+            )}
             <div className="flex items-center justify-between py-2 border-b">
               <span className="text-muted-foreground">(-) Desconto</span>
               <span className="font-bold text-destructive">
@@ -436,14 +448,17 @@ export function CalculationsStep() {
               <span className="font-bold">{formatCurrency(summary.documentationCost)}</span>
             </div>
             <div className="flex items-center justify-between py-2">
-              <span className="text-muted-foreground font-semibold">= Pró-Soluto Real</span>
+              <span className="text-muted-foreground font-semibold">
+                {ehDireta ? '= Saldo parcelado com a construtora' : '= Pró-Soluto Real'}
+              </span>
               <span className="font-bold text-lg text-primary">{formatCurrency(summary.proSolutoReal)}</span>
             </div>
           </CardContent>
         </Card>
       </div>
 
-      {/* Flow Chart */}
+      {/* Flow Chart (mostra o teto de renda, que não existe na Venda Direta) */}
+      {!ehDireta && (
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-lg">
@@ -462,6 +477,7 @@ export function CalculationsStep() {
           </p>
         </CardContent>
       </Card>
+      )}
 
       {/* Payment Flow Table */}
       <Card>
@@ -475,9 +491,9 @@ export function CalculationsStep() {
           </div>
 
           <p className="text-sm text-muted-foreground mt-2">
-            💡 Use os botões abaixo para lançar as parcelas de entrada, ou digite direto
-            na coluna Entrada. A soma das parcelas deve igualar o Pró-Soluto Real. Taxa de
-            obra e prestação de financiamento são calculadas automaticamente.
+            {ehDireta
+              ? '💡 Use os botões abaixo para lançar as parcelas com a construtora, ou digite direto na coluna Entrada. A soma das parcelas deve igualar o saldo parcelado com a construtora.'
+              : '💡 Use os botões abaixo para lançar as parcelas de entrada, ou digite direto na coluna Entrada. A soma das parcelas deve igualar o Pró-Soluto Real. Taxa de obra e prestação de financiamento são calculadas automaticamente.'}
           </p>
         </CardHeader>
         <CardContent>
@@ -531,10 +547,14 @@ export function CalculationsStep() {
                      <th className="w-16 text-center text-white font-bold border-b-2 border-white/20">Mês</th>
                      <th className="w-28 text-center text-white font-bold border-b-2 border-white/20">Data</th>
                      <th className="text-center text-white font-bold border-b-2 border-white/20">Entrada</th>
-                     <th className="text-center text-white font-bold border-b-2 border-white/20">Taxa de Obra Estimada</th>
-                     <th className="text-right text-white font-bold border-b-2 border-white/20">Total Comprometido</th>
+                     {!ehDireta && (
+                       <th className="text-center text-white font-bold border-b-2 border-white/20">Taxa de Obra Estimada</th>
+                     )}
+                     <th className="text-right text-white font-bold border-b-2 border-white/20">{ehDireta ? 'Total' : 'Total Comprometido'}</th>
                      <th className="text-center text-white font-bold border-b-2 border-white/20">Obs.</th>
-                    <th className="text-right text-white font-bold border-b-2 border-white/20">Comprometimento</th>
+                    {!ehDireta && (
+                      <th className="text-right text-white font-bold border-b-2 border-white/20">Comprometimento</th>
+                    )}
                     
                     {isManualMode && (
                       <th className="w-16 text-center text-white font-bold border-b-2 border-white/20">Ações</th>
@@ -561,7 +581,8 @@ export function CalculationsStep() {
                              <td className="py-1 px-2">
                                <span className="inline-block px-3 py-1 rounded text-white font-bold text-sm" style={{ backgroundColor: '#034D98' }}>{yearStr}</span>
                              </td>
-                             <td></td><td></td><td></td><td></td><td></td><td></td>
+                             <td></td><td></td><td></td><td></td>
+                             {!ehDireta && (<><td></td><td></td></>)}
                              {isManualMode && <td></td>}
                            </tr>
                          );
@@ -580,7 +601,7 @@ export function CalculationsStep() {
                       const isOverCeiling = rowCommitment > commitmentPercentage;
                       // Sinaliza em vermelho sempre que o mês estoura o teto de renda,
                       // independente do modo (automático ou manual)
-                      const showRed = isOverCeiling || row.isConstructionFeeOverLimit;
+                      const showRed = !ehDireta && (isOverCeiling || row.isConstructionFeeOverLimit);
 
                       // Obs text - use row.notes from calculation as fallback
                       let obsText = '';
@@ -623,25 +644,29 @@ export function CalculationsStep() {
                               </span>
                             )}
                           </td>
+                          {!ehDireta && (
                           <td className="text-center">
                             <span className="font-mono">
                               {displayTaxaObra > 0 ? formatCurrency(Math.round(displayTaxaObra * 100) / 100) : '—'}
                             </span>
                           </td>
+                          )}
                           <td className="text-right font-mono font-bold">
                             {formatCurrency(Math.round(totalValue * 100) / 100)}
                           </td>
                           <td className="text-center text-xs text-muted-foreground">
                             {obsText || '—'}
                           </td>
+                          {!ehDireta && (
                           <td className="text-right font-mono">
-                            <Badge 
+                            <Badge
                               variant={isOverCeiling ? 'destructive' : 'outline'}
                               className="text-xs"
                             >
                               {formatPercentage(rowCommitment, 1)}
                             </Badge>
                           </td>
+                          )}
                           {isManualMode && (
                             <td className="text-center">
                               <div className="flex items-center justify-center gap-1">

@@ -31,6 +31,9 @@ export const TODAS_PERMISSOES = [
   'usuarios.atribuir_perfil',
   'perfis.gerenciar',
   'sincronizacao.executar',
+  'reservas_cv.configurar',
+  'reservas_cv.criar',
+  'conferencia_cv.ver',
 ] as const;
 
 export type Permissao = (typeof TODAS_PERMISSOES)[number];
@@ -70,6 +73,7 @@ export const PERMISSOES_DO_PAINEL: readonly Permissao[] = [
   'empreendimentos.gerenciar',
   'cca.gerenciar',
   'sincronizacao.executar',
+  'conferencia_cv.ver',
 ];
 
 export function podeAcessarPainel(pode: Pode): boolean {

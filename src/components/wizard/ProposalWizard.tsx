@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { escopoDeSimulacoes } from '@/lib/permissoes';
 import { useProposal, ProposalProvider } from '@/contexts/ProposalContext';
 import { CVCRMLockProvider, useCVCRMLock } from '@/contexts/CVCRMLockContext';
 import { useAuth } from '@/contexts/AuthContext';
@@ -18,7 +19,12 @@ import { useToast } from '@/hooks/use-toast';
 import { useAutoSave } from '@/hooks/useAutoSave';
 import { calculateProSolutoSummary } from '@/lib/proSolutoCalculations';
 import { formatCurrency } from '@/lib/calculations';
-import { Home, Lock } from 'lucide-react';
+import { Check, Home, Lock } from 'lucide-react';
+import { CabecalhoPagina } from '@/components/layout/shell/CabecalhoPagina';
+import { ResumoAoVivo } from './ResumoAoVivo';
+import { etapasDoTipo, tipoDaSimulacao, validarAtoDireta, type PendenciaVenda, type TipoVenda } from '@/lib/tiposDeVenda';
+import { EscolhaTipoVendaDialog } from './EscolhaTipoVendaDialog';
+import { useNavigate } from 'react-router-dom';
 
 function calculateProSolutoRealFromState(proposal: ProposalData): number {
   const summary = calculateProSolutoSummary(
@@ -37,17 +43,21 @@ function formatCurrencySimple(value: number): string {
 interface WizardContentProps {
   loadSimulation?: any;
   simulationId?: string | null;
+  /** Há um rascunho aguardando decisão: a escolha do tipo espera por ela. */
+  adiarEscolhaTipo?: boolean;
 }
 
-function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
+function WizardContent({ loadSimulation, simulationId, adiarEscolhaTipo }: WizardContentProps) {
+  const navigate = useNavigate();
   const { state, nextStep, prevStep, dispatch } = useProposal();
   const { currentStep } = state;
   const [completedSteps, setCompletedSteps] = useState<WizardStep[]>([]);
   const [loaded, setLoaded] = useState(false);
   const { toast } = useToast();
-  const { perfilNome, can } = useAuth();
+  const { perfilNome, can, user } = useAuth();
   const { lockFields } = useCVCRMLock();
   const [statusSalvo, setStatusSalvo] = useState<string | null>(null);
+  const [autorSalvo, setAutorSalvo] = useState<string | null>(null);
   const summaryActionsRef = useRef<{ save: () => void } | null>(null);
   const gerentePreenchido = useRef(false);
 
@@ -98,7 +108,11 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
           lockFields(data._camposTravados);
         }
         dispatch({ type: 'SET_STEP', payload: 'summary' });
-        setCompletedSteps(['clients', 'intermediaries', 'property', 'approval', 'simulation', 'calculations']);
+        setCompletedSteps(
+          etapasDoTipo(tipoDaSimulacao(data.simulation_params), [
+            'clients', 'intermediaries', 'property', 'approval', 'simulation', 'calculations',
+          ]),
+        );
         toast(data._duplicada
           ? {
               title: 'Cópia aberta',
@@ -127,13 +141,22 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
     if (!simulationId) return;
     supabase
       .from('simulacoes')
-      .select('status')
+      .select('status, user_id')
       .eq('id', simulationId)
       .maybeSingle()
-      .then(({ data }) => setStatusSalvo(data?.status ?? null));
+      .then(({ data }) => {
+        setStatusSalvo(data?.status ?? null);
+        setAutorSalvo(data?.user_id ?? null);
+      });
   }, [simulationId]);
 
+  // Corretor vinculado (a simulação é de outra pessoa, ele só a enxerga pelo
+  // vínculo): vê e baixa o PDF, não altera.
+  const soVinculado =
+    !!autorSalvo && !!user && autorSalvo !== user.id && escopoDeSimulacoes(can) === 'proprias';
+
   const somenteLeitura =
+    soVinculado ||
     statusSalvo === 'cancelada' ||
     ((statusSalvo === 'aprovada' || statusSalvo === 'aguardando_aprovacao') && !can('simulacoes.editar_aprovada'));
 
@@ -159,6 +182,30 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadSimulation, perfilNome]);
+
+  // O tipo de venda é escolhido ao iniciar uma simulação NOVA: pelo botão Nova
+  // simulação (sem nada carregado) ou pelo Mapa (unidade pré-selecionada).
+  // Simulação salva, duplicada ou rascunho recuperado já trazem o tipo, ou valem
+  // como Venda Normal quando são anteriores a este campo.
+  const iniciandoNova = !simulationId && (!loadSimulation || loadSimulation._fromMapa === true);
+  const precisaEscolherTipo =
+    iniciandoNova && !adiarEscolhaTipo && !state.proposal.simulation_params.tipo_venda;
+
+  const confirmarTipo = (tipo: TipoVenda, pendencias: PendenciaVenda[]) => {
+    dispatch({
+      type: 'UPDATE_SIMULATION_PARAMS',
+      payload: {
+        ...state.proposal.simulation_params,
+        tipo_venda: tipo,
+        pendencias_venda: tipo === 'futura' ? pendencias : [],
+        // Na Venda Direta a modalidade é fixa; PDF e listas que leem `modalidade` seguem valendo.
+        ...(tipo === 'direta' ? { modalidade: 'Venda Direta' as const } : {}),
+      },
+    });
+  };
+
+  const cancelarEscolhaTipo = () =>
+    navigate(loadSimulation?._fromMapa ? '/dashboard/mapa-disponibilidade' : '/dashboard');
 
   const validateStep = (): boolean => {
     const { clients, intermediary, property, approval_letter, simulation_params } = state.proposal;
@@ -241,18 +288,44 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
 
     if (currentStep === 'simulation') {
       const missing: string[] = [];
-      if (!simulation_params.entry_ato || simulation_params.entry_ato < 1000) {
+      const ehDireta = tipoDaSimulacao(simulation_params) === 'direta';
+      if (ehDireta) {
+        // Venda Direta: ato mínimo de 40% do valor de venda final (após o desconto), no lugar do mínimo de R$ 1.000.
+        const problemaAto = validarAtoDireta(
+          simulation_params.entry_ato || 0,
+          property.sale_value || 0,
+          simulation_params.discount || 0,
+        );
+        if (problemaAto) {
+          toast({ variant: 'destructive', title: 'Validação', description: problemaAto, duration: 5000 });
+          return false;
+        }
+      } else if (!simulation_params.entry_ato || simulation_params.entry_ato < 1000) {
         toast({ variant: 'destructive', title: 'Validação', description: 'O valor mínimo de Ato permitido é R$ 1.000,00', duration: 5000 });
         return false;
       }
       if (!simulation_params.payment_day) missing.push('Data do Vencimento da Parcela');
-      if (!simulation_params.modalidade) missing.push('Modalidade de Venda');
-      if (simulation_params.has_guarantor) {
+      if (!ehDireta && !simulation_params.modalidade) missing.push('Modalidade de Venda');
+      if (!ehDireta && simulation_params.has_guarantor) {
         if (!simulation_params.guarantor_name?.trim()) missing.push('Nome do Fiador');
         if (!simulation_params.guarantor_email?.trim()) missing.push('E-mail do Fiador');
       }
       if (missing.length > 0) {
         toast({ variant: 'destructive', title: 'Validação', description: `Preencha: ${missing.join(', ')}`, duration: 5000 });
+        return false;
+      }
+    }
+
+    // Venda Direta: o valor de venda ou o desconto podem ter mudado depois da etapa
+    // Parâmetros; o ato continua precisando cobrir o mínimo para chegar ao Resumo.
+    if (currentStep === 'calculations' && tipoDaSimulacao(simulation_params) === 'direta') {
+      const problemaAto = validarAtoDireta(
+        simulation_params.entry_ato || 0,
+        property.sale_value || 0,
+        simulation_params.discount || 0,
+      );
+      if (problemaAto) {
+        toast({ variant: 'destructive', title: 'Validação', description: `${problemaAto} Ajuste o ato em Parâmetros.`, duration: 5000 });
         return false;
       }
     }
@@ -305,6 +378,7 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
             actionsRef={summaryActionsRef}
             initialSimulationId={simulationId}
             somenteLeitura={somenteLeitura}
+            statusSalvo={statusSalvo}
             onEnviada={() => setStatusSalvo('aguardando_aprovacao')}
           />
         );
@@ -325,34 +399,56 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
     { rotulo: 'Pré-cadastro', valor: state.proposal.precadastro_id },
   ].filter((item) => !!item.valor);
 
+  // O resumo lateral acompanha todas as etapas, inclusive Cálculos; só o Resumo final
+  // fica com a largura toda e usa a faixa da unidade no lugar.
+  const mostrarResumoLateral = currentStep !== 'summary';
+
   return (
-    <div className="flex min-w-0 w-full max-w-full flex-col h-full">
-      <div className="min-w-0 border-b bg-card px-3 sm:px-6 py-4 space-y-3">
+    <section className="min-w-0 animate-fade-in">
+      {precisaEscolherTipo && (
+        <EscolhaTipoVendaDialog onConfirmar={confirmarTipo} onCancelar={cancelarEscolhaTipo} />
+      )}
+      <CabecalhoPagina
+        sobretitulo="Simulação"
+        titulo={simulationId ? 'Editar simulação' : 'Nova simulação'}
+        className="mb-[22px]"
+        acoes={
+          state.proposal.precadastro_id && (
+            <div className="flex items-center gap-2 rounded-[10px] bg-[#e3f6ee] px-4 py-2.5 text-sm font-bold text-[#0b7a55]">
+              <Check className="h-4 w-4" strokeWidth={2.4} />
+              Pré-cadastro #{state.proposal.precadastro_id}
+            </div>
+          )
+        }
+      />
+      <div className="mb-[26px]">
         <WizardStepper completedSteps={completedSteps} />
-        {(fromMapa || state.proposal.precadastro_id) && resumoMapa.length > 0 && (
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 rounded-lg border border-primary/20 bg-primary/5 px-4 py-2.5 select-none">
-            <Home className="h-4 w-4 shrink-0 text-primary" />
-            {resumoMapa.map((item) => (
-              <div key={item.rotulo} className="flex min-w-0 max-w-full flex-wrap items-baseline gap-1.5">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  {item.rotulo}
-                </span>
-                <span className="min-w-0 break-words text-sm font-medium text-primary">{item.valor}</span>
-              </div>
-            ))}
-          </div>
-        )}
       </div>
-      
-      <div className="min-w-0 max-w-full flex-1 p-3 sm:p-6">
+
+      {!mostrarResumoLateral && fromMapa && resumoMapa.length > 0 && (
+        <div className="mb-5 flex flex-wrap items-center gap-x-5 gap-y-1.5 rounded-[14px] border border-[#e6ecf5] bg-[#f3f6fb] px-5 py-3 select-none">
+          <Home className="h-4 w-4 shrink-0 text-[#2c4f9e]" />
+          {resumoMapa.map((item) => (
+            <div key={item.rotulo} className="flex min-w-0 max-w-full flex-wrap items-baseline gap-1.5">
+              <span className="text-xs font-bold uppercase tracking-[0.04em] text-[#74849c]">{item.rotulo}</span>
+              <span className="min-w-0 break-words text-sm font-bold text-[#0d1b33]">{item.valor}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className={mostrarResumoLateral ? 'grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_272px]' : ''}>
+      <div className="min-w-0 max-w-full">
         {somenteLeitura && (
           <div className="mb-6 flex items-start gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
             <Lock className="mt-0.5 h-4 w-4 shrink-0" />
             <p>
               <strong>
-                {statusSalvo === 'cancelada' ? 'Simulação cancelada' : statusSalvo === 'aprovada' ? 'Simulação aprovada' : 'Simulação enviada para aprovação'} — somente leitura.
+                {soVinculado ? 'Simulação criada por outro usuário' : statusSalvo === 'cancelada' ? 'Simulação cancelada' : statusSalvo === 'aprovada' ? 'Simulação aprovada' : 'Simulação enviada para aprovação'} — somente leitura.
               </strong>{' '}
-              {statusSalvo === 'cancelada'
+              {soVinculado
+                ? 'Você está vinculado como corretor: pode consultar os dados e baixar o PDF, mas só quem criou pode alterar ou enviar.'
+                : statusSalvo === 'cancelada'
                 ? 'O cancelamento foi registrado no histórico. Esta simulação não pode ser alterada nem reenviada para aprovação.'
                 : statusSalvo === 'aprovada'
                 ? 'Os dados não podem ser alterados depois da aprovação. Para fazer mudanças, duplique a simulação em Meus Registros e envie a nova versão para aprovação.'
@@ -369,29 +465,37 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
         ) : (
           renderStep()
         )}
+
+        <WizardNavigation
+          onPrev={prevStep}
+          onNext={currentStep === 'summary' ? () => summaryActionsRef.current?.save() : handleNext}
+          canGoBack={currentStep !== 'clients'}
+          canGoNext={!(somenteLeitura && currentStep === 'summary')}
+          isLastStep={currentStep === 'summary'}
+        />
       </div>
-      
-      <WizardNavigation
-        onPrev={prevStep}
-        onNext={currentStep === 'summary' ? () => summaryActionsRef.current?.save() : handleNext}
-        canGoBack={currentStep !== 'clients'}
-        canGoNext={!(somenteLeitura && currentStep === 'summary')}
-        isLastStep={currentStep === 'summary'}
-      />
-    </div>
+
+      {mostrarResumoLateral && (
+        <div className="hidden lg:block">
+          <ResumoAoVivo />
+        </div>
+      )}
+      </div>
+    </section>
   );
 }
 
 interface ProposalWizardProps {
   loadSimulation?: any;
   simulationId?: string | null;
+  adiarEscolhaTipo?: boolean;
 }
 
-export function ProposalWizard({ loadSimulation, simulationId }: ProposalWizardProps) {
+export function ProposalWizard({ loadSimulation, simulationId, adiarEscolhaTipo }: ProposalWizardProps) {
   return (
     <ProposalProvider>
       <CVCRMLockProvider>
-        <WizardContent loadSimulation={loadSimulation} simulationId={simulationId} />
+        <WizardContent loadSimulation={loadSimulation} simulationId={simulationId} adiarEscolhaTipo={adiarEscolhaTipo} />
       </CVCRMLockProvider>
     </ProposalProvider>
   );

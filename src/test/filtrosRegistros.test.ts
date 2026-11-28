@@ -152,7 +152,7 @@ describe('tela Meus Registros', () => {
   const tela = readFileSync(join(process.cwd(), 'src/pages/MeusRegistros.tsx'), 'utf-8');
 
   it('usa o módulo de filtros e não tem mais a lógica antiga', () => {
-    expect(tela).toContain('filtrarRegistros(simulacoes, filtros');
+    expect(tela).toContain('filtrarRegistros(simulacoes, { ...filtros, busca }');
     expect(tela).not.toContain('setFilterEmp');
     expect(tela).not.toContain('filterEmp');
   });
@@ -163,7 +163,8 @@ describe('tela Meus Registros', () => {
   });
 
   it('há mensagem quando nada é encontrado', () => {
-    expect(tela).toContain('Nenhuma simulação encontrada com esses filtros.');
+    expect(tela).toContain('Nenhuma simulação encontrada');
+    expect(tela).toContain('Ajuste os filtros ou comece uma nova simulação.');
   });
 });
 

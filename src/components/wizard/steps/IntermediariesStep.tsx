@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import { useProposal } from '@/contexts/ProposalContext';
 import { useCVCRMLock } from '@/contexts/CVCRMLockContext';
 import { supabase } from '@/integrations/supabase/client';
+import { useAuth } from '@/contexts/AuthContext';
+import { escopoDeSimulacoes } from '@/lib/permissoes';
 import { LockedInput } from '@/components/ui/locked-input';
 import { Input } from '@/components/ui/input';
 import { LockedSelect } from '@/components/ui/locked-select';
@@ -15,17 +17,89 @@ interface CCACompany {
   name: string;
 }
 
+interface CorretorDoTime {
+  user_id: string;
+  full_name: string;
+}
+
+/** Valor do select para "o corretor não está na lista": volta ao texto livre, sem vínculo. */
+const OUTRO = '__outro__';
+
+/**
+ * Corretores do mesmo time do CVCRM (cvcrm_idtime) que o gerente, sem ele mesmo
+ * e sem contas bloqueadas. É o mesmo vínculo que o banco confere ao gravar.
+ */
+async function buscarCorretoresDoTime(gerenteId: string): Promise<CorretorDoTime[]> {
+  const { data: eu } = await supabase
+    .from('profiles')
+    .select('cvcrm_idtime')
+    .eq('user_id', gerenteId)
+    .maybeSingle();
+  if (!eu?.cvcrm_idtime) return [];
+  const { data } = await supabase
+    .from('profiles')
+    .select('user_id, full_name, is_blocked')
+    .eq('cvcrm_idtime', eu.cvcrm_idtime)
+    .neq('user_id', gerenteId)
+    .order('full_name');
+  return (data ?? [])
+    .filter((p) => !p.is_blocked && p.user_id && p.full_name)
+    .map((p) => ({ user_id: p.user_id, full_name: p.full_name as string }));
+}
+
 export function IntermediariesStep() {
   const { state, dispatch } = useProposal();
   const { intermediary } = state.proposal;
   const { isLocked } = useCVCRMLock();
+  const { user, can } = useAuth();
   const [ccaCompanies, setCcaCompanies] = useState<CCACompany[]>([]);
+  const [corretoresDoTime, setCorretoresDoTime] = useState<CorretorDoTime[]>([]);
+  const [digitandoOutro, setDigitandoOutro] = useState(false);
+
+  // Só o gerente (vê as do time, não todas) escolhe o corretor da lista, e só
+  // quando o pré-cadastro não definiu o corretor.
+  const ehGerente = escopoDeSimulacoes(can) === 'time';
+  const usaSelectDoTime =
+    ehGerente && !isLocked('intermediary.corretor_name') && corretoresDoTime.length > 0;
 
   useEffect(() => {
     supabase.from('cca_companies').select('id, name').order('name').then(({ data }) => {
       setCcaCompanies(data || []);
     });
   }, []);
+
+  useEffect(() => {
+    if (!ehGerente || !user) return;
+    let ativo = true;
+    buscarCorretoresDoTime(user.id).then((lista) => { if (ativo) setCorretoresDoTime(lista); });
+    return () => { ativo = false; };
+  }, [ehGerente, user]);
+
+  const vinculadoNaLista = corretoresDoTime.some((c) => c.user_id === intermediary.corretor_user_id);
+  // Simulação reaberta com nome digitado (sem vínculo) mostra "Outro" com o nome.
+  const valorSelect = vinculadoNaLista
+    ? intermediary.corretor_user_id!
+    : digitandoOutro || intermediary.corretor_name
+      ? OUTRO
+      : '';
+
+  const escolherCorretor = (valor: string) => {
+    if (valor === OUTRO) {
+      setDigitandoOutro(true);
+      dispatch({
+        type: 'UPDATE_INTERMEDIARY',
+        payload: { ...intermediary, corretor_user_id: null, corretor_name: vinculadoNaLista ? '' : intermediary.corretor_name },
+      });
+      return;
+    }
+    const escolhido = corretoresDoTime.find((c) => c.user_id === valor);
+    if (!escolhido) return;
+    setDigitandoOutro(false);
+    dispatch({
+      type: 'UPDATE_INTERMEDIARY',
+      payload: { ...intermediary, corretor_user_id: escolhido.user_id, corretor_name: escolhido.full_name },
+    });
+  };
 
   const updateField = (field: string, value: string) => {
     dispatch({
@@ -78,14 +152,47 @@ export function IntermediariesStep() {
           <CardContent className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="corretor">Nome do Corretor <span className="text-destructive">*</span></Label>
-              <LockedInput
-                locked={isLocked('intermediary.corretor_name')}
-                fieldLabel="Nome do Corretor"
-                id="corretor"
-                value={intermediary.corretor_name || ''}
-                onChange={(e) => updateField('corretor_name', e.target.value)}
-                placeholder="Nome do corretor responsável"
-              />
+              {usaSelectDoTime ? (
+                <>
+                  <Select value={valorSelect} onValueChange={escolherCorretor}>
+                    <SelectTrigger id="corretor">
+                      <SelectValue placeholder="Selecione o corretor do seu time" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {corretoresDoTime.map((c) => (
+                        <SelectItem key={c.user_id} value={c.user_id}>
+                          {c.full_name}
+                        </SelectItem>
+                      ))}
+                      <SelectItem value={OUTRO}>Outro corretor (digitar o nome)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  {valorSelect === OUTRO && (
+                    <Input
+                      value={intermediary.corretor_name || ''}
+                      onChange={(e) => updateField('corretor_name', e.target.value)}
+                      placeholder="Nome do corretor responsável"
+                      aria-label="Nome do corretor"
+                    />
+                  )}
+                  <p className="text-xs text-muted-foreground">
+                    O corretor escolhido da lista passa a ver esta simulação em Meus registros.
+                  </p>
+                </>
+              ) : (
+                <LockedInput
+                  locked={isLocked('intermediary.corretor_name')}
+                  fieldLabel="Nome do Corretor"
+                  id="corretor"
+                  value={intermediary.corretor_name || ''}
+                  onChange={(e) => dispatch({
+                    type: 'UPDATE_INTERMEDIARY',
+                    // Texto livre não aponta para conta nenhuma: desfaz um vínculo anterior.
+                    payload: { ...intermediary, corretor_name: e.target.value, corretor_user_id: null },
+                  })}
+                  placeholder="Nome do corretor responsável"
+                />
+              )}
             </div>
           </CardContent>
         </Card>

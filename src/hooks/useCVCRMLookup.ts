@@ -7,6 +7,8 @@ export interface CVCRMFinanceiro {
   valor_aprovado: number;
   valor_subsidio: number;
   valor_fgts: number;
+  /** Ato do pré-cadastro (usado na Venda Direta). Ausente enquanto a função não devolve o campo. */
+  valor_ato?: number;
   valor_prestacao: number;
   prazo_financiamento: number;
   renda_total: number;
@@ -16,6 +18,8 @@ export interface CVCRMIntermediario {
   imobiliaria_name: string;
   corretor_name: string;
   corretor_email: string;
+  /** Conta do corretor dono do pré-cadastro no simulador, se houver. */
+  corretor_user_id?: string | null;
   cca_company_name: string;
 }
 
@@ -125,7 +129,8 @@ export function useCVCRMLookup() {
           valor_aprovado:      pv(data.financeiro?.valor_aprovado),
           valor_subsidio:      pv(data.financeiro?.valor_subsidio),
           valor_fgts:          pv(data.financeiro?.valor_fgts),
-          valor_prestacao:     pv(data.financeiro?.valor_prestacao),
+          valor_ato:           pv(data.financeiro?.valor_ato),
+          valor_prestacao:    pv(data.financeiro?.valor_prestacao),
           prazo_financiamento: pv(data.financeiro?.prazo_financiamento),
           renda_total:         pv(data.financeiro?.renda_total),
         },
@@ -133,6 +138,7 @@ export function useCVCRMLookup() {
           imobiliaria_name: data.intermediario?.imobiliaria_name ?? '',
           corretor_name:    data.intermediario?.corretor_name    ?? '',
           corretor_email:   data.intermediario?.corretor_email   ?? '',
+          corretor_user_id: data.intermediario?.corretor_user_id ?? null,
           cca_company_name: data.intermediario?.cca_company_name ?? '',
         },
         empreendimento_nome: data.empreendimento_nome ?? '',

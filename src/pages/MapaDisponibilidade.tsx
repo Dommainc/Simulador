@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useLocation } from 'react-router-dom';
+import { CabecalhoPagina } from '@/components/layout/shell/CabecalhoPagina';
 import { useEmpreendimentos, useMapaDisponibilidade, useUnidadeValores } from '@/hooks/useMapaDisponibilidade';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -7,7 +9,7 @@ import { BlocoGrid } from '@/components/mapa/BlocoGrid';
 import { UnidadeModal } from '@/components/mapa/UnidadeModal';
 import { ImportarValoresDialog } from '@/components/mapa/ImportarValoresDialog';
 import { FiltrosMapa } from '@/components/mapa/FiltrosMapa';
-import { Upload, Loader2, AlertCircle, FileDown } from 'lucide-react';
+import { Upload, Loader2, AlertCircle, FileDown, Building2 } from 'lucide-react';
 import { STATUS_LABEL, type MapaEmpreendimento, type MapaUnidade, type UnidadeStatus } from '@/types/mapa';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
@@ -55,7 +57,11 @@ export default function MapaDisponibilidade() {
   const podeEditarValores = can('mapa.editar_valores');
   const qc = useQueryClient();
 
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // O início pode abrir o mapa já num empreendimento (cartões da faixa azul).
+  const location = useLocation();
+  const [selectedId, setSelectedId] = useState<string | null>(
+    () => (location.state as { empreendimentoId?: string } | null)?.empreendimentoId ?? null
+  );
   const [unidadeAtiva, setUnidadeAtiva] = useState<MapaUnidade | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [exportando, setExportando] = useState(false);
@@ -135,31 +141,46 @@ export default function MapaDisponibilidade() {
     : null;
 
   return (
-    <div className="p-6 space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">Mapa de Disponibilidade</h1>
-        <p className="text-sm text-muted-foreground">
-          Visualize as unidades dos empreendimentos integrados ao CVCRM e inicie simulações.
-        </p>
-      </div>
+    <div className="space-y-6 animate-fade-in">
+      <CabecalhoPagina
+        sobretitulo="Integração CVCRM"
+        titulo="Mapa de disponibilidade"
+        descricao="Visualize as unidades dos empreendimentos integrados ao CVCRM e inicie simulações."
+      />
 
-      <Card>
-        <CardContent className="p-4">
-          <div className="space-y-1 max-w-sm">
-            <label className="text-xs uppercase text-muted-foreground">Empreendimento</label>
-            <Select value={selectedId ?? ''} onValueChange={(v) => setSelectedId(v || null)}>
-              <SelectTrigger><SelectValue placeholder="Selecione um empreendimento..." /></SelectTrigger>
-              <SelectContent>
-                {empreendimentos.map((e) => (
-                  <SelectItem key={e.id_empreendimento} value={e.id_empreendimento}>
-                    {e.nome} {e.cidade ? `· ${e.cidade}` : ''}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </CardContent>
-      </Card>
+      <div className="flex flex-col gap-2.5">
+        <div className="text-[12.5px] font-semibold text-[#5a6f92]">Empreendimento</div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {empreendimentos.map((e) => {
+            const ativo = e.id_empreendimento === selectedId;
+            return (
+              <button
+                key={e.id_empreendimento}
+                type="button"
+                onClick={() => setSelectedId(e.id_empreendimento)}
+                aria-pressed={ativo}
+                className={`flex items-center gap-3 rounded-2xl border bg-white p-4 text-left transition ${
+                  ativo
+                    ? 'border-[#1d3658] shadow-[0_8px_20px_-14px_rgba(29,54,88,.6)]'
+                    : 'border-[#d6e3f5] hover:border-[#b9cfee]'
+                }`}
+              >
+                <span
+                  className={`grid h-[38px] w-[38px] flex-none place-items-center rounded-[10px] ${
+                    ativo ? 'bg-gradient-to-br from-[#2c5fb3] to-[#3b7ae0] text-white' : 'bg-[#e9f1fc] text-[#5a6f92]'
+                  }`}
+                >
+                  <Building2 className="h-[19px] w-[19px]" />
+                </span>
+                <span className="flex min-w-0 flex-col">
+                  <span className={`truncate text-[15px] ${ativo ? 'font-bold text-[#1d3658]' : 'font-semibold text-[#14223d]'}`}>{e.nome}</span>
+                  {e.cidade && <span className="truncate text-[12.5px] text-[#5a6f92]">{e.cidade}</span>}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
       {!selectedId && (
         <p className="text-sm text-muted-foreground">Selecione um empreendimento para carregar o mapa.</p>
@@ -227,15 +248,30 @@ export default function MapaDisponibilidade() {
                   </div>
                 )}
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-6 gap-3 mt-3 text-sm">
-                <Stat label="Total"                    value={mapa.totais.total}        color="text-foreground" />
-                <Stat label={STATUS_LABEL.disponivel}  value={mapa.totais.disponivel}   color="text-emerald-600" />
-                <Stat label={STATUS_LABEL.reservada}   value={mapa.totais.reservada}    color="text-amber-600" />
-                <Stat label={STATUS_LABEL.vendida}     value={mapa.totais.vendida}      color="text-rose-600" />
+              <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-[#44587c]">
+                <span>Total <b className="text-[#14223d]">{mapa.totais.total}</b></span>
+                <span className="flex items-center gap-1.5">
+                  <span className="h-3 w-3 rounded border border-emerald-600 bg-emerald-500" />
+                  {STATUS_LABEL.disponivel} <b className="text-[#14223d]">{mapa.totais.disponivel}</b>
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="h-3 w-3 rounded border border-amber-500 bg-amber-400" />
+                  {STATUS_LABEL.reservada} <b className="text-[#14223d]">{mapa.totais.reservada}</b>
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="h-3 w-3 rounded border border-rose-600 bg-rose-500" />
+                  {STATUS_LABEL.vendida} <b className="text-[#14223d]">{mapa.totais.vendida}</b>
+                </span>
                 {!isOnlyCorretor && (
-                  <Stat label={STATUS_LABEL.bloqueada} value={mapa.totais.bloqueada}    color="text-gray-600" />
+                  <span className="flex items-center gap-1.5">
+                    <span className="h-3 w-3 rounded border border-gray-500 bg-gray-400" />
+                    {STATUS_LABEL.bloqueada} <b className="text-[#14223d]">{mapa.totais.bloqueada}</b>
+                  </span>
                 )}
-                <Stat label={STATUS_LABEL.em_processo} value={mapa.totais.em_processo}  color="text-blue-600" />
+                <span className="flex items-center gap-1.5">
+                  <span className="h-3 w-3 rounded border border-blue-600 bg-blue-500" />
+                  {STATUS_LABEL.em_processo} <b className="text-[#14223d]">{mapa.totais.em_processo}</b>
+                </span>
               </div>
             </CardContent>
           </Card>

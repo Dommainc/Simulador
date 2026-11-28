@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { useProposal } from '@/contexts/ProposalContext';
+import { tipoDaSimulacao } from '@/lib/tiposDeVenda';
 import { useCVCRMLock } from '@/contexts/CVCRMLockContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -249,24 +250,36 @@ export function ClientsStep() {
         ...state.proposal.intermediary,
         imobiliaria_name: inter.imobiliaria_name,
         corretor_name:    inter.corretor_name,
+        corretor_user_id: inter.corretor_user_id,
         cca_company_id:   ccaId,
         cca_company_name: ccaNome,
       },
     });
 
-    // 5. Preencher carta de aprovação com dados financeiros
+    // 5. Preencher carta de aprovação com dados financeiros.
+    // Venda Direta não tem financiamento: a carta fica zerada e o que vale do CV é o ato.
     const fin = resultado.financeiro;
-    dispatch({
-      type: 'UPDATE_APPROVAL_LETTER',
-      payload: {
-        ...state.proposal.approval_letter,
-        approved_value:    fin.valor_aprovado,
-        financed_value:    fin.valor_aprovado,
-        subsidy:           fin.valor_subsidio,
-        fgts:              fin.valor_fgts,
-        first_installment: fin.valor_prestacao,
-      },
-    });
+    const ehDireta = tipoDaSimulacao(state.proposal.simulation_params) === 'direta';
+    const atoDoCv = ehDireta && (fin.valor_ato ?? 0) > 0 ? fin.valor_ato : undefined;
+    // Os dispatches de parâmetros abaixo partem do mesmo estado: o ato entra em todos.
+    const paramsBase = {
+      ...state.proposal.simulation_params,
+      ...(atoDoCv !== undefined ? { entry_ato: atoDoCv } : {}),
+    };
+    let paramsGravados = false;
+    if (!ehDireta) {
+      dispatch({
+        type: 'UPDATE_APPROVAL_LETTER',
+        payload: {
+          ...state.proposal.approval_letter,
+          approved_value:    fin.valor_aprovado,
+          financed_value:    fin.valor_aprovado,
+          subsidy:           fin.valor_subsidio,
+          fgts:              fin.valor_fgts,
+          first_installment: fin.valor_prestacao,
+        },
+      });
+    }
 
     // 6. Buscar UUID do empreendimento pelo nome e preencher imóvel
     const empNome = resultado.empreendimento_nome;
@@ -293,10 +306,11 @@ export function ClientsStep() {
           dispatch({
             type: 'UPDATE_SIMULATION_PARAMS',
             payload: {
-              ...state.proposal.simulation_params,
+              ...paramsBase,
               construction_months: empCompleto.constructionMonths,
             },
           });
+          paramsGravados = true;
         }
       }
     } else if (fin.valor_avaliacao > 0) {
@@ -309,13 +323,18 @@ export function ClientsStep() {
       });
     }
 
+    // Ato do CV na Venda Direta (o campo continua editável no simulador).
+    if (atoDoCv !== undefined && !paramsGravados) {
+      dispatch({ type: 'UPDATE_SIMULATION_PARAMS', payload: paramsBase });
+    }
+
     // Lock fields that were auto-filled
     const fieldsToLock: string[] = [
       'clients.0.full_name', 'clients.0.cpf', 'clients.0.phone',
       'clients.0.email', 'clients.0.birth_date', 'clients.0.estado_civil',
       'clients.0.monthly_income',
       'intermediary.imobiliaria_name', 'intermediary.corretor_name', 'intermediary.cca_company_id',
-      'approval.financed_value', 'approval.subsidy', 'approval.fgts', 'approval.first_installment',
+      ...(ehDireta ? [] : ['approval.financed_value', 'approval.subsidy', 'approval.fgts', 'approval.first_installment']),
     ];
     resultado.associados.forEach((_, i) => {
       ['full_name','cpf','phone','email','birth_date','estado_civil','monthly_income'].forEach(f => {

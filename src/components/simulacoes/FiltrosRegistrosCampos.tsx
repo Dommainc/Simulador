@@ -2,6 +2,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { FilterX } from 'lucide-react';
+import { ROTULO_FILTRO_ASSINATURA, type AssinaturaFiltro } from '@/lib/assinatura';
 import {
   ROTULO_STATUS,
   type FiltrosRegistros,
@@ -17,10 +18,15 @@ interface Props {
   veEquipe: boolean;
   corretores: { id: string; nome: string }[];
   imobiliarias: string[];
+  /** Filtro de assinatura eletrônica; ausente, o campo não aparece. */
+  filtroAssinatura?: AssinaturaFiltro;
+  onFiltroAssinatura?: (valor: AssinaturaFiltro) => void;
 }
 
 /** Filtros adicionais das listas de simulações (Meus Registros e painel administrativo). */
-export function FiltrosRegistrosCampos({ filtros, onChange, onLimpar, filtrosAtivos, veEquipe, corretores, imobiliarias }: Props) {
+export function FiltrosRegistrosCampos({
+  filtros, onChange, onLimpar, filtrosAtivos, veEquipe, corretores, imobiliarias, filtroAssinatura, onFiltroAssinatura,
+}: Props) {
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 px-5 py-4 border-b bg-muted/20">
       <div className="space-y-1">
@@ -35,6 +41,20 @@ export function FiltrosRegistrosCampos({ filtros, onChange, onLimpar, filtrosAti
           </SelectContent>
         </Select>
       </div>
+
+      {filtroAssinatura !== undefined && onFiltroAssinatura && (
+        <div className="space-y-1">
+          <label className="text-[11px] uppercase tracking-wider text-muted-foreground">Assinatura</label>
+          <Select value={filtroAssinatura} onValueChange={(v) => onFiltroAssinatura(v as AssinaturaFiltro)}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {(Object.keys(ROTULO_FILTRO_ASSINATURA) as AssinaturaFiltro[]).map((k) => (
+                <SelectItem key={k} value={k}>{ROTULO_FILTRO_ASSINATURA[k]}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
 
       <div className="space-y-1">
         <label className="text-[11px] uppercase tracking-wider text-muted-foreground">Criada entre</label>

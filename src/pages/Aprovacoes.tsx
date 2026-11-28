@@ -1,4 +1,6 @@
 import { SimulacaoAcoesDialog } from '@/components/simulacoes/SimulacaoAcoesDialog';
+import { CabecalhoPagina } from '@/components/layout/shell/CabecalhoPagina';
+import { FluxoParaRevisao } from '@/components/simulacoes/FluxoParaRevisao';
 import { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
@@ -72,6 +74,9 @@ const Aprovacoes = () => {
   // Filtros
   const [search, setSearch] = useState('');
   const [filterEmp, setFilterEmp] = useState('');
+  const [selecionadaId, setSelecionadaId] = useState<string | null>(null);
+  // Simulação cuja tabela do fluxo está aberta abaixo do detalhe.
+  const [revisandoId, setRevisandoId] = useState<string | null>(null);
 
   // Quem enviou: o autor do evento "enviada" no histórico, quando a pessoa pode
   // lê-lo (inclui quem enviou por outra pessoa, pelo painel); senão, o dono da
@@ -132,14 +137,15 @@ const Aprovacoes = () => {
     fetchSimulacoes();
   }, [fetchSimulacoes]);
 
-  const handleRevisar = async (sim: SimulacaoPendente) => {
+  // Revisar a prévia abre a tabela do fluxo logo abaixo (sem baixar PDF); de novo, fecha.
+  const handleRevisar = (sim: SimulacaoPendente) => {
     if (!sim.dados_completos) {
-      toast({ title: 'Sem dados', description: 'Esta simulação não possui dados para gerar prévia.', variant: 'destructive', duration: 5000 });
+      toast({ title: 'Sem dados', description: 'Esta simulação não possui dados para mostrar o fluxo.', variant: 'destructive', duration: 5000 });
       return;
     }
-    // jsPDF só é buscado quando o aprovador de fato pede a prévia.
-    const { generatePaymentFlowPdf } = await import('@/lib/pdfGenerator');
-    await generatePaymentFlowPdf(sim.dados_completos, true);
+    const abrir = revisandoId !== sim.id;
+    setRevisandoId(abrir ? sim.id : null);
+    if (abrir) setTimeout(() => document.getElementById('fluxo-revisao')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   };
 
   const handleAprovar = async (id: string) => {
@@ -193,6 +199,11 @@ const Aprovacoes = () => {
     return matchSearch && matchEmp;
   });
 
+  // Simulação em destaque no painel de detalhe: a escolhida, ou a primeira da fila.
+  const selecionada = simulacoesFiltradas.find((s) => s.id === selecionadaId) ?? simulacoesFiltradas[0];
+  const unidadeDe = (s: { dados_completos?: any }) =>
+    [s.dados_completos?.property?.block, s.dados_completos?.property?.unit].filter(Boolean).join(' · ');
+
   // Lista única de empreendimentos para o select
   const empreendimentos = Array.from(new Set(simulacoes.map((s) => s.empreendimento).filter(Boolean))) as string[];
 
@@ -205,17 +216,12 @@ const Aprovacoes = () => {
   }
 
   return (
-    <div className="p-4 lg:p-6 space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
-          <ClipboardCheck className="h-6 w-6 text-primary" />
-          Aprovações
-        </h1>
-        <p className="text-muted-foreground text-sm mt-1">
-          Simulações aguardando sua aprovação
-        </p>
-      </div>
+    <div className="space-y-6 animate-fade-in">
+      <CabecalhoPagina
+        sobretitulo="Fluxo de aprovação"
+        titulo="Aprovações"
+        descricao="Simulações aguardando sua aprovação."
+      />
 
       {/* Filtros */}
       <div className="flex flex-wrap gap-3 items-center">
@@ -264,44 +270,116 @@ const Aprovacoes = () => {
           </p>
         </div>
       ) : (
-        <div className="rounded-xl border border-border overflow-hidden">
-          <Table>
-            <TableHeader>
-              <TableRow className="bg-muted/50">
-                <TableHead>Cliente</TableHead>
-                <TableHead>Empreendimento</TableHead>
-                <TableHead className="text-right">Valor</TableHead>
-                <TableHead>Enviado por</TableHead>
-                <TableHead>Enviado em</TableHead>
-                <TableHead className="text-right">Ações</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {simulacoesFiltradas.map((sim) => (
-                <TableRow key={sim.id}>
-                  <TableCell className="font-medium">{sim.cliente_nome}</TableCell>
-                  <TableCell>{sim.empreendimento || '—'}</TableCell>
-                  <TableCell className="text-right">{formatCurrency(sim.valor_venda)}</TableCell>
-                  <TableCell>{remetentes[sim.id] || '—'}</TableCell>
-                  <TableCell>
-                    {format(new Date(sim.created_at), 'dd/MM/yyyy', { locale: ptBR })}
-                  </TableCell>
-                  <TableCell>
-                    <SimulacaoAcoesDialog
-                      cliente={sim.cliente_nome}
-                      empreendimento={sim.empreendimento}
-                      acoes={[
-                        { label: "Revisar prévia (marca d'água)", icon: Eye, onClick: () => handleRevisar(sim) },
-                        { label: 'Aprovar simulação', icon: CheckCircle2, onClick: () => setApproveTarget(sim.id) },
-                        { label: 'Rejeitar simulação', icon: XCircle, destructive: true, onClick: () => { setRejectTarget(sim.id); setMotivoRejeicao(''); } },
-                      ]}
-                    />
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+        <>
+        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
+          {/* Fila: uma linha por simulação aguardando decisão */}
+          <div className="flex flex-col gap-2.5">
+            {simulacoesFiltradas.map((sim) => {
+              const ativa = selecionada?.id === sim.id;
+              return (
+                <button
+                  key={sim.id}
+                  type="button"
+                  onClick={() => setSelecionadaId(sim.id)}
+                  aria-pressed={ativa}
+                  className={`flex flex-col gap-2 rounded-2xl border bg-white p-4 text-left transition ${
+                    ativa
+                      ? 'border-[#1d3658] shadow-[0_10px_24px_-16px_rgba(29,54,88,.6)]'
+                      : 'border-[#d6e3f5] hover:border-[#b9cfee]'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <span className={`truncate text-[14.5px] ${ativa ? 'font-bold text-[#1d3658]' : 'font-semibold text-[#14223d]'}`}>
+                      {sim.cliente_nome}
+                    </span>
+                    <span className="flex-none text-[12px] text-[#5a6f92]">
+                      {format(new Date(sim.created_at), 'dd/MM', { locale: ptBR })}
+                    </span>
+                  </div>
+                  <div className="truncate text-[12.5px] text-[#44587c]">
+                    {[sim.empreendimento, unidadeDe(sim)].filter(Boolean).join(' · ') || '—'}
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="truncate text-[12.5px] text-[#5a6f92]">por {remetentes[sim.id] || '—'}</span>
+                    <span className="flex-none text-[14px] font-bold tabular-nums text-[#14223d]">{formatCurrency(sim.valor_venda)}</span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Detalhe da simulação em destaque, com as decisões */}
+          {selecionada && (
+            <section className="sticky top-4 flex flex-col overflow-hidden rounded-[18px] border border-[#d6e3f5] bg-white">
+              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#e4edf9] px-6 py-5">
+                <div className="min-w-0">
+                  <h2 className="text-[20px] font-bold tracking-[-0.01em] text-[#14223d]">{selecionada.cliente_nome}</h2>
+                  <div className="mt-1 text-[13px] text-[#5a6f92]">
+                    {unidadeDe(selecionada) || 'Sem unidade'} · enviada por{' '}
+                    <b className="font-semibold text-[#14223d]">{remetentes[selecionada.id] || '—'}</b> em{' '}
+                    {format(new Date(selecionada.created_at), 'dd/MM/yyyy', { locale: ptBR })}
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="text-[12px] text-[#5a6f92]">Valor de venda</div>
+                  <div className="text-[24px] font-bold tracking-[-0.02em] text-[#1d3658]">{formatCurrency(selecionada.valor_venda)}</div>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-[18px] px-6 py-5">
+                <div className="grid gap-2.5 sm:grid-cols-3">
+                  {[
+                    { label: 'Empreendimento', valor: selecionada.empreendimento || '—' },
+                    { label: 'Unidade', valor: unidadeDe(selecionada) || '—' },
+                    {
+                      label: 'Modalidade',
+                      valor: (selecionada.dados_completos as any)?.simulation_params?.modalidade || '—',
+                    },
+                  ].map((k) => (
+                    <div key={k.label} className="flex flex-col gap-1 rounded-xl border border-[#e4edf9] px-3.5 py-3">
+                      <span className="text-[12px] text-[#5a6f92]">{k.label}</span>
+                      <span className="text-[15px] font-semibold text-[#14223d]">{k.valor}</span>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-[#e4edf9] pt-5">
+                  <button
+                    type="button"
+                    onClick={() => handleRevisar(selecionada)}
+                    className="flex h-11 items-center gap-2 rounded-[12px] border border-[#c9d9f0] bg-white px-4 text-[14px] font-semibold text-[#14223d] hover:border-[#2c5fb3] hover:text-[#2c5fb3]"
+                  >
+                    <Eye className="h-4 w-4" />
+                    {revisandoId === selecionada.id ? 'Ocultar prévia' : 'Revisar prévia'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setRejectTarget(selecionada.id); setMotivoRejeicao(''); }}
+                    className="flex h-11 items-center gap-2 rounded-[12px] border border-[#f0b9b4] bg-white px-4 text-[14px] font-semibold text-[#b42318] hover:bg-[#fdf3f2]"
+                  >
+                    <XCircle className="h-4 w-4" />
+                    Rejeitar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setApproveTarget(selecionada.id)}
+                    className="flex h-11 items-center gap-2 rounded-[12px] bg-[#2c5fb3] px-[18px] text-[14px] font-semibold text-white shadow-[0_8px_18px_-10px_rgba(29,54,88,.7)] hover:bg-[#1d3658]"
+                  >
+                    <CheckCircle2 className="h-4 w-4" />
+                    Aprovar
+                  </button>
+                </div>
+              </div>
+            </section>
+          )}
         </div>
+
+        {selecionada && revisandoId === selecionada.id && (
+          <div id="fluxo-revisao" className="mt-5 scroll-mt-4">
+            <FluxoParaRevisao dados={selecionada.dados_completos} />
+          </div>
+        )}
+        </>
       )}
 
       {/* Approve Confirmation Dialog */}

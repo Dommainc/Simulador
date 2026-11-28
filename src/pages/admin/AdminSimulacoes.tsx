@@ -256,6 +256,8 @@ export default function AdminSimulacoes() {
         guarantorName:        d.simulation_params?.guarantor_name || '',
         guarantorEmail:       d.simulation_params?.guarantor_email || '',
         modalidade:           d.simulation_params?.modalidade || '',
+        tipoVenda:            d.simulation_params?.tipo_venda ?? 'normal',
+        pendencias:           d.simulation_params?.pendencias_venda,
         simulationId:         s.id,
       }, s.status === 'cancelada' || (s.status !== 'aprovada' && !can('simulacoes.gerenciar_todas')));
     } catch {

@@ -69,7 +69,11 @@ const NovaSimulacaoInner = ({ loadSimulation, simulationId, isReset }: NovaSimul
         </Card>
       )}
       <div className="min-w-0 max-w-full flex-1">
-        <ProposalWizard loadSimulation={activeLoadSimulation} simulationId={simulationId} />
+        <ProposalWizard
+          loadSimulation={activeLoadSimulation}
+          simulationId={simulationId}
+          adiarEscolhaTipo={!!draft && !draftDismissed}
+        />
       </div>
     </div>
   );

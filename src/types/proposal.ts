@@ -1,3 +1,5 @@
+import type { TipoVenda, PendenciaVenda } from '@/lib/tiposDeVenda';
+
 export interface Client {
   id?: string;
   full_name: string;
@@ -22,6 +24,8 @@ export interface Intermediary {
   imobiliaria_name?: string;
   corretor_id?: string;
   corretor_name?: string;
+  /** Conta do corretor no simulador: ele passa a ver a simulação (somente leitura). */
+  corretor_user_id?: string | null;
   coordinator_name?: string;
   manager_name?: string;
   cca_company_id?: string;
@@ -36,6 +40,9 @@ export interface Property {
   unit?: string;
   sale_value: number;
   appraisal_value?: number;
+  /** Ids do CV da unidade escolhida no mapa; usados na reserva. */
+  cv_idempreendimento?: string;
+  cv_idunidade?: string;
 }
 
 export interface ApprovalLetter {
@@ -82,6 +89,10 @@ export interface SimulationParams {
   payment_day: number; // Dia de vencimento: 10, 15 ou 20
   financing_interest_rate: number; // Taxa de juros do financiamento (% a.a.) - padrão 9%
   modalidade?: 'MCMV' | 'SBPE' | 'Venda Direta';
+  /** Tipo de venda escolhido ao iniciar. Ausente (simulação antiga) vale como 'normal'. */
+  tipo_venda?: TipoVenda;
+  /** Pendências do cliente, só na Venda Futura (aparecem no termo de ciência do PDF). */
+  pendencias_venda?: PendenciaVenda[];
 }
 
 

@@ -147,9 +147,11 @@ describe('tela do histórico de aprovação', () => {
 describe('coluna "Enviado por" na tela de Aprovações', () => {
   const aprovacoes = ler('src/pages/Aprovacoes.tsx');
 
-  it('tem a coluna antes de "Enviado em" e mostra "—" quando não há nome', () => {
-    expect(aprovacoes).toContain('<TableHead>Enviado por</TableHead>');
-    expect(aprovacoes.indexOf('Enviado por</TableHead>')).toBeLessThan(aprovacoes.indexOf('Enviado em</TableHead>'));
+  it('mostra quem enviou na fila e no detalhe, com "—" quando não há nome', () => {
+    // No redesign a fila é uma lista de cartões (sem tabela): quem enviou aparece em
+    // cada cartão ("por …") e no detalhe da simulação em destaque ("enviada por …").
+    expect(aprovacoes).toContain("por {remetentes[sim.id] || '—'}");
+    expect(aprovacoes).toContain('enviada por');
     expect(aprovacoes).toContain("remetentes[sim.id] || '—'");
   });
 

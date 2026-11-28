@@ -9,3 +9,6 @@ verify_jwt = false
 # segredo x-notificacao-secret e recusa tudo se ele não estiver configurado.
 [functions.notificar-aprovadores]
 verify_jwt = false
+
+[functions.notificar-decisao]
+verify_jwt = false

@@ -1,22 +1,18 @@
-import { SimulacaoAcoesDialog } from '@/components/simulacoes/SimulacaoAcoesDialog';
+import { SimulacaoAcoesDialog, type AcaoSimulacao } from '@/components/simulacoes/SimulacaoAcoesDialog';
 import { CancelarSimulacaoDialog, type AlvoCancelamento } from '@/components/simulacoes/CancelarSimulacaoDialog';
 import { podeCancelarSimulacao } from '@/lib/cancelarSimulacao';
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { escopoDeSimulacoes } from '@/lib/permissoes';
+import { escopoDeSimulacoes, podeVerMapa } from '@/lib/permissoes';
+import { FaixaMapa } from '@/components/inicio/FaixaMapa';
+import { PainelPorPerfil } from '@/components/inicio/PainelPorPerfil';
+import { abasDoPainel } from '@/lib/painelPerfil';
+import { etapaDoRascunho, fraseDoInicio, quandoAprovada, quandoRelativo } from '@/lib/inicio';
+import { nomeDoCorretor, soCorretorVinculado } from '@/lib/corretorVinculado';
+import { AcoesEmLote } from '@/components/simulacoes/AcoesEmLote';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Input } from '@/components/ui/input';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -36,7 +32,22 @@ import {
 } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
-import { Loader2, Eye, FileText, PlusCircle, Trash2, PenLine, Copy, FileDown, Search, DollarSign, CheckCircle2, XCircle, Filter, FilterX, Building, Map, Send, History } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { Loader2, Eye, Trash2, Copy, FileDown, CheckCircle2, XCircle, Send, History, MoreHorizontal, PenLine, CircleAlert, CircleCheck, ArrowRight, ShieldCheck, Download } from 'lucide-react';
+import { AssinaturaDialog, EtiquetaAssinatura } from '@/components/simulacoes/AssinaturaDialog';
+import { ReservaCvSimulacaoDialog } from '@/components/simulacoes/ReservaCvSimulacaoDialog';
+import { reservaCvDisponivel } from '@/lib/reservaCvConfig';
+import {
+  ROTULO_FILTRO_ASSINATURA,
+  acaoDeAssinatura,
+  passaNoFiltroDeAssinatura,
+  podeEnviarParaAssinatura,
+  type AssinaturaFiltro,
+  type AssinaturaSimulacao,
+} from '@/lib/assinatura';
+import { assinaturaDisponivel, baixarPdfAssinado, listarAssinaturas } from '@/lib/assinaturaApi';
+import { CabecalhoPagina } from '@/components/layout/shell/CabecalhoPagina';
+import { Icone, IconeBusca } from '@/components/layout/shell/icones';
 import { HistoricoAprovacaoDialog } from '@/components/simulacoes/HistoricoAprovacaoDialog';
 import { FiltrosRegistrosCampos } from '@/components/simulacoes/FiltrosRegistrosCampos';
 import { DuplicarSimulacaoDialog } from '@/components/simulacoes/DuplicarSimulacaoDialog';
@@ -45,6 +56,7 @@ import { calculateTotalFamilyIncome } from '@/lib/calculations';
 import { ptBR } from 'date-fns/locale';
 import { useToast } from '@/hooks/use-toast';
 import { patchAprovar, patchRejeitar, patchEnviarParaAprovacao } from '@/lib/simulacaoStatus';
+import { rotuloDoTipo, tipoDaSimulacao } from '@/lib/tiposDeVenda';
 import {
   FILTROS_VAZIOS, ROTULO_STATUS, contarFiltrosAtivos, filtrarRegistros,
   type FiltrosRegistros, type StatusFiltro,
@@ -65,6 +77,8 @@ interface SimulacaoRecord {
   aprovado_por: string | null;
   aprovado_em: string | null;
   user_id: string;
+  /** Corretor vinculado: vê a simulação mesmo sem ser o autor (só leitura). */
+  corretor_user_id: string | null;
 }
 
 /**
@@ -74,40 +88,107 @@ interface SimulacaoRecord {
  * é buscado ao abrir, baixar o PDF ou duplicar (comDadosCompletos).
  */
 const COLUNAS_DA_LISTA =
-  'id, created_at, cliente_nome, empreendimento, valor_venda, pro_soluto_final, status, motivo_rejeicao, aprovado_por, aprovado_em, user_id, ' +
-  'clientes:dados_completos->clients, imovel:dados_completos->property, imobiliaria:dados_completos->intermediary->>imobiliaria_name';
+  'id, created_at, cliente_nome, empreendimento, valor_venda, pro_soluto_final, status, motivo_rejeicao, aprovado_por, aprovado_em, user_id, corretor_user_id, ' +
+  'clientes:dados_completos->clients, imovel:dados_completos->property, imobiliaria:dados_completos->intermediary->>imobiliaria_name, ' +
+  'corretor_digitado:dados_completos->intermediary->>corretor_name, ' +
+  'tipo_venda:dados_completos->simulation_params->>tipo_venda, ' +
+  // Só para estimar em que etapa um rascunho parou (cartão Continuar do início).
+  'ato:dados_completos->simulation_params->>entry_ato, financiado:dados_completos->approval_letter->>financed_value';
 
-function registroDaLista({ clientes, imovel, imobiliaria, ...s }: any): SimulacaoRecord {
+function registroDaLista({ clientes, imovel, imobiliaria, corretor_digitado, tipo_venda, ato, financiado, ...s }: any): SimulacaoRecord {
   // Simulação salva sempre tem clientes e imóvel; sem os dois, não há dados_completos.
   const temDados = clientes != null || imovel != null;
   return {
     ...s,
     dados_completos: temDados
-      ? { clients: clientes ?? [], property: imovel ?? {}, intermediary: { imobiliaria_name: imobiliaria ?? undefined } }
+      ? {
+          clients: clientes ?? [],
+          property: imovel ?? {},
+          intermediary: { imobiliaria_name: imobiliaria ?? undefined, corretor_name: corretor_digitado ?? undefined },
+          simulation_params: { tipo_venda: tipo_venda ?? undefined, entry_ato: ato != null ? Number(ato) : undefined },
+          approval_letter: { financed_value: financiado != null ? Number(financiado) : undefined },
+        }
       : null,
     completo: false,
   };
 }
 
-const avatarPalette = [
-  'bg-primary/10 text-primary',
-  'bg-amber-100 text-amber-700',
-  'bg-emerald-100 text-emerald-700',
-  'bg-blue-100 text-blue-700',
-  'bg-purple-100 text-purple-700',
-];
+/** "R$ 280.000" — sem centavos, como na tabela do novo layout. */
+const valorInteiro = (v: number) => `R$ ${Math.round(v).toLocaleString('pt-BR')}`;
 
-const formatCompact = (value: number): string => {
-  if (value >= 1_000_000) return `R$ ${(value / 1_000_000).toFixed(1).replace('.', ',')}M`;
-  if (value >= 1_000) return `R$ ${(value / 1_000).toFixed(0)}K`;
-  return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
+/** "R$ 41 mil" ou "R$ 1,25 mi". */
+const valorCompacto = (v: number): string =>
+  v >= 1_000_000
+    ? `R$ ${(v / 1_000_000).toFixed(2).replace('.', ',')} mi`
+    : v >= 1_000
+      ? `R$ ${Math.round(v / 1_000)} mil`
+      : valorInteiro(v);
+
+const CHIP_STATUS = {
+  rascunho: { rotulo: 'Rascunho', fundo: '#e4edf9', texto: '#44587c', ponto: '#7d90b0' },
+  aguardando_aprovacao: { rotulo: 'Em aprovação', fundo: '#fef3c7', texto: '#92400e', ponto: '#f59e0b' },
+  aprovada: { rotulo: 'Aprovada', fundo: '#e3f6ec', texto: '#0f6b43', ponto: '#20ac6b' },
+  rejeitada: { rotulo: 'Rejeitada', fundo: '#fdecec', texto: '#b42318', ponto: '#ef4444' },
+  cancelada: { rotulo: 'Cancelada', fundo: '#e4edf9', texto: '#44587c', ponto: '#7d90b0' },
+} as const;
+
+/** Cartão da faixa de ações do início: o que pede atenção do corretor, com contagem. */
+const CartaoAcao = ({
+  icone,
+  tom,
+  titulo,
+  subtitulo,
+  total,
+  vazio,
+  extra,
+  children,
+}: {
+  icone: ReactNode;
+  tom: 'erro' | 'pendente' | 'ok';
+  titulo: string;
+  subtitulo: string;
+  total: number;
+  vazio: string;
+  /** Substitui a contagem no canto do cartão (ex.: o link "Ver todas"). */
+  extra?: ReactNode;
+  children: ReactNode;
+}) => {
+  const cores = {
+    erro: 'bg-[#fdecec] text-[#b42318]',
+    pendente: 'bg-[#e8f0fb] text-[#1d3658]',
+    ok: 'bg-[#e3f6ee] text-[#0f6b43]',
+  }[tom];
+  const topo = {
+    erro: 'border-t-[#ef6b61]',
+    pendente: 'border-t-[#3b7ae0]',
+    ok: 'border-t-[#20ac6b]',
+  }[tom];
+  return (
+    <div className={`flex flex-col overflow-hidden rounded-2xl border border-t-[3px] border-[#d6e3f5] bg-white shadow-[0_10px_24px_-18px_rgba(44,95,179,.45)] ${topo}`}>
+      <div className="flex items-center gap-2.5 px-4 pb-3 pt-4">
+        <span className={`grid h-8 w-8 flex-none place-items-center rounded-[10px] ${cores}`}>{icone}</span>
+        <div className="min-w-0 flex-1">
+          <div className="text-[15px] font-bold text-[#14223d]">{titulo}</div>
+          <div className="text-[12.5px] text-[#5a6f92]">{subtitulo}</div>
+        </div>
+        {extra ?? <span className={`rounded-full px-2.5 py-[3px] text-[12px] font-bold ${cores}`}>{total}</span>}
+      </div>
+      {total === 0 ? <div className="border-t border-[#e4edf9] px-4 py-4 text-[13px] text-[#5a6f92]">{vazio}</div> : children}
+    </div>
+  );
+};
+
+/** "BL 01 · 1511", a partir do imóvel gravado na simulação. */
+const unidadeDe = (s: { dados_completos: SimulacaoRecord["dados_completos"] }): string => {
+  const imovel = s.dados_completos?.property;
+  return [imovel?.block, imovel?.unit].filter(Boolean).join(' · ');
 };
 
 const getInitials = (name: string) =>
   name.split(' ').slice(0, 2).map(n => n[0]).join('').toUpperCase();
 
 const MeusRegistros = () => {
-  const { user, can, podeAprovar, isLoading: isAuthLoading } = useAuth();
+  const { user, profile, can, podeAprovar, isLoading: isAuthLoading } = useAuth();
   const canCreateSimulation = can('simulacoes.criar_livre');
   const escopo = escopoDeSimulacoes(can);
   // Quem enxerga simulações de outras pessoas precisa saber de quem é cada uma.
@@ -116,6 +197,9 @@ const MeusRegistros = () => {
   const { toast } = useToast();
   const [simulacoes, setSimulacoes] = useState<SimulacaoRecord[]>([]);
   const [corretorNames, setCorretorNames] = useState<Record<string, string>>({});
+  // Aba do início: abre no painel do perfil; as simulações ficam na outra aba.
+  const abaDoPerfil = abasDoPainel(escopo)[0];
+  const [abaInicio, setAbaInicio] = useState<'painel' | 'simulacoes'>('painel');
   const [corretorImob, setCorretorImob] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
@@ -128,9 +212,50 @@ const MeusRegistros = () => {
   const [rejectLoading, setRejectLoading] = useState(false);
   const [filtros, setFiltros] = useState<FiltrosRegistros>(FILTROS_VAZIOS);
   const atualizarFiltros = (parcial: Partial<FiltrosRegistros>) => setFiltros((anterior) => ({ ...anterior, ...parcial }));
+  // A busca mora na URL: a barra superior e o campo desta tela escrevem no mesmo lugar.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const busca = searchParams.get('busca') ?? '';
+  const definirBusca = (valor: string) =>
+    setSearchParams(valor.trim() ? { busca: valor } : {}, { replace: true });
+  const [filtroAssinatura, setFiltroAssinatura] = useState<AssinaturaFiltro>('todas');
+  const limparFiltros = () => {
+    setFiltros(FILTROS_VAZIOS);
+    setFiltroAssinatura('todas');
+    setSearchParams({}, { replace: true });
+  };
   // Descarta respostas de requisições antigas (o papel do usuário carrega de forma
   // assíncrona e dispara um segundo fetch; sem isso a resposta antiga pode chegar por último)
   const requestSeq = useRef(0);
+  const tabelaRef = useRef<HTMLDivElement>(null);
+
+  // Quem devolveu cada simulação rejeitada e quando, para o cartão Corrigir. Vem do
+  // histórico de aprovações; quem não tem permissão de ler o histórico recebe lista
+  // vazia (RLS), e o cartão mostra só o motivo.
+  const [rejeicoes, setRejeicoes] = useState<Record<string, { nome: string | null; em: string }>>({});
+  useEffect(() => {
+    const ids = simulacoes.filter((s) => s.status === 'rejeitada').map((s) => s.id);
+    if (ids.length === 0) { setRejeicoes({}); return; }
+    let cancelado = false;
+    (async () => {
+      try {
+        const { data } = await supabase
+          .from('simulacao_historico')
+          .select('simulacao_id, usuario_nome, criado_em')
+          .in('simulacao_id', ids)
+          .eq('evento', 'rejeitada')
+          .order('criado_em', { ascending: false });
+        if (cancelado) return;
+        const mapa: Record<string, { nome: string | null; em: string }> = {};
+        for (const linha of data ?? []) {
+          if (!mapa[linha.simulacao_id]) mapa[linha.simulacao_id] = { nome: linha.usuario_nome, em: linha.criado_em };
+        }
+        setRejeicoes(mapa);
+      } catch {
+        // Sem o histórico, o cartão continua funcionando só com o motivo.
+      }
+    })();
+    return () => { cancelado = true; };
+  }, [simulacoes]);
 
   /**
    * Ids dos usuários cujas simulações o gerente pode ver: ele mesmo + corretores do seu time.
@@ -176,10 +301,10 @@ const MeusRegistros = () => {
         // As próprias e as dos corretores vinculados ao mesmo time
         const allowedIds = await fetchTeamUserIds(user.id);
         if (seq !== requestSeq.current) return;
-        query = query.in('user_id', allowedIds);
+        query = query.or(`user_id.in.(${allowedIds.join(',')}),corretor_user_id.eq.${user.id}`);
       } else {
-        // Corretor vê apenas as suas
-        query = query.eq('user_id', user.id);
+        // Corretor vê as suas e as que o gerente criou com ele como corretor
+        query = query.or(`user_id.eq.${user.id},corretor_user_id.eq.${user.id}`);
       }
 
       const { data: linhas, error } = await query;
@@ -188,21 +313,20 @@ const MeusRegistros = () => {
       const data = (linhas ?? []).map(registroDaLista);
       setSimulacoes(data);
 
-      // Busca nomes dos corretores e imobiliárias (apenas para gerente/admin)
+      // Nomes de quem criou e do corretor vinculado. Gerente/admin leem profiles;
+      // o corretor não, então recebe só os nomes pela função nomes_participantes.
+      const idsParticipantes = [...new Set(data.flatMap((s) => [s.user_id, s.corretor_user_id]).filter(Boolean))] as string[];
+      if (idsParticipantes.length > 0) {
+        const { data: perfis } = veEquipe
+          ? await supabase.from('profiles').select('user_id, full_name').in('user_id', idsParticipantes)
+          : await supabase.rpc('nomes_participantes' as any, { p_ids: idsParticipantes });
+        if (seq !== requestSeq.current) return;
+        const nameMap: Record<string, string> = {};
+        ((perfis as any[]) ?? []).forEach((p: any) => { nameMap[p.user_id] = p.full_name || '—'; });
+        setCorretorNames(nameMap);
+      }
+
       if (veEquipe && data && data.length > 0) {
-        const uniqueUserIds = [...new Set(data.map((s: any) => s.user_id).filter(Boolean))];
-        if (uniqueUserIds.length > 0) {
-          const { data: profiles } = await supabase
-            .from('profiles')
-            .select('user_id, full_name')
-            .in('user_id', uniqueUserIds);
-          if (seq !== requestSeq.current) return;
-          if (profiles) {
-            const nameMap: Record<string, string> = {};
-            profiles.forEach((p: any) => { nameMap[p.user_id] = p.full_name || '—'; });
-            setCorretorNames(nameMap);
-          }
-        }
         // Imobiliária vem diretamente do campo intermediary da simulação
         const imobMap: Record<string, string> = {};
         data.forEach((s: any) => {
@@ -296,6 +420,8 @@ const MeusRegistros = () => {
       guarantorName: d.simulation_params?.guarantor_name || '',
       guarantorEmail: d.simulation_params?.guarantor_email || '',
       modalidade: d.simulation_params?.modalidade || '',
+      tipoVenda: d.simulation_params?.tipo_venda ?? 'normal',
+      pendencias: d.simulation_params?.pendencias_venda,
       simulationId: simulacao.id,
     };
   };
@@ -390,16 +516,74 @@ const MeusRegistros = () => {
     setDuplicarTarget(simulacao);
   };
 
-  const formatCurrencyValue = (value: number | null) => {
-    if (!value) return '-';
-    return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
+  // Assinatura eletrônica (DocuSign). Por ora só no ambiente de desenvolvimento.
+  const [assinaturas, setAssinaturas] = useState<Record<string, AssinaturaSimulacao>>({});
+  const [assinaturaAlvo, setAssinaturaAlvo] = useState<SimulacaoRecord | null>(null);
+  // Reserva no CV, modo de simulação: só mostra o que seria enviado.
+  const [reservaAlvo, setReservaAlvo] = useState<SimulacaoRecord | null>(null);
+  const abrirReservaCv = async (registro: SimulacaoRecord) => {
+    const simulacao = await comDadosCompletos(registro);
+    if (!simulacao) {
+      toast({ title: 'Dados indisponíveis', description: 'Esta simulação não possui dados completos.', variant: 'destructive' });
+      return;
+    }
+    setReservaAlvo(simulacao);
+  };
+  useEffect(() => {
+    if (!assinaturaDisponivel) return;
+    listarAssinaturas().then(setAssinaturas).catch(() => setAssinaturas({}));
+  }, []);
+
+  const abrirAssinatura = async (registro: SimulacaoRecord) => {
+    const simulacao = await comDadosCompletos(registro);
+    if (!simulacao) {
+      toast({ title: 'Dados indisponíveis', description: 'Esta simulação não possui dados completos.', variant: 'destructive' });
+      return;
+    }
+    setAssinaturaAlvo(simulacao);
   };
 
-  const filtered = filtrarRegistros(simulacoes, filtros, {
+  /** Itens de assinatura do menu: o primeiro (em destaque) é o passo seguinte para esta simulação. */
+  const acoesDeAssinatura = (s: SimulacaoRecord, somenteLeitura: boolean): AcaoSimulacao[] => {
+    if (!assinaturaDisponivel || (s.status || 'rascunho') !== 'aprovada') return [];
+    const a = assinaturas[s.id];
+    const acao = acaoDeAssinatura(a);
+    const pode = podeEnviarParaAssinatura(s, a, somenteLeitura);
+
+    if (acao === 'baixar') {
+      return [
+        {
+          label: 'Baixar PDF assinado',
+          icon: FileDown,
+          destaque: true,
+          onClick: () =>
+            baixarPdfAssinado(s.id, s.cliente_nome).catch((e: Error) =>
+              toast({ title: 'PDF assinado indisponível', description: e.message, variant: 'destructive' })),
+        },
+        { label: 'Ver andamento da assinatura', icon: PenLine, onClick: () => abrirAssinatura(s) },
+      ];
+    }
+    if (acao === 'acompanhar') {
+      return [{ label: 'Acompanhar assinatura', icon: PenLine, destaque: true, onClick: () => abrirAssinatura(s) }];
+    }
+    if (pode) {
+      return [{ label: 'Enviar para assinatura', icon: PenLine, destaque: true, onClick: () => abrirAssinatura(s) }];
+    }
+    // Recusada, anulada ou com falha, para quem só consulta: ver o que aconteceu.
+    return a ? [{ label: 'Ver andamento da assinatura', icon: PenLine, destaque: true, onClick: () => abrirAssinatura(s) }] : [];
+  };
+  const destacaAssinatura = (s: SimulacaoRecord) => acoesDeAssinatura(s, soVinculado(s)).some((x) => x.destaque);
+
+  const podeBaixarOficial = (s: SimulacaoRecord) =>
+    s.status !== 'cancelada'
+    && ((s.status || 'rascunho') === 'aprovada' || can('simulacoes.gerenciar_todas'))
+    && !!s.dados_completos;
+
+  const filtered = filtrarRegistros(simulacoes, { ...filtros, busca }, {
     nomeCorretor: corretorNames,
     imobiliariaPorSimulacao: corretorImob,
-  });
-  const filtrosAtivos = contarFiltrosAtivos(filtros);
+  }).filter((s) => passaNoFiltroDeAssinatura(filtroAssinatura, assinaturas[s.id]));
+  const filtrosAtivos = contarFiltrosAtivos({ ...filtros, busca }) + (filtroAssinatura !== 'todas' ? 1 : 0);
 
   const empreendimentosUnicos = [...new Set(simulacoes.map(s => s.empreendimento).filter(Boolean))] as string[];
   // Corretor e imobiliária só fazem sentido para quem vê simulações de outras pessoas.
@@ -410,276 +594,571 @@ const MeusRegistros = () => {
 
   // Metrics
   const totalVolume = simulacoes.reduce((s, sim) => s + (sim.valor_venda || 0), 0);
-  const withPdf = simulacoes.filter(s => s.dados_completos != null).length;
-  const withPdfPct = simulacoes.length > 0 ? Math.round((withPdf / simulacoes.length) * 100) : 0;
+
+  const [acoesAbertas, setAcoesAbertas] = useState<string | null>(null);
+  // Ações em lote: só para quem gerencia todas as simulações (ADM).
+  const podeLote = can('simulacoes.gerenciar_todas');
+  const [selecionadas, setSelecionadas] = useState<Set<string>>(new Set());
+  useEffect(() => { setSelecionadas(new Set()); }, [filtros, busca, filtroAssinatura]);
+  const [maisFiltros, setMaisFiltros] = useState(false);
+
+  const nomeCriador = (s: SimulacaoRecord) => corretorNames[s.user_id] || '—';
+  const nomeCorretorDa = (s: SimulacaoRecord) =>
+    nomeDoCorretor(s.corretor_user_id, corretorNames, s.dados_completos?.intermediary?.corretor_name);
+
+  const exportar = async (lista: SimulacaoRecord[] = filtered) => {
+    try {
+      const XLSX = await import('xlsx');
+      const linhas = lista.map((s) => ({
+        Cliente: s.cliente_nome,
+        'Criado por': nomeCriador(s),
+        Corretor: nomeCorretorDa(s),
+        ...(veEquipe ? { 'Imobiliária': corretorImob[s.id] || '' } : {}),
+        Empreendimento: s.empreendimento || '',
+        Unidade: unidadeDe(s),
+        'Valor de venda': s.valor_venda ?? '',
+        'Pró-soluto': s.pro_soluto_final ?? '',
+        Status: ROTULO_STATUS[(s.status || 'rascunho') as Exclude<StatusFiltro, 'todos'>] ?? s.status,
+        Data: format(new Date(s.created_at), 'dd/MM/yyyy', { locale: ptBR }),
+      }));
+      const planilha = XLSX.utils.json_to_sheet(linhas);
+      const livro = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(livro, planilha, 'Simulações');
+      XLSX.writeFile(livro, `simulacoes-${format(new Date(), 'yyyy-MM-dd')}.xlsx`);
+    } catch {
+      toast({ title: 'Erro ao exportar', description: 'Não foi possível gerar a planilha.', variant: 'destructive' });
+    }
+  };
+
+  const soVinculado = (s: SimulacaoRecord) => soCorretorVinculado(s, user?.id, escopo);
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center h-[calc(100vh-4rem)]">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      <div className="flex h-[60vh] items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-[#2c4f9e]" />
       </div>
     );
   }
 
+  const pendentes = simulacoes.filter((s) => s.status === 'aguardando_aprovacao').length;
+  const segmentos: { k: StatusFiltro; l: string }[] = [
+    { k: 'todos', l: 'Todas' },
+    { k: 'rascunho', l: 'Rascunho' },
+    { k: 'aguardando_aprovacao', l: 'Aguardando' },
+    { k: 'aprovada', l: 'Aprovadas' },
+    { k: 'rejeitada', l: 'Rejeitadas' },
+    ...(simulacoes.some((s) => s.status === 'cancelada') ? [{ k: 'cancelada' as const, l: 'Canceladas' }] : []),
+  ];
+  const contarStatus = (k: StatusFiltro) =>
+    k === 'todos' ? simulacoes.length : simulacoes.filter((s) => (s.status || 'rascunho') === k).length;
+  const colunas =
+    (podeLote ? '36px ' : '') +
+    'minmax(190px,1.5fr) minmax(110px,1fr) minmax(110px,1fr) minmax(140px,1.1fr) 120px 110px 132px 84px 44px';
+  const visiveisIds = filtered.map((s) => s.id);
+  const todasMarcadas = visiveisIds.length > 0 && visiveisIds.every((id) => selecionadas.has(id));
+  const alternarTodas = () =>
+    setSelecionadas(todasMarcadas ? new Set() : new Set(visiveisIds));
+  const alternar = (id: string) =>
+    setSelecionadas((atual) => {
+      const nova = new Set(atual);
+      if (nova.has(id)) nova.delete(id); else nova.add(id);
+      return nova;
+    });
+  const listaSelecionada = filtered.filter((s) => selecionadas.has(s.id));
+  const outrosFiltros =
+    contarFiltrosAtivos({ ...filtros, busca: '', empreendimento: 'todos', status: 'todos' }) +
+    (filtroAssinatura !== 'todas' ? 1 : 0);
+
+  // Faixa de ações do início: o que pede atenção do corretor, a partir das simulações carregadas.
+  const hora = new Date().getHours();
+  const saudacao = hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite';
+  const primeiroNome = (profile?.full_name ?? '').split(' ')[0];
+  const rejeitadas = simulacoes.filter((s) => s.status === 'rejeitada');
+  const rascunhos = simulacoes.filter((s) => (s.status || 'rascunho') === 'rascunho');
+  const aprovadas = simulacoes.filter((s) => s.status === 'aprovada');
+  const verAprovadas = () => {
+    atualizarFiltros({ status: 'aprovada' });
+    tabelaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   return (
-    <div className="p-4 lg:p-6 space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-foreground">Meus Registros</h1>
-          <p className="text-muted-foreground text-sm">Gerencie e acompanhe suas simulações de pagamento</p>
-        </div>
-        {canCreateSimulation && (
-          <Button onClick={() => navigate('/dashboard/nova-simulacao')}>
-            <PlusCircle className="mr-2 h-4 w-4" />
-            Nova Simulação
-          </Button>
-        )}
+    <section className="animate-fade-in">
+      <CabecalhoPagina
+        sobretitulo={format(new Date(), "EEEE, d 'de' MMMM", { locale: ptBR })}
+        titulo={primeiroNome ? `${saudacao}, ${primeiroNome}` : saudacao}
+        descricao={fraseDoInicio(rejeitadas.length, rascunhos.length)}
+      />
+
+      {/* Abas do início: o painel do perfil de acesso (corretor, gerente ou administração) e as simulações. */}
+      <div role="tablist" aria-label="Início" className="mt-5 flex gap-1 border-b border-[#e4edf9]">
+        {([{ chave: 'painel', rotulo: abaDoPerfil.rotulo }, { chave: 'simulacoes', rotulo: 'Simulações' }] as const).map((t) => (
+          <button
+            key={t.chave}
+            type="button"
+            role="tab"
+            aria-selected={abaInicio === t.chave}
+            onClick={() => setAbaInicio(t.chave)}
+            className={`-mb-px border-b-2 px-4 py-2.5 text-[14px] font-semibold transition-colors ${
+              abaInicio === t.chave
+                ? 'border-[#2c5fb3] text-[#2c5fb3]'
+                : 'border-transparent text-[#5a6f92] hover:text-[#14223d]'
+            }`}
+          >
+            {t.rotulo}
+          </button>
+        ))}
       </div>
 
+      {abaInicio === 'painel' && (
+        <div className="mt-5">
+          <PainelPorPerfil
+            aba={abaDoPerfil.chave}
+            registros={simulacoes}
+            nomes={corretorNames}
+            aoAbrirStatus={(status) => {
+              atualizarFiltros({ status });
+              setAbaInicio('simulacoes');
+            }}
+          />
+        </div>
+      )}
+
+      <div hidden={abaInicio !== 'simulacoes'}>
+      {podeVerMapa(can) && (
+        <div className="mt-6">
+          <FaixaMapa />
+        </div>
+      )}
+
       {simulacoes.length === 0 ? (
-        /* Empty state */
-        <div className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-border bg-muted/30 py-20 px-6 text-center">
-          <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10 mb-5">
-            <FileText className="h-7 w-7 text-primary" />
+        <div className="mt-[22px] rounded-[14px] bg-[#f3f6fb] px-5 py-14 text-center">
+          <div className="text-lg font-bold text-[#0d1b33]">Nenhuma simulação ainda</div>
+          <div className="mb-4 mt-1 text-[#74849c]">
+            {canCreateSimulation ? 'Comece uma nova simulação para gerar a primeira proposta.' : 'Escolha uma unidade no mapa para começar.'}
           </div>
-          <div className="space-y-2 max-w-md">
-            <h3 className="font-semibold text-lg text-foreground">Nenhuma simulação encontrada</h3>
-            <p className="text-muted-foreground text-sm">
-              Você ainda não criou nenhuma simulação. Comece agora e gere sua primeira proposta de pagamento MCMV.
-            </p>
-          </div>
-          {canCreateSimulation ? (
-            <Button className="mt-6" onClick={() => navigate('/dashboard/nova-simulacao')}>
-              <PlusCircle className="mr-2 h-4 w-4" />
-              Criar Primeira Simulação
-            </Button>
-          ) : (
-            <Button className="mt-6" variant="outline" onClick={() => navigate('/dashboard/mapa-disponibilidade')}>
-              <Map className="mr-2 h-4 w-4" />
-              Ir para o Mapa
-            </Button>
-          )}
+          <button
+            type="button"
+            onClick={() => navigate(canCreateSimulation ? '/dashboard/nova-simulacao' : '/dashboard/mapa-disponibilidade')}
+            className="inline-block rounded-[10px] bg-[#eef2f9] px-[22px] py-[11px] font-bold text-[#2c4f9e]"
+          >
+            {canCreateSimulation ? 'Nova simulação' : 'Ir para o mapa'}
+          </button>
         </div>
       ) : (
         <>
-          {/* Stat Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="stat-card">
-              <div className="stat-card-icon bg-primary/[0.08] text-primary">
-                <FileText className="h-[18px] w-[18px]" />
-              </div>
-              <span className="text-2xl font-bold text-foreground">{simulacoes.length}</span>
-              <span className="text-xs text-muted-foreground">Total de simulações</span>
-              {filtered.length !== simulacoes.length && (
-                <span className="stat-card-delta text-primary">{filtered.length} exibidas</span>
-              )}
-            </div>
+          <div className="mt-4 grid items-start gap-4 md:grid-cols-3">
+            <CartaoAcao
+              icone={<CircleAlert className="h-[17px] w-[17px]" />}
+              tom="erro"
+              titulo="Corrigir"
+              subtitulo="Voltaram do gerente"
+              total={rejeitadas.length}
+              vazio="Nenhuma simulação para corrigir."
+            >
+              {rejeitadas.slice(0, 3).map((s) => {
+                const rejeicao = rejeicoes[s.id];
+                return (
+                  <div key={s.id} className="flex flex-col gap-2.5 border-t border-[#e4edf9] px-4 py-3.5">
+                    <div className="flex justify-between gap-2.5">
+                      <div className="min-w-0">
+                        <div className="truncate text-[14px] font-semibold text-[#14223d]">{s.cliente_nome}</div>
+                        <div className="mt-0.5 truncate text-[12.5px] text-[#5a6f92]">{[s.empreendimento, unidadeDe(s)].filter(Boolean).join(' · ')}</div>
+                      </div>
+                      <span className="flex-none whitespace-nowrap text-[12px] text-[#5a6f92]">{quandoRelativo(rejeicao?.em ?? s.created_at)}</span>
+                    </div>
+                    {s.motivo_rejeicao && (
+                      <div className="rounded-[10px] bg-[#fdf3f2] px-3 py-2.5 text-[12.5px] leading-normal text-[#7a1d17]">
+                        “{s.motivo_rejeicao}”
+                        {rejeicao?.nome && <div className="mt-1 font-semibold text-[#b42318]">— {rejeicao.nome}</div>}
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleViewDetails(s)}
+                      className="flex h-[34px] items-center gap-[7px] self-start rounded-[9px] border border-[#c9d9f0] bg-white px-3 text-[13px] font-semibold text-[#14223d] hover:border-[#2c5fb3] hover:text-[#2c5fb3]"
+                    >
+                      Corrigir agora
+                      <ArrowRight className="h-[15px] w-[15px]" />
+                    </button>
+                  </div>
+                );
+              })}
+            </CartaoAcao>
 
-            <div className="stat-card">
-              <div className="stat-card-icon bg-accent/[0.15] text-amber-600">
-                <DollarSign className="h-[18px] w-[18px]" />
-              </div>
-              <span className="text-2xl font-bold text-foreground">{formatCompact(totalVolume)}</span>
-              <span className="text-xs text-muted-foreground">Volume simulado</span>
-            </div>
+            <CartaoAcao
+              icone={<PenLine className="h-[17px] w-[17px]" />}
+              tom="pendente"
+              titulo="Continuar"
+              subtitulo="Rascunhos em andamento"
+              total={rascunhos.length}
+              vazio="Nenhum rascunho em andamento."
+            >
+              {rascunhos.slice(0, 3).map((s) => {
+                const etapa = etapaDoRascunho(s.dados_completos);
+                return (
+                  <div key={s.id} className="flex flex-col gap-2.5 border-t border-[#e4edf9] px-4 py-3.5">
+                    <div className="flex justify-between gap-2.5">
+                      <div className="min-w-0">
+                        <div className="truncate text-[14px] font-semibold text-[#14223d]">{s.cliente_nome}</div>
+                        <div className="mt-0.5 truncate text-[12.5px] text-[#5a6f92]">{[s.empreendimento, unidadeDe(s)].filter(Boolean).join(' · ')}</div>
+                      </div>
+                      <span className="flex-none whitespace-nowrap text-[12px] text-[#5a6f92]">{quandoRelativo(s.created_at)}</span>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                        <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${etapa.total}, minmax(0, 1fr))` }}>
+                          {Array.from({ length: etapa.total }, (_, i) => (
+                            <div key={i} className={`h-[5px] rounded ${i < etapa.atual ? 'bg-[#2c5fb3]' : 'bg-[#d6e3f5]'}`} />
+                          ))}
+                        </div>
+                        <div className="text-[12px] text-[#5a6f92]">
+                          Etapa {etapa.atual} de {etapa.total} · <span className="font-semibold text-[#14223d]">{etapa.rotulo}</span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleViewDetails(s)}
+                        className="h-[34px] flex-none rounded-[9px] bg-[#2c5fb3] px-3 text-[13px] font-semibold text-white hover:bg-[#1d3658]"
+                      >
+                        Continuar
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </CartaoAcao>
 
-            <div className="stat-card">
-              <div className="stat-card-icon bg-success/10 text-success">
-                <CheckCircle2 className="h-[18px] w-[18px]" />
-              </div>
-              <span className="text-2xl font-bold text-foreground">{withPdf}</span>
-              <span className="text-xs text-muted-foreground">Com PDF disponível</span>
-              <span className="stat-card-delta text-success">{withPdfPct}% do total</span>
-            </div>
-
+            <CartaoAcao
+              icone={<CircleCheck className="h-[17px] w-[17px]" />}
+              tom="ok"
+              titulo="Aprovadas"
+              subtitulo="Prontas para o cliente"
+              total={aprovadas.length}
+              vazio="Nenhuma simulação aprovada ainda."
+              extra={
+                <button
+                  type="button"
+                  onClick={verAprovadas}
+                  className="p-1 text-[12.5px] font-semibold text-[#2c5fb3] hover:text-[#1d3658] hover:underline"
+                >
+                  Ver todas
+                </button>
+              }
+            >
+              {aprovadas.slice(0, 3).map((s) => (
+                <div key={s.id} className="flex flex-col gap-2.5 border-t border-[#e4edf9] px-4 py-3.5">
+                  <div className="flex justify-between gap-2.5">
+                    <div className="min-w-0">
+                      <div className="truncate text-[14px] font-semibold text-[#14223d]">{s.cliente_nome}</div>
+                      <div className="mt-0.5 truncate text-[12.5px] text-[#5a6f92]">{[s.empreendimento, unidadeDe(s)].filter(Boolean).join(' · ')}</div>
+                    </div>
+                    <span className="flex-none whitespace-nowrap text-[13px] font-semibold tabular-nums text-[#14223d]">
+                      {s.valor_venda ? valorInteiro(s.valor_venda) : '—'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2.5">
+                    <span className="flex items-center gap-1.5 text-[12px] text-[#0f6b43]">
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      Aprovada {quandoAprovada(s.aprovado_em)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadPdf(s, false)}
+                      className="flex h-[34px] items-center gap-[7px] rounded-[9px] border border-[#c9d9f0] bg-white px-3 text-[13px] font-semibold text-[#14223d] hover:border-[#2c5fb3] hover:text-[#2c5fb3]"
+                    >
+                      <FileDown className="h-[15px] w-[15px]" />
+                      PDF oficial
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </CartaoAcao>
           </div>
 
-          {/* Table container */}
-          <div className="rounded-xl border bg-card shadow-sm overflow-hidden">
-            {/* Table header */}
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-5 border-b">
-              <div>
-                <h2 className="text-lg font-semibold text-foreground">Simulações</h2>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  {filtered.length} de {simulacoes.length}
-                </p>
-              </div>
-              <div className="flex flex-col sm:flex-row gap-2.5">
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    placeholder={veEquipe ? 'Buscar por cliente, CPF, unidade ou corretor...' : 'Buscar por cliente, CPF ou unidade...'}
-                    value={filtros.busca}
-                    onChange={(e) => atualizarFiltros({ busca: e.target.value })}
-                    className="pl-9 w-full sm:w-[320px]"
-                  />
-                </div>
-                <Select value={filtros.empreendimento} onValueChange={(v) => atualizarFiltros({ empreendimento: v })}>
-                  <SelectTrigger className="w-full sm:w-[200px]">
-                    <div className="flex items-center gap-2">
-                      <Filter className="h-3.5 w-3.5 text-muted-foreground" />
-                      <SelectValue placeholder="Empreendimento" />
-                    </div>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="todos">Todos os empreendimentos</SelectItem>
-                    {empreendimentosUnicos.map(emp => (
-                      <SelectItem key={emp} value={emp}>{emp}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+          <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+            <label className="flex h-11 flex-1 items-center gap-3 rounded-[10px] border border-[#c9d9f0] bg-white px-4 text-[#5a6f92]">
+              <IconeBusca className="flex-none text-[#44546e]" />
+              <input
+                value={busca}
+                onChange={(e) => definirBusca(e.target.value)}
+                placeholder={veEquipe ? 'Buscar por cliente, CPF, unidade, empreendimento ou corretor' : 'Buscar por cliente, CPF, unidade ou empreendimento'}
+                className="min-w-0 flex-1 border-0 bg-transparent text-[#0d1b33] outline-none placeholder:text-[#74849c]"
+              />
+            </label>
+            <select
+              value={filtros.empreendimento}
+              onChange={(e) => atualizarFiltros({ empreendimento: e.target.value })}
+              className="h-11 w-full rounded-[10px] border border-[#c9d9f0] bg-white px-4 text-[14px] font-medium text-[#14223d] outline-none sm:w-[250px]"
+            >
+              <option value="todos">Todos os empreendimentos</option>
+              {empreendimentosUnicos.map((emp) => (
+                <option key={emp} value={emp}>{emp}</option>
+              ))}
+            </select>
+          </div>
+
+          <div ref={tabelaRef} className="mt-4 flex scroll-mt-4 flex-wrap items-center gap-3">
+            <div className="flex max-w-full flex-wrap gap-0.5 rounded-[10px] bg-[#e9f1fc] p-[3px]">
+              {segmentos.map(({ k, l }) => {
+                const ativo = filtros.status === k;
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => atualizarFiltros({ status: k })}
+                    className={`flex items-center gap-[9px] whitespace-nowrap rounded-[10px] px-4 py-[9px] text-[15px] ${
+                      ativo ? 'bg-white font-semibold text-[#2c5fb3] shadow-[0_2px_6px_-2px_rgba(44,95,179,.35)]' : 'font-medium text-[#44587c] hover:text-[#14223d]'
+                    }`}
+                  >
+                    {l}
+                    <span className={`rounded-[10px] px-2 py-px text-xs font-bold ${ativo ? 'bg-[#e8edf8] text-[#2c4f9e]' : 'bg-[#e6ecf5] text-[#44546e]'}`}>
+                      {contarStatus(k)}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
+            <div className="flex-1" />
+            <button
+              type="button"
+              onClick={() => setMaisFiltros((v) => !v)}
+              className="h-10 rounded-[10px] border border-[#c9d9f0] bg-white px-4 text-[13.5px] font-semibold text-[#14223d] hover:border-[#2c5fb3] hover:text-[#2c5fb3]"
+            >
+              Mais filtros{outrosFiltros > 0 ? ` (${outrosFiltros})` : ''}
+            </button>
+            <button
+              type="button"
+              onClick={() => exportar()}
+              className="flex h-10 items-center gap-2 rounded-[10px] border border-[#c9d9f0] bg-white px-4 text-[13.5px] font-semibold text-[#14223d] hover:border-[#2c5fb3] hover:text-[#2c5fb3]"
+            >
+              <Download className="h-4 w-4" />
+              Exportar
+            </button>
+          </div>
 
-            {/* Mais filtros */}
-            <FiltrosRegistrosCampos
-              filtros={filtros}
-              onChange={atualizarFiltros}
-              onLimpar={() => setFiltros(FILTROS_VAZIOS)}
-              filtrosAtivos={filtrosAtivos}
-              veEquipe={veEquipe}
-              corretores={corretoresUnicos}
-              imobiliarias={imobiliariasUnicas}
+          {(maisFiltros || outrosFiltros > 0) && (
+            <div className="mt-3 overflow-hidden rounded-[14px] border border-[#e6ecf5]">
+              <FiltrosRegistrosCampos
+                filtros={filtros}
+                onChange={atualizarFiltros}
+                onLimpar={limparFiltros}
+                filtrosAtivos={filtrosAtivos}
+                veEquipe={veEquipe}
+                corretores={corretoresUnicos}
+                imobiliarias={imobiliariasUnicas}
+                filtroAssinatura={assinaturaDisponivel ? filtroAssinatura : undefined}
+                onFiltroAssinatura={setFiltroAssinatura}
+              />
+            </div>
+          )}
+
+          {podeLote && (
+            <AcoesEmLote
+              selecionadas={listaSelecionada}
+              onLimpar={() => setSelecionadas(new Set())}
+              onExportar={(lista) => exportar(lista)}
+              onConcluido={() => { setSelecionadas(new Set()); fetchSimulacoes(); }}
             />
+          )}
 
-            {/* Table */}
-            <Table>
-              <TableHeader>
-                <TableRow className="bg-muted/40">
-                  <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">Cliente</TableHead>
-                  {veEquipe && (
-                    <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">Corretor</TableHead>
-                  )}
-                  {veEquipe && (
-                    <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">Imobiliária</TableHead>
-                  )}
-                  <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">Empreendimento</TableHead>
-                  <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground text-right">Valor de Venda</TableHead>
-                  <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground text-right">Pró-Soluto</TableHead>
-                  <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">Status</TableHead>
-                  <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">Data</TableHead>
-                  <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground text-right">Ações</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filtered.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={veEquipe ? 9 : 7} className="py-12 text-center text-sm text-muted-foreground">
-                      Nenhuma simulação encontrada com esses filtros.
-                      <Button variant="link" size="sm" onClick={() => setFiltros(FILTROS_VAZIOS)}>Limpar filtros</Button>
-                    </TableCell>
-                  </TableRow>
+          <div className="mt-4 overflow-x-auto rounded-2xl border border-[#d6e3f5] bg-white">
+            <div className="min-w-[1060px]">
+              <div
+                className="grid h-11 items-center border-b border-[#d6e3f5] bg-[#e6f0fd] px-5 text-[12px] font-bold uppercase tracking-[0.04em] text-[#2c5fb3]"
+                style={{ gridTemplateColumns: colunas }}
+              >
+                {podeLote && (
+                  <input
+                    type="checkbox"
+                    aria-label="Selecionar todas as simulações filtradas"
+                    checked={todasMarcadas}
+                    onChange={alternarTodas}
+                    className="h-4 w-4 cursor-pointer accent-[#2c4f9e]"
+                  />
                 )}
-                {filtered.map((simulacao, index) => {
-                  const isManual = hasManualAdjustment(simulacao);
-                  const initials = getInitials(simulacao.cliente_nome);
-                  const colorClass = avatarPalette[index % 5];
+                <span>Cliente</span><span>Criado por</span><span>Corretor</span><span>Empreendimento</span><span className="pr-7 text-right">Valor de venda</span>
+                <span>Pró-soluto</span><span>Status</span><span>Data</span><span />
+              </div>
 
-                  return (
-                    <TableRow key={simulacao.id} className="group hover:bg-muted/30">
-                      <TableCell>
-                        <div className="flex items-center gap-3">
-                          <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold ${colorClass}`}>
-                            {initials}
-                          </div>
-                          <div className="flex flex-col">
-                            <div className="flex items-center gap-2">
-                              <span className="font-medium text-foreground text-sm">{simulacao.cliente_nome}</span>
-                              {isManual && (
-                                <Badge variant="secondary" className="gap-1 text-[10px] px-1.5 py-0">
-                                  <PenLine className="h-2.5 w-2.5" />
-                                  Manual
-                                </Badge>
-                              )}
-                            </div>
-                            <span className="text-[11px] text-muted-foreground">
-                              #{String(simulacoes.length - index).padStart(4, '0')}
-                            </span>
-                          </div>
-                        </div>
-                      </TableCell>
-                      {veEquipe && (
-                        <TableCell>
-                          <span className="text-sm text-foreground">
-                            {corretorNames[simulacao.user_id] || '—'}
-                          </span>
-                        </TableCell>
-                      )}
-                      {veEquipe && (
-                        <TableCell>
-                          <span className="text-sm text-muted-foreground">
-                            {corretorImob[simulacao.id] || '—'}
-                          </span>
-                        </TableCell>
-                      )}
-                      <TableCell>
-                        {simulacao.empreendimento ? (
-                          <span className="emp-pill">
-                            <Building className="h-3 w-3" />
-                            {simulacao.empreendimento}
-                          </span>
-                        ) : (
-                          <span className="text-muted-foreground">—</span>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <span className="font-mono text-sm tabular-nums">{formatCurrencyValue(simulacao.valor_venda)}</span>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <span className="font-mono text-sm tabular-nums">{formatCurrencyValue(simulacao.pro_soluto_final)}</span>
-                      </TableCell>
-                      <TableCell>
-                        {(() => {
-                          const s = simulacao.status || 'rascunho';
-                          if (s === 'aprovada') return <Badge className="bg-emerald-100 text-emerald-700 border-emerald-200">Aprovada</Badge>;
-                          if (s === 'cancelada') return <Badge className="bg-slate-100 text-slate-700 border-slate-300">Cancelada</Badge>;
-                          if (s === 'aguardando_aprovacao') return <Badge className="bg-amber-100 text-amber-700 border-amber-200">Aguardando</Badge>;
-                          if (s === 'rejeitada') return (
-                            <div className="space-y-1">
-                              <Badge className="bg-red-100 text-red-700 border-red-200">Rejeitada</Badge>
-                              {simulacao.motivo_rejeicao && (
-                                <p className="text-xs text-red-600 max-w-[200px] leading-tight">{simulacao.motivo_rejeicao}</p>
-                              )}
-                            </div>
-                          );
-                          return <Badge variant="outline" className="text-muted-foreground">Rascunho</Badge>;
-                        })()}
-                      </TableCell>
-                      <TableCell>
-                        <span className="text-sm text-muted-foreground">
-                          {format(new Date(simulacao.created_at), "dd/MM/yyyy", { locale: ptBR })}
-                        </span>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <SimulacaoAcoesDialog
-                          cliente={simulacao.cliente_nome}
-                          empreendimento={simulacao.empreendimento}
-                          acoes={[
-                            { label: 'Abrir simulação', icon: Eye, onClick: () => handleViewDetails(simulacao), disabled: !simulacao.dados_completos },
-                            can('simulacoes.ver_historico') && { label: 'Histórico da simulação', icon: History, onClick: () => setHistoricoTarget(simulacao.id) },
-                            (simulacao.status || 'rascunho') === 'rascunho' && { label: 'Enviar para aprovação', icon: Send, onClick: () => handleEnviarAprovacao(simulacao) },
-                            podeAprovar && simulacao.status === 'aguardando_aprovacao' && { label: 'Aprovar simulação', icon: CheckCircle2, onClick: () => setApproveTarget(simulacao.id) },
-                            podeAprovar && simulacao.status === 'aguardando_aprovacao' && { label: 'Rejeitar simulação', icon: XCircle, destructive: true, onClick: () => { setRejectTarget(simulacao.id); setMotivoRejeicao(''); } },
-                            !!simulacao.dados_completos && { label: "Baixar prévia (marca d'água)", icon: FileDown, onClick: () => handleDownloadPdf(simulacao, true) },
-                            simulacao.status !== 'cancelada' && ((simulacao.status || 'rascunho') === 'aprovada' || can('simulacoes.gerenciar_todas')) && simulacao.dados_completos && { label: 'Baixar PDF oficial', icon: FileDown, onClick: () => handleDownloadPdf(simulacao, false) },
-                            podeCancelarSimulacao(can, simulacao.status) && { label: 'Cancelar simulação aprovada', icon: XCircle, destructive: true, onClick: () => setCancelarTarget(simulacao) },
-                            { label: 'Duplicar simulação', icon: Copy, onClick: () => handleDuplicate(simulacao), disabled: !simulacao.dados_completos },
-                            (simulacao.status || 'rascunho') === 'rascunho' && { label: 'Excluir simulação', icon: Trash2, destructive: true, onClick: () => setDeleteTarget(simulacao.id) },
-                          ]}
+              {filtered.map((simulacao) => {
+                const status = (simulacao.status || 'rascunho') as keyof typeof CHIP_STATUS;
+                const chip = CHIP_STATUS[status] ?? CHIP_STATUS.rascunho;
+                const ps = simulacao.pro_soluto_final || 0;
+                const sub = veEquipe && corretorImob[simulacao.id]
+                  ? corretorImob[simulacao.id]
+                  : `#${String(simulacoes.length - simulacoes.indexOf(simulacao)).padStart(4, '0')}`;
+                const vinculado = soVinculado(simulacao);
+                const marcada = selecionadas.has(simulacao.id);
+                return (
+                  <div
+                    key={simulacao.id}
+                    onClick={() => setAcoesAbertas(simulacao.id)}
+                    className={`grid h-[72px] cursor-pointer items-center border-t border-[#e4edf9] px-5 ${
+                      marcada ? 'bg-[#eef2f9]' : 'hover:bg-[#f0f6fe]'
+                    }`}
+                    style={{ gridTemplateColumns: colunas }}
+                  >
+                    {podeLote && (
+                      <div onClick={(e) => e.stopPropagation()}>
+                        <input
+                          type="checkbox"
+                          aria-label={`Selecionar simulação de ${simulacao.cliente_nome}`}
+                          checked={marcada}
+                          onChange={() => alternar(simulacao.id)}
+                          className="h-4 w-4 cursor-pointer accent-[#2c4f9e]"
                         />
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+                      </div>
+                    )}
+                    <div className="flex min-w-0 items-center gap-3.5">
+                      <div className="grid h-[38px] w-[38px] flex-none place-items-center rounded-full bg-[#e8f0fb] text-[12.5px] font-bold text-[#1d3658]">
+                        {getInitials(simulacao.cliente_nome)}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="truncate font-bold text-[#0d1b33]">{simulacao.cliente_nome}</span>
+                          {tipoDaSimulacao(simulacao.dados_completos?.simulation_params) !== 'normal' && (
+                            <span className="flex-none rounded-md bg-[#eef2f9] px-2 py-0.5 text-[11px] font-bold text-[#2c4f9e]">
+                              {rotuloDoTipo(tipoDaSimulacao(simulacao.dados_completos?.simulation_params))}
+                            </span>
+                          )}
+                        </div>
+                        <div className="truncate text-[13px] text-[#74849c]">{sub}</div>
+                      </div>
+                    </div>
+                    <div className="min-w-0 truncate pr-3 text-sm text-[#44546e]" title={nomeCriador(simulacao)}>
+                      {nomeCriador(simulacao)}
+                    </div>
+                    <div className="min-w-0 pr-3 text-sm leading-tight text-[#44546e]">
+                      <div className="truncate" title={nomeCorretorDa(simulacao)}>{nomeCorretorDa(simulacao)}</div>
+                      {vinculado && <div className="truncate text-[12px] font-semibold text-[#2c4f9e]">Você · só leitura</div>}
+                    </div>
+                    <div className="min-w-0 pr-3 text-sm leading-tight text-[#44546e]">
+                      <div className="truncate">{simulacao.empreendimento || '—'}</div>
+                      <div className="truncate text-[13px] text-[#74849c]">{unidadeDe(simulacao)}</div>
+                    </div>
+                    <div className="pr-7 text-right font-bold tabular-nums text-[#0d1b33]">
+                      {simulacao.valor_venda ? valorInteiro(simulacao.valor_venda) : '—'}
+                    </div>
+                      <b className="tabular-nums text-[#0d1b33]">{ps ? valorCompacto(ps) : '—'}</b>
+                    <div className="min-w-0">
+                      <span
+                        className="inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-semibold"
+                        style={{ background: chip.fundo, color: chip.texto }}
+                        title={status === 'rejeitada' && simulacao.motivo_rejeicao ? simulacao.motivo_rejeicao : undefined}
+                      >
+                        <span className="h-1.5 w-1.5 rounded-full" style={{ background: chip.ponto }} />
+                        {chip.rotulo}
+                      </span>
+                      {/* Andamento da assinatura (só depois do envio): texto pequeno que leva direto ao diálogo. */}
+                      {assinaturaDisponivel && status === 'aprovada' && assinaturas[simulacao.id] && (
+                        <EtiquetaAssinatura
+                          assinatura={assinaturas[simulacao.id]}
+                          onClick={() => abrirAssinatura(simulacao)}
+                        />
+                      )}
+                    </div>
+                    <div className="text-sm text-[#44546e]">
+                      {format(new Date(simulacao.created_at), 'dd/MM/yyyy', { locale: ptBR })}
+                    </div>
+                    <div className="flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
+                      <SimulacaoAcoesDialog
+                        cliente={simulacao.cliente_nome}
+                        empreendimento={simulacao.empreendimento}
+                        aberto={acoesAbertas === simulacao.id}
+                        onAbertoChange={(v) => setAcoesAbertas(v ? simulacao.id : null)}
+                        gatilho={
+                          <button
+                            type="button"
+                            title="Ações"
+                            aria-label={`Ações da simulação de ${simulacao.cliente_nome}`}
+                            className="grid h-8 w-8 place-items-center rounded-lg text-[#5a6f92] hover:bg-[#e9f1fc] hover:text-[#14223d]"
+                          >
+                            <MoreHorizontal className="h-5 w-5" />
+                          </button>
+                        }
+                        acoes={vinculado ? [
+                          ...acoesDeAssinatura(simulacao, true),
+                          { label: 'Abrir simulação', icon: Eye, onClick: () => handleViewDetails(simulacao), disabled: !simulacao.dados_completos, destaque: !destacaAssinatura(simulacao) && status !== 'aprovada' },
+                          !!simulacao.dados_completos && { label: "Baixar prévia (marca d'água)", icon: FileDown, onClick: () => handleDownloadPdf(simulacao, true) },
+                          podeBaixarOficial(simulacao) && { label: 'Baixar PDF oficial', icon: FileDown, onClick: () => handleDownloadPdf(simulacao, false), destaque: !destacaAssinatura(simulacao) && status === 'aprovada' },
+                        ] : [
+                          ...acoesDeAssinatura(simulacao, false),
+                          { label: 'Abrir simulação', icon: Eye, onClick: () => handleViewDetails(simulacao), disabled: !simulacao.dados_completos, destaque: status === 'rejeitada' },
+                          can('simulacoes.ver_historico') && { label: 'Histórico da simulação', icon: History, onClick: () => setHistoricoTarget(simulacao.id) },
+                          (simulacao.status || 'rascunho') === 'rascunho' && { label: 'Enviar para aprovação', icon: Send, onClick: () => handleEnviarAprovacao(simulacao), destaque: true },
+                          podeAprovar && simulacao.status === 'aguardando_aprovacao' && { label: 'Aprovar simulação', icon: CheckCircle2, onClick: () => setApproveTarget(simulacao.id) },
+                          podeAprovar && simulacao.status === 'aguardando_aprovacao' && { label: 'Rejeitar simulação', icon: XCircle, destructive: true, onClick: () => { setRejectTarget(simulacao.id); setMotivoRejeicao(''); } },
+                          !!simulacao.dados_completos && { label: "Baixar prévia (marca d'água)", icon: FileDown, onClick: () => handleDownloadPdf(simulacao, true) },
+                          podeBaixarOficial(simulacao) && { label: 'Baixar PDF oficial', icon: FileDown, onClick: () => handleDownloadPdf(simulacao, false), destaque: status === 'aprovada' && !destacaAssinatura(simulacao) },
+                          reservaCvDisponivel && status === 'aprovada' && can('simulacoes.gerenciar_todas') && { label: 'Simular reserva no CV', icon: ShieldCheck, onClick: () => abrirReservaCv(simulacao) },
+                          podeCancelarSimulacao(can, simulacao.status) && { label: 'Cancelar simulação aprovada', icon: XCircle, destructive: true, onClick: () => setCancelarTarget(simulacao) },
+                          { label: 'Duplicar simulação', icon: Copy, onClick: () => handleDuplicate(simulacao), disabled: !simulacao.dados_completos },
+                          (simulacao.status || 'rascunho') === 'rascunho' && { label: 'Excluir simulação', icon: Trash2, destructive: true, onClick: () => setDeleteTarget(simulacao.id) },
+                        ]}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+
+              {filtered.length === 0 && (
+                <div className="border-t border-[#eef2f8] px-5 py-14 text-center">
+                  <div className="text-lg font-bold text-[#0d1b33]">Nenhuma simulação encontrada</div>
+                  <div className="mb-4 mt-1 text-[#74849c]">Ajuste os filtros ou comece uma nova simulação.</div>
+                  <button
+                    type="button"
+                    onClick={limparFiltros}
+                    className="inline-block rounded-[10px] bg-[#eef2f9] px-[22px] py-[11px] font-bold text-[#2c4f9e]"
+                  >
+                    Limpar filtros
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="mx-1 my-2.5 text-[13px] text-[#74849c]">
+            {filtered.length} de {simulacoes.length} simulações
           </div>
         </>
       )}
+      </div>
 
       {can('simulacoes.ver_historico') && (
         <HistoricoAprovacaoDialog simulacaoId={historicoTarget} onClose={() => setHistoricoTarget(null)} />
+      )}
+
+      {reservaCvDisponivel && reservaAlvo && (
+        <ReservaCvSimulacaoDialog
+          key={reservaAlvo.id}
+          aberto
+          onFechar={() => setReservaAlvo(null)}
+          simulacao={reservaAlvo}
+          assinatura={assinaturas[reservaAlvo.id]}
+        />
+      )}
+
+      {assinaturaDisponivel && assinaturaAlvo && (
+        <AssinaturaDialog
+          key={assinaturaAlvo.id}
+          aberto
+          onFechar={() => setAssinaturaAlvo(null)}
+          simulacaoId={assinaturaAlvo.id}
+          clienteNome={assinaturaAlvo.cliente_nome}
+          empreendimento={assinaturaAlvo.empreendimento ?? assinaturaAlvo.dados_completos?.property?.empreendimento_name ?? ''}
+          unidade={[assinaturaAlvo.dados_completos?.property?.block, assinaturaAlvo.dados_completos?.property?.unit].filter(Boolean).join(' / ')}
+          tipoVenda={tipoDaSimulacao(assinaturaAlvo.dados_completos?.simulation_params)}
+          clientes={assinaturaAlvo.dados_completos?.clients ?? []}
+          assinatura={assinaturas[assinaturaAlvo.id]}
+          // Envia e anula quem não é só o corretor vinculado, numa simulação aprovada.
+          podeEnviar={!soVinculado(assinaturaAlvo) && (assinaturaAlvo.status || '') === 'aprovada'}
+          onAtualizada={(a) => setAssinaturas((anteriores) => ({ ...anteriores, [assinaturaAlvo.id]: a }))}
+          gerarPdf={async () => {
+            const pdfData = buildPdfData(assinaturaAlvo);
+            if (!pdfData) throw new Error('Esta simulação não possui dados completos.');
+            const { gerarPdfIntencaoBase64 } = await import('@/lib/pdfGenerator');
+            return gerarPdfIntencaoBase64(pdfData);
+          }}
+        />
       )}
 
       <CancelarSimulacaoDialog
@@ -771,7 +1250,7 @@ const MeusRegistros = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </section>
   );
 };
 

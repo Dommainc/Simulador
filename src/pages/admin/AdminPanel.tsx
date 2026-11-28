@@ -1,7 +1,8 @@
 import type { ComponentType } from 'react';
+import { CabecalhoPagina } from '@/components/layout/shell/CabecalhoPagina';
 import type { LucideIcon } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Users, BarChart3, Building, Landmark, UsersRound, UserCheck, RefreshCw, ShieldCheck } from 'lucide-react';
+import { Users, BarChart3, Building, Landmark, UsersRound, UserCheck, RefreshCw, ShieldCheck, FileCheck, SlidersHorizontal } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import type { Pode } from '@/lib/permissoes';
 import AdminUsuarios from './AdminUsuarios';
@@ -12,6 +13,9 @@ import AdminCCA from './AdminCCA';
 import AdminTimes from './AdminTimes';
 import AdminSincronizacao from './AdminSincronizacao';
 import AdminPerfis from './AdminPerfis';
+import AdminConferenciaCV from './AdminConferenciaCV';
+import AdminParametros from './AdminParametros';
+import { podeConfigurarReservaCv, reservaCvDisponivel } from '@/lib/reservaCvConfig';
 
 interface Aba {
   valor: string;
@@ -45,6 +49,12 @@ const ABAS: Aba[] = [
     visivel: (pode) => pode('times.ver') && pode('sincronizacao.executar') },
   { valor: 'sincronizacao', rotulo: 'Sincronização', Icone: RefreshCw, Conteudo: AdminSincronizacao,
     visivel: (pode) => pode('sincronizacao.executar') },
+  // Resultado do agente de conferência de documentos (só leitura).
+  { valor: 'conferencia-cv', rotulo: 'Conferência CV', Icone: FileCheck, Conteudo: AdminConferenciaCV,
+    visivel: (pode) => pode('conferencia_cv.ver') },
+  // Séries, tabelas de preço e tipo de venda da reserva no CV (só no ambiente local por enquanto).
+  { valor: 'parametros', rotulo: 'Parâmetros', Icone: SlidersHorizontal, Conteudo: AdminParametros,
+    visivel: (pode) => reservaCvDisponivel && podeConfigurarReservaCv(pode) },
 ];
 
 export default function AdminPanel() {
@@ -52,13 +62,8 @@ export default function AdminPanel() {
   const abas = ABAS.filter((aba) => aba.visivel(can));
 
   return (
-    <div className="p-4 lg:p-6 space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-foreground">Painel Administrativo</h1>
-        <p className="text-muted-foreground">
-          {abas.map((aba) => aba.rotulo).join(' · ')}
-        </p>
-      </div>
+    <div className="space-y-6 animate-fade-in">
+      <CabecalhoPagina sobretitulo="Configurações" titulo="Painel administrativo" />
 
       <Tabs defaultValue={abas[0]?.valor} className="space-y-4">
         <TabsList

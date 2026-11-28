@@ -12,37 +12,38 @@
 @layer base {
   :root {
     /* Core Colors - Deep Navy Professional Theme */
-    --background: 210 20% 98%;
-    --foreground: 215 25% 15%;
+    /* Paleta do redesign: fundo #f3f5f7, texto #1d2530, azul #1d3658 / #28518a */
+    --background: 214 75% 96%;
+    --foreground: 220 50% 16%;
 
     --card: 0 0% 100%;
-    --card-foreground: 215 25% 15%;
+    --card-foreground: 220 50% 16%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 215 25% 15%;
+    --popover-foreground: 220 50% 16%;
 
-    /* Deep Navy Blue - Primary Trust Color */
-    --primary: 215 50% 23%;
-    --primary-foreground: 210 40% 98%;
+    /* Azul vivo do redesign (#2c5fb3) */
+    --primary: 217 60% 44%;
+    --primary-foreground: 0 0% 100%;
 
-    /* Light Gray Blue - Secondary */
-    --secondary: 210 25% 93%;
-    --secondary-foreground: 215 25% 25%;
+    /* Azul bem claro */
+    --secondary: 214 75% 94%;
+    --secondary-foreground: 217 45% 28%;
 
     /* Muted backgrounds */
-    --muted: 210 20% 96%;
-    --muted-foreground: 215 15% 45%;
+    --muted: 214 70% 95%;
+    --muted-foreground: 217 25% 42%;
 
-    /* Warm Amber - Accent/Highlight */
-    --accent: 38 92% 50%;
-    --accent-foreground: 38 100% 15%;
+    /* Realce azul-claro */
+    --accent: 214 90% 92%;
+    --accent-foreground: 217 60% 36%;
 
-    /* Destructive - Errors */
-    --destructive: 0 84% 60%;
+    /* Destructive - Errors (#b42318) */
+    --destructive: 4 76% 40%;
     --destructive-foreground: 0 0% 100%;
 
-    /* Success - Emerald */
-    --success: 152 69% 40%;
+    /* Success (#0f6b43) */
+    --success: 154 75% 24%;
     --success-foreground: 0 0% 100%;
 
     /* Warning - Orange */
@@ -54,21 +55,21 @@
     --info-foreground: 0 0% 100%;
 
     /* Borders and inputs */
-    --border: 214 20% 88%;
-    --input: 214 20% 88%;
-    --ring: 215 50% 23%;
+    --border: 214 55% 88%;
+    --input: 214 45% 84%;
+    --ring: 217 60% 44%;
 
-    --radius: 0.625rem;
+    --radius: 0.75rem;
 
     /* Sidebar */
-    --sidebar-background: 215 50% 18%;
-    --sidebar-foreground: 210 40% 95%;
-    --sidebar-primary: 38 92% 50%;
-    --sidebar-primary-foreground: 38 100% 15%;
-    --sidebar-accent: 215 45% 25%;
-    --sidebar-accent-foreground: 210 40% 95%;
-    --sidebar-border: 215 40% 25%;
-    --sidebar-ring: 38 92% 50%;
+    --sidebar-background: 218 59% 13%;
+    --sidebar-foreground: 216 43% 93%;
+    --sidebar-primary: 222 56% 40%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 219 49% 20%;
+    --sidebar-accent-foreground: 0 0% 100%;
+    --sidebar-border: 219 49% 20%;
+    --sidebar-ring: 222 56% 40%;
 
     /* Custom Gradients */
     --gradient-primary: linear-gradient(135deg, hsl(215 50% 23%), hsl(215 55% 35%));

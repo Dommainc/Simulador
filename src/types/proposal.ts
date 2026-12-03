@@ -112,6 +112,8 @@ export interface ProposalData {
   property: Property;
   approval_letter: ApprovalLetter;
   simulation_params: SimulationParams;
+  /** Número do pré-cadastro no CV CRM. Sem ele a simulação não pode ser enviada para aprovação. */
+  precadastro_id?: string;
   
   payment_flow?: PaymentFlowRow[];
   income_commitment?: IncomeCommitment;

@@ -1,4 +1,5 @@
 import { useMemo, useState, useEffect, type MutableRefObject } from 'react';
+import { Input } from '@/components/ui/input';
 import { useNavigate } from 'react-router-dom';
 import { useProposal } from '@/contexts/ProposalContext';
 import { useAuth } from '@/contexts/AuthContext';
@@ -65,6 +66,11 @@ export function SummaryStep({ actionsRef, initialSimulationId, somenteLeitura = 
   const [justSaved, setJustSaved] = useState(false);
   const [isSendingApproval, setIsSendingApproval] = useState(false);
   const [sentForApproval, setSentForApproval] = useState(false);
+  // ID do pré-cadastro (CV CRM): obrigatório para enviar. "Salvo" é o valor que está gravado no banco.
+  const precadastroAtual = (state.proposal.precadastro_id ?? '').trim();
+  const [precadastroSalvo, setPrecadastroSalvo] = useState(precadastroAtual);
+  const temPrecadastro = precadastroAtual !== '';
+  const precadastroPendente = precadastroAtual !== precadastroSalvo.trim();
 
   // Inicializa sentForApproval a partir do status salvo no banco
   useEffect(() => {
@@ -226,6 +232,7 @@ export function SummaryStep({ actionsRef, initialSimulationId, somenteLeitura = 
           intermediary,
           approval_letter,
           simulation_params,
+          precadastro_id: precadastroAtual || null,
           summary,
           flow,
           payment_flow_json: flow,
@@ -253,6 +260,7 @@ export function SummaryStep({ actionsRef, initialSimulationId, somenteLeitura = 
       if (error) throw error;
 
       setSavedSimulationId(persisted!.id);
+      setPrecadastroSalvo(precadastroAtual);
       clearDraft();
       toast({
         title: isUpdating ? 'Simulação atualizada!' : 'Simulação salva!',
@@ -295,6 +303,14 @@ export function SummaryStep({ actionsRef, initialSimulationId, somenteLeitura = 
   const handleEnviarAprovacao = async () => {
     if (!savedSimulationId) {
       toast({ title: 'Salve primeiro', description: 'Salve a simulação antes de enviá-la para aprovação.', variant: 'destructive' });
+      return;
+    }
+    if (!temPrecadastro) {
+      toast({ title: 'Pré-cadastro obrigatório', description: 'Informe o ID do pré-cadastro do CV CRM antes de enviar para aprovação.', variant: 'destructive' });
+      return;
+    }
+    if (precadastroPendente) {
+      toast({ title: 'Salve antes de enviar', description: 'Salve a simulação com o ID do pré-cadastro antes de enviá-la.', variant: 'destructive' });
       return;
     }
     setIsSendingApproval(true);
@@ -379,6 +395,16 @@ export function SummaryStep({ actionsRef, initialSimulationId, somenteLeitura = 
               Histórico
             </Button>
           )}
+          {!sentForApproval && (
+            <Input
+              value={state.proposal.precadastro_id ?? ''}
+              onChange={(e) => dispatch({ type: 'SET_PRECADASTRO', payload: e.target.value })}
+              placeholder="ID do pré-cadastro (CV CRM)"
+              aria-label="ID do pré-cadastro"
+              disabled={somenteLeitura}
+              className="h-10 w-56"
+            />
+          )}
           {sentForApproval ? (
             <Button
               variant="default"
@@ -392,7 +418,7 @@ export function SummaryStep({ actionsRef, initialSimulationId, somenteLeitura = 
             <Button
               variant="default"
               className="gap-2 bg-amber-500 hover:bg-amber-600 text-white"
-              disabled={isSendingApproval || !savedSimulationId}
+              disabled={isSendingApproval || !savedSimulationId || !temPrecadastro || precadastroPendente}
               onClick={handleEnviarAprovacao}
               title={!savedSimulationId ? 'Salve a simulação antes de enviar para aprovação' : ''}
             >

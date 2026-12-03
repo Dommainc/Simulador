@@ -60,6 +60,7 @@ function WizardContent({ loadSimulation, simulationId }: WizardContentProps) {
       setLoaded(true);
       try {
         const data = loadSimulation;
+        if (data.precadastro_id) dispatch({ type: 'SET_PRECADASTRO', payload: String(data.precadastro_id) });
 
         // ── Vindo do Mapa de Disponibilidade ──────────────────────────────
         if (data._fromMapa) {

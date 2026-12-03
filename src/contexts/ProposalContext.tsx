@@ -109,6 +109,7 @@ type ProposalAction =
   | { type: 'UPDATE_PROPERTY'; payload: Property }
   | { type: 'UPDATE_APPROVAL_LETTER'; payload: ApprovalLetter }
   | { type: 'UPDATE_SIMULATION_PARAMS'; payload: SimulationParams }
+  | { type: 'SET_PRECADASTRO'; payload: string | undefined }
   | { type: 'UPDATE_MANUAL_FLOW'; payload: ManualFlowState | null }
   | { type: 'UPDATE_CALCULATED_FLOW'; payload: ProSolutoFlowRow[] | null }
   | { type: 'RESET_PROPOSAL' };
@@ -161,6 +162,8 @@ function proposalReducer(state: ProposalState, action: ProposalAction): Proposal
       return { ...state, proposal: { ...state.proposal, approval_letter: action.payload } };
     case 'UPDATE_SIMULATION_PARAMS':
       return { ...state, proposal: { ...state.proposal, simulation_params: action.payload } };
+    case 'SET_PRECADASTRO':
+      return { ...state, proposal: { ...state.proposal, precadastro_id: action.payload } };
     case 'UPDATE_MANUAL_FLOW':
       return { ...state, manualFlow: action.payload };
     case 'UPDATE_CALCULATED_FLOW':

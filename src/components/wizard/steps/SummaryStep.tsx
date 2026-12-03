@@ -208,8 +208,14 @@ export function SummaryStep({ actionsRef, initialSimulationId, somenteLeitura = 
     try {
       const mainClient = clients.find((c) => c.isMainProponent) || clients[0];
       
+      // Ao editar, o autor continua sendo quem criou: se outra pessoa salva a simulação, o criador segue vendo-a.
+      let autorDaSimulacao = user.id;
+      if (savedSimulationId) {
+        const { data: original } = await supabase.from('simulacoes').select('user_id').eq('id', savedSimulationId).maybeSingle();
+        autorDaSimulacao = original?.user_id ?? user.id;
+      }
       const simulationData = {
-        user_id: user.id,
+        user_id: autorDaSimulacao,
         cliente_nome: mainClient?.full_name || 'Sem cliente',
         empreendimento: property.empreendimento_name || empreendimento?.name || null,
         valor_venda: property.sale_value,

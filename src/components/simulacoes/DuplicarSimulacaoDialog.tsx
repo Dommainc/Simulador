@@ -5,7 +5,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useCVCRMLookup } from '@/hooks/useCVCRMLookup';
-import { montarCopiaComPreCadastro } from '@/lib/duplicarSimulacao';
+import { montarCopiaComPreCadastro, montarCopiaSemConsulta } from '@/lib/duplicarSimulacao';
 import { cpfTitular, recuperarVinculoPreCadastro, type DadosVinculoPreCadastro } from '@/lib/vinculoPreCadastro';
 
 interface Props {
@@ -51,7 +51,16 @@ export function DuplicarSimulacaoDialog({ simulacao, onClose }: Props) {
             id = recuperarVinculoPreCadastro(original, candidatos);
           }
         }
-        if (!id) throw new Error('Esta simulação antiga não possui um pré-cadastro vinculado de forma única. Abra a original, consulte o pré-cadastro na aba Clientes e salve uma vez. As próximas duplicações serão automáticas.');
+        if (!id) {
+          // Sem pré-cadastro vinculado: copia os dados como estão. O corretor vincula o ID depois, no resumo.
+          if (cancelado) return;
+          const { dados } = montarCopiaSemConsulta(original);
+          fecharRef.current();
+          navigate('/dashboard/nova-simulacao', {
+            state: { loadSimulation: { ...dados, _camposTravados: [] } },
+          });
+          return;
+        }
         if (cancelado) return;
         const resultado = await consultarRef.current(id);
         if (cancelado) return;

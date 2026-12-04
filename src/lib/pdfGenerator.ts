@@ -286,7 +286,8 @@ function renderCover(doc: jsPDF, data: PdfData, a: Assets): { y: number; onCover
   const field = (label: string, value: string, x: number, ly: number, maxW: number) => {
     txt(doc, 'r', 8, GRAY, label, x, ly);
     const f = fit(doc, 'r', 9, value || '—', maxW);
-    txt(doc, 'r', 9, NAVY, f.s, x, ly + 15);
+    // Desenha no tamanho que o fit escolheu: antes ficava fixo em 9pt e o e-mail longo invadia a coluna ao lado.
+    txt(doc, 'r', f.size, NAVY, f.s, x, ly + 15);
   };
 
   const clientCard = (c: Client, title: string) => {

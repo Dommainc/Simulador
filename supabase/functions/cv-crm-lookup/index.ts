@@ -71,6 +71,23 @@ function extrairIdCorretor(pre: any): string | null {
   return String(bruto).trim();
 }
 
+/**
+ * RG da pessoa no pré-cadastro. O CVCRM não documenta o nome do campo, então
+ * tentamos os nomes plausíveis (o campo existe no cadastro do cliente no CV).
+ * O número chega às vezes dentro de um objeto (ex.: { numero, orgao_emissor }).
+ */
+function extrairRg(p: any): string {
+  if (!p) return "";
+  const bruto =
+    p.rg ?? p.RG ?? p.numero_rg ?? p.rg_numero ?? p.documento_rg ??
+    p.identidade ?? p.numero_identidade ?? p.registro_geral ?? null;
+  if (bruto === null || bruto === undefined) return "";
+  if (typeof bruto === "object") {
+    return String(bruto.numero ?? bruto.number ?? bruto.valor ?? "").trim();
+  }
+  return String(bruto).trim();
+}
+
 interface DecisaoAcesso {
   permitido: boolean;
   papel: string;
@@ -193,6 +210,45 @@ async function timeDoCorretorNoCvcrm(idcorretor: string): Promise<string | null>
     console.log("[cv-crm-lookup][autorizacao] falha ao consultar time no CVCRM:", (e as Error)?.message ?? e);
   }
   return null;
+}
+
+/**
+ * Gerente do time de um corretor. O time (idtime) vem da conta do corretor no
+ * simulador e, se ele não tiver conta ou estiver sem time, direto do CVCRM; o
+ * gerente é quem do mesmo time acompanha o time (simulacoes.ver_do_time, sem
+ * ver_todas nem gerenciar_todas), a mesma regra de gerente_do_corretor().
+ * Devolve os nomes separados por vírgula, ou "" se não achar. Nunca lança: o
+ * gerente é um preenchimento de conveniência e não pode derrubar a consulta.
+ */
+async function gerenteDoTimeDoCorretor(idcorretor: string | null, contaId: string | null): Promise<string> {
+  if (!idcorretor) return "";
+  try {
+    const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    const { data: perfil } = await admin
+      .from("profiles").select("cvcrm_idtime")
+      .eq("cvcrm_corretor_id", idcorretor).maybeSingle();
+    const time = perfil?.cvcrm_idtime != null ? String(perfil.cvcrm_idtime) : await timeDoCorretorNoCvcrm(idcorretor);
+    if (!time) return "";
+
+    const { data: candidatos } = await admin
+      .from("profiles").select("user_id, full_name")
+      .eq("cvcrm_idtime", time);
+    const tem = async (uid: string, permissao: string) => {
+      const { data } = await admin.rpc("has_permission", { _user_id: uid, _permissao: permissao });
+      return data === true;
+    };
+    const nomes: string[] = [];
+    for (const g of candidatos ?? []) {
+      if (g.user_id === contaId || !g.full_name) continue;
+      if (!(await tem(g.user_id, "simulacoes.ver_do_time"))) continue;
+      if ((await tem(g.user_id, "simulacoes.ver_todas")) || (await tem(g.user_id, "simulacoes.gerenciar_todas"))) continue;
+      nomes.push(String(g.full_name));
+    }
+    return nomes.sort((a, b) => a.localeCompare(b, "pt-BR")).join(", ");
+  } catch (e) {
+    console.log("[cv-crm-lookup] falha ao descobrir o gerente do time:", (e as Error)?.message ?? e);
+    return "";
+  }
 }
 
 /**
@@ -351,6 +407,8 @@ serve(async (req) => {
     }
 
     const c = pre.cliente ?? {};
+    // Só os nomes dos campos (sem valores), para confirmar de onde vem o RG.
+    console.log("[cv-crm-lookup] campos do cliente:", Object.keys(c).join(","), "| rg encontrado:", extrairRg(c) !== "");
     const rendaTotal     = parseFloat(String(pre.renda_total             ?? "0")) || 0;
     const rendaPrincipal = parseFloat(String(pre.renda_cliente_principal ?? "0")) || 0;
     const rendaAssociado = Math.max(0, rendaTotal - rendaPrincipal);
@@ -363,10 +421,24 @@ serve(async (req) => {
 
     const ecPrincipal = EC[Number(c.estado_civil)] ?? "";
 
+    // Conta do corretor dono do pré-cadastro no simulador (se houver), para a
+    // simulação ficar vinculada a ele e aparecer no Meus registros dele.
+    let corretorUserId: string | null = null;
+    if (decisao.corretorPreCadastro) {
+      const { data: contaCorretor } = await supabaseClient
+        .from("profiles").select("user_id")
+        .eq("cvcrm_corretor_id", decisao.corretorPreCadastro).maybeSingle();
+      corretorUserId = contaCorretor?.user_id ?? null;
+    }
+    // Gerente do time do corretor, para vincular na simulação mesmo quando o
+    // corretor não tem conta no simulador.
+    const gerenteDoTime = await gerenteDoTimeDoCorretor(decisao.corretorPreCadastro, corretorUserId);
+
     const resultado = {
       cliente: {
         nome:         c.nome      ?? "",
         documento:    c.documento ?? "",
+        rg:           extrairRg(c),
         telefone:     c.telefone  ?? "",
         email:        c.email     ?? "",
         data_nasc:    c.data_nasc ?? "",
@@ -376,6 +448,7 @@ serve(async (req) => {
       associados: (pre.associados ?? []).map((a: any) => ({
         nome:            a.nome            ?? "",
         documento:       a.documento       ?? "",
+        rg:              extrairRg(a),
         telefone:        a.telefone        ?? "",
         email:           a.email           ?? "",
         data_nasc:       a.data_nasc       ?? "",
@@ -388,6 +461,7 @@ serve(async (req) => {
         valor_aprovado:      pre.valor_aprovado      ?? "0",
         valor_subsidio:      pre.valor_subsidio      ?? "0",
         valor_fgts:          pre.valor_fgts          ?? "0",
+        valor_ato:           pre.valor_ato           ?? "0",
         valor_prestacao:     pre.valor_prestacao     ?? "0",
         prazo_financiamento: pre.prazo_financiamento ?? "0",
         renda_total:         rendaTotal,
@@ -396,6 +470,8 @@ serve(async (req) => {
         imobiliaria_name: pre.imobiliaria?.nome            ?? "",
         corretor_name:    pre.corretor?.nome               ?? "",
         corretor_email:   pre.corretor?.email              ?? "",
+        corretor_user_id: corretorUserId,
+        manager_name:     gerenteDoTime,
         cca_company_name: pre.empresa_correspondente?.nome ?? "",
       },
       empreendimento_nome: pre.empreendimento?.nome ?? "",

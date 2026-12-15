@@ -9,6 +9,7 @@ import type {
   WizardStep
 } from '@/types/proposal';
 import type { ProSolutoFlowRow } from '@/lib/proSolutoCalculations';
+import { etapasDoTipo, tipoDaSimulacao } from '@/lib/tiposDeVenda';
 
 // Generate unique ID
 function generateId(): string {
@@ -218,17 +219,23 @@ export function ProposalProvider({ children }: { children: ReactNode }) {
     dispatch({ type: 'SET_STEP', payload: step });
   };
 
+  // As etapas dependem do tipo de venda: a Venda Direta não tem Carta de Aprovação.
+  const etapasAtivas = () =>
+    etapasDoTipo(tipoDaSimulacao(state.proposal.simulation_params), stepOrder);
+
   const nextStep = () => {
-    const currentIndex = stepOrder.indexOf(state.currentStep);
-    if (currentIndex < stepOrder.length - 1) {
-      dispatch({ type: 'SET_STEP', payload: stepOrder[currentIndex + 1] });
+    const etapas = etapasAtivas();
+    const currentIndex = etapas.indexOf(state.currentStep);
+    if (currentIndex < etapas.length - 1) {
+      dispatch({ type: 'SET_STEP', payload: etapas[currentIndex + 1] });
     }
   };
 
   const prevStep = () => {
-    const currentIndex = stepOrder.indexOf(state.currentStep);
+    const etapas = etapasAtivas();
+    const currentIndex = etapas.indexOf(state.currentStep);
     if (currentIndex > 0) {
-      dispatch({ type: 'SET_STEP', payload: stepOrder[currentIndex - 1] });
+      dispatch({ type: 'SET_STEP', payload: etapas[currentIndex - 1] });
     }
   };
 

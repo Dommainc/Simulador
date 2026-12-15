@@ -1,0 +1,618 @@
+{
+  "imob_ate_5 | ato abaixo do mínimo": {
+    "dommaValue": 1500,
+    "commissionsToDistribute": 16544,
+    "anticipations": {
+      "imobiliaria": 0,
+      "viabilizador": 0
+    },
+    "finalCommissions": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 1760
+    },
+    "totalPayments": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 1760
+    }
+  },
+  "imob_ate_5 | ato igual ao mínimo": {
+    "dommaValue": 2000,
+    "commissionsToDistribute": 16544,
+    "anticipations": {
+      "imobiliaria": 0,
+      "viabilizador": 0
+    },
+    "finalCommissions": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 1760
+    },
+    "totalPayments": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 1760
+    }
+  },
+  "imob_ate_5 | ato pequeno, nenhum teto": {
+    "dommaValue": 2000,
+    "commissionsToDistribute": 16544,
+    "anticipations": {
+      "imobiliaria": 450,
+      "viabilizador": 50
+    },
+    "finalCommissions": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 1760
+    },
+    "totalPayments": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 1760
+    }
+  },
+  "imob_ate_5 | primário no teto (house)": {
+    "dommaValue": 2000,
+    "commissionsToDistribute": 16544,
+    "anticipations": {
+      "imobiliaria": 9000,
+      "viabilizador": 1000
+    },
+    "finalCommissions": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 1760
+    },
+    "totalPayments": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 1760
+    }
+  },
+  "imob_ate_5 | primário no teto (imob)": {
+    "dommaValue": 2000,
+    "commissionsToDistribute": 16544,
+    "anticipations": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 1716
+    },
+    "finalCommissions": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 1760
+    },
+    "totalPayments": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 1760
+    }
+  },
+  "imob_ate_5 | ato cobre todas as comissões": {
+    "dommaValue": 23456,
+    "commissionsToDistribute": 16544,
+    "anticipations": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 1760
+    },
+    "finalCommissions": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 1760
+    },
+    "totalPayments": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 1760
+    }
+  },
+  "imob_ate_5 | valores quebrados": {
+    "dommaValue": 2000,
+    "commissionsToDistribute": 13519.753040000001,
+    "anticipations": {
+      "imobiliaria": 4799.997,
+      "viabilizador": 533.333
+    },
+    "finalCommissions": {
+      "imobiliaria": 12081.481440000001,
+      "viabilizador": 1438.2716
+    },
+    "totalPayments": {
+      "imobiliaria": 12081.481440000001,
+      "viabilizador": 1438.2716
+    }
+  },
+  "imob_ate_10 | ato abaixo do mínimo": {
+    "dommaValue": 1500,
+    "commissionsToDistribute": 16896,
+    "anticipations": {
+      "imobiliaria": 0,
+      "viabilizador": 0
+    },
+    "finalCommissions": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 2112
+    },
+    "totalPayments": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 2112
+    }
+  },
+  "imob_ate_10 | ato igual ao mínimo": {
+    "dommaValue": 2000,
+    "commissionsToDistribute": 16896,
+    "anticipations": {
+      "imobiliaria": 0,
+      "viabilizador": 0
+    },
+    "finalCommissions": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 2112
+    },
+    "totalPayments": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 2112
+    }
+  },
+  "imob_ate_10 | ato pequeno, nenhum teto": {
+    "dommaValue": 2000,
+    "commissionsToDistribute": 16896,
+    "anticipations": {
+      "imobiliaria": 450,
+      "viabilizador": 50
+    },
+    "finalCommissions": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 2112
+    },
+    "totalPayments": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 2112
+    }
+  },
+  "imob_ate_10 | primário no teto (house)": {
+    "dommaValue": 2000,
+    "commissionsToDistribute": 16896,
+    "anticipations": {
+      "imobiliaria": 9000,
+      "viabilizador": 1000
+    },
+    "finalCommissions": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 2112
+    },
+    "totalPayments": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 2112
+    }
+  },
+  "imob_ate_10 | primário no teto (imob)": {
+    "dommaValue": 2000,
+    "commissionsToDistribute": 16896,
+    "anticipations": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 1716
+    },
+    "finalCommissions": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 2112
+    },
+    "totalPayments": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 2112
+    }
+  },
+  "imob_ate_10 | ato cobre todas as comissões": {
+    "dommaValue": 23104,
+    "commissionsToDistribute": 16896,
+    "anticipations": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 2112
+    },
+    "finalCommissions": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 2112
+    },
+    "totalPayments": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 2112
+    }
+  },
+  "imob_ate_10 | valores quebrados": {
+    "dommaValue": 2000,
+    "commissionsToDistribute": 13807.407360000001,
+    "anticipations": {
+      "imobiliaria": 4799.997,
+      "viabilizador": 533.333
+    },
+    "finalCommissions": {
+      "imobiliaria": 12081.481440000001,
+      "viabilizador": 1725.9259200000001
+    },
+    "totalPayments": {
+      "imobiliaria": 12081.481440000001,
+      "viabilizador": 1725.9259200000001
+    }
+  },
+  "imob_mais_10 | ato abaixo do mínimo": {
+    "dommaValue": 1500,
+    "commissionsToDistribute": 17248,
+    "anticipations": {
+      "imobiliaria": 0,
+      "viabilizador": 0
+    },
+    "finalCommissions": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 2464
+    },
+    "totalPayments": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 2464
+    }
+  },
+  "imob_mais_10 | ato igual ao mínimo": {
+    "dommaValue": 2000,
+    "commissionsToDistribute": 17248,
+    "anticipations": {
+      "imobiliaria": 0,
+      "viabilizador": 0
+    },
+    "finalCommissions": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 2464
+    },
+    "totalPayments": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 2464
+    }
+  },
+  "imob_mais_10 | ato pequeno, nenhum teto": {
+    "dommaValue": 2000,
+    "commissionsToDistribute": 17248,
+    "anticipations": {
+      "imobiliaria": 450,
+      "viabilizador": 50
+    },
+    "finalCommissions": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 2464
+    },
+    "totalPayments": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 2464
+    }
+  },
+  "imob_mais_10 | primário no teto (house)": {
+    "dommaValue": 2000,
+    "commissionsToDistribute": 17248,
+    "anticipations": {
+      "imobiliaria": 9000,
+      "viabilizador": 1000
+    },
+    "finalCommissions": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 2464
+    },
+    "totalPayments": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 2464
+    }
+  },
+  "imob_mais_10 | primário no teto (imob)": {
+    "dommaValue": 2000,
+    "commissionsToDistribute": 17248,
+    "anticipations": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 1716
+    },
+    "finalCommissions": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 2464
+    },
+    "totalPayments": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 2464
+    }
+  },
+  "imob_mais_10 | ato cobre todas as comissões": {
+    "dommaValue": 22752,
+    "commissionsToDistribute": 17248,
+    "anticipations": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 2464
+    },
+    "finalCommissions": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 2464
+    },
+    "totalPayments": {
+      "imobiliaria": 14784.000000000002,
+      "viabilizador": 2464
+    }
+  },
+  "imob_mais_10 | valores quebrados": {
+    "dommaValue": 2000,
+    "commissionsToDistribute": 14095.06168,
+    "anticipations": {
+      "imobiliaria": 4799.997,
+      "viabilizador": 533.333
+    },
+    "finalCommissions": {
+      "imobiliaria": 12081.481440000001,
+      "viabilizador": 2013.58024
+    },
+    "totalPayments": {
+      "imobiliaria": 12081.481440000001,
+      "viabilizador": 2013.58024
+    }
+  },
+  "house_novo | ato abaixo do mínimo": {
+    "dommaValue": 1500,
+    "commissionsToDistribute": 13904,
+    "anticipations": {
+      "corretor": 0,
+      "gerente": 0
+    },
+    "finalCommissions": {
+      "corretor": 8096,
+      "gerente": 2816,
+      "diretor": 1936,
+      "diretorVendas": 1056
+    },
+    "totalPayments": {
+      "corretor": 8096,
+      "gerente": 2816,
+      "diretor": 1936,
+      "diretorVendas": 1056
+    }
+  },
+  "house_novo | ato igual ao mínimo": {
+    "dommaValue": 2000,
+    "commissionsToDistribute": 13904,
+    "anticipations": {
+      "corretor": 0,
+      "gerente": 0
+    },
+    "finalCommissions": {
+      "corretor": 8096,
+      "gerente": 2816,
+      "diretor": 1936,
+      "diretorVendas": 1056
+    },
+    "totalPayments": {
+      "corretor": 8096,
+      "gerente": 2816,
+      "diretor": 1936,
+      "diretorVendas": 1056
+    }
+  },
+  "house_novo | ato pequeno, nenhum teto": {
+    "dommaValue": 2000,
+    "commissionsToDistribute": 13904,
+    "anticipations": {
+      "corretor": 450,
+      "gerente": 50
+    },
+    "finalCommissions": {
+      "corretor": 8096,
+      "gerente": 2816,
+      "diretor": 1936,
+      "diretorVendas": 1056
+    },
+    "totalPayments": {
+      "corretor": 8096,
+      "gerente": 2816,
+      "diretor": 1936,
+      "diretorVendas": 1056
+    }
+  },
+  "house_novo | primário no teto (house)": {
+    "dommaValue": 2000,
+    "commissionsToDistribute": 13904,
+    "anticipations": {
+      "corretor": 8096,
+      "gerente": 1904
+    },
+    "finalCommissions": {
+      "corretor": 8096,
+      "gerente": 2816,
+      "diretor": 1936,
+      "diretorVendas": 1056
+    },
+    "totalPayments": {
+      "corretor": 8096,
+      "gerente": 2816,
+      "diretor": 1936,
+      "diretorVendas": 1056
+    }
+  },
+  "house_novo | primário no teto (imob)": {
+    "dommaValue": 7588,
+    "commissionsToDistribute": 13904,
+    "anticipations": {
+      "corretor": 8096,
+      "gerente": 2816
+    },
+    "finalCommissions": {
+      "corretor": 8096,
+      "gerente": 2816,
+      "diretor": 1936,
+      "diretorVendas": 1056
+    },
+    "totalPayments": {
+      "corretor": 8096,
+      "gerente": 2816,
+      "diretor": 1936,
+      "diretorVendas": 1056
+    }
+  },
+  "house_novo | ato cobre todas as comissões": {
+    "dommaValue": 29088,
+    "commissionsToDistribute": 13904,
+    "anticipations": {
+      "corretor": 8096,
+      "gerente": 2816
+    },
+    "finalCommissions": {
+      "corretor": 8096,
+      "gerente": 2816,
+      "diretor": 1936,
+      "diretorVendas": 1056
+    },
+    "totalPayments": {
+      "corretor": 8096,
+      "gerente": 2816,
+      "diretor": 1936,
+      "diretorVendas": 1056
+    }
+  },
+  "house_novo | valores quebrados": {
+    "dommaValue": 2000,
+    "commissionsToDistribute": 11362.34564,
+    "anticipations": {
+      "corretor": 4799.997,
+      "gerente": 533.333
+    },
+    "finalCommissions": {
+      "corretor": 6616.04936,
+      "gerente": 2301.2345600000003,
+      "diretor": 1582.0987599999999,
+      "diretorVendas": 862.9629600000001
+    },
+    "totalPayments": {
+      "corretor": 6616.04936,
+      "gerente": 2301.2345600000003,
+      "diretor": 1582.0987599999999,
+      "diretorVendas": 862.9629600000001
+    }
+  },
+  "house_antigo | ato abaixo do mínimo": {
+    "dommaValue": 1500,
+    "commissionsToDistribute": 14608,
+    "anticipations": {
+      "corretor": 0,
+      "gerente": 0
+    },
+    "finalCommissions": {
+      "corretor": 8800,
+      "gerente": 2816,
+      "diretor": 1936,
+      "diretorVendas": 1056
+    },
+    "totalPayments": {
+      "corretor": 8800,
+      "gerente": 2816,
+      "diretor": 1936,
+      "diretorVendas": 1056
+    }
+  },
+  "house_antigo | ato igual ao mínimo": {
+    "dommaValue": 2000,
+    "commissionsToDistribute": 14608,
+    "anticipations": {
+      "corretor": 0,
+      "gerente": 0
+    },
+    "finalCommissions": {
+      "corretor": 8800,
+      "gerente": 2816,
+      "diretor": 1936,
+      "diretorVendas": 1056
+    },
+    "totalPayments": {
+      "corretor": 8800,
+      "gerente": 2816,
+      "diretor": 1936,
+      "diretorVendas": 1056
+    }
+  },
+  "house_antigo | ato pequeno, nenhum teto": {
+    "dommaValue": 2000,
+    "commissionsToDistribute": 14608,
+    "anticipations": {
+      "corretor": 450,
+      "gerente": 50
+    },
+    "finalCommissions": {
+      "corretor": 8800,
+      "gerente": 2816,
+      "diretor": 1936,
+      "diretorVendas": 1056
+    },
+    "totalPayments": {
+      "corretor": 8800,
+      "gerente": 2816,
+      "diretor": 1936,
+      "diretorVendas": 1056
+    }
+  },
+  "house_antigo | primário no teto (house)": {
+    "dommaValue": 2000,
+    "commissionsToDistribute": 14608,
+    "anticipations": {
+      "corretor": 8800,
+      "gerente": 1200
+    },
+    "finalCommissions": {
+      "corretor": 8800,
+      "gerente": 2816,
+      "diretor": 1936,
+      "diretorVendas": 1056
+    },
+    "totalPayments": {
+      "corretor": 8800,
+      "gerente": 2816,
+      "diretor": 1936,
+      "diretorVendas": 1056
+    }
+  },
+  "house_antigo | primário no teto (imob)": {
+    "dommaValue": 6884,
+    "commissionsToDistribute": 14608,
+    "anticipations": {
+      "corretor": 8800,
+      "gerente": 2816
+    },
+    "finalCommissions": {
+      "corretor": 8800,
+      "gerente": 2816,
+      "diretor": 1936,
+      "diretorVendas": 1056
+    },
+    "totalPayments": {
+      "corretor": 8800,
+      "gerente": 2816,
+      "diretor": 1936,
+      "diretorVendas": 1056
+    }
+  },
+  "house_antigo | ato cobre todas as comissões": {
+    "dommaValue": 28384,
+    "commissionsToDistribute": 14608,
+    "anticipations": {
+      "corretor": 8800,
+      "gerente": 2816
+    },
+    "finalCommissions": {
+      "corretor": 8800,
+      "gerente": 2816,
+      "diretor": 1936,
+      "diretorVendas": 1056
+    },
+    "totalPayments": {
+      "corretor": 8800,
+      "gerente": 2816,
+      "diretor": 1936,
+      "diretorVendas": 1056
+    }
+  },
+  "house_antigo | valores quebrados": {
+    "dommaValue": 2000,
+    "commissionsToDistribute": 11937.654280000002,
+    "anticipations": {
+      "corretor": 4799.997,
+      "gerente": 533.333
+    },
+    "finalCommissions": {
+      "corretor": 7191.358,
+      "gerente": 2301.2345600000003,
+      "diretor": 1582.0987599999999,
+      "diretorVendas": 862.9629600000001
+    },
+    "totalPayments": {
+      "corretor": 7191.358,
+      "gerente": 2301.2345600000003,
+      "diretor": 1582.0987599999999,
+      "diretorVendas": 862.9629600000001
+    }
+  }
+}

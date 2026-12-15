@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { useProposal } from '@/contexts/ProposalContext';
+import { tipoDaSimulacao } from '@/lib/tiposDeVenda';
 import { useCVCRMLock } from '@/contexts/CVCRMLockContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -194,6 +195,8 @@ export function ClientsStep() {
         client: {
           ...state.proposal.clients[0],
           ...resultado.clientePrincipal,
+          // Sem RG no pré-cadastro, mantém o que já foi digitado.
+          rg: resultado.clientePrincipal.rg || state.proposal.clients[0]?.rg || '',
           estado_civil: sanitizeEstadoCivil(resultado.clientePrincipal.estado_civil || ''),
           isMainProponent: true,
         },
@@ -213,7 +216,7 @@ export function ClientsStep() {
         payload: {
           full_name:      assoc.full_name      || '',
           cpf:            assoc.cpf            || '',
-          rg:             '',
+          rg:             assoc.rg             || '',
           phone:          assoc.phone          || '',
           email:          assoc.email          || '',
           birth_date:     assoc.birth_date     || '',
@@ -249,24 +252,38 @@ export function ClientsStep() {
         ...state.proposal.intermediary,
         imobiliaria_name: inter.imobiliaria_name,
         corretor_name:    inter.corretor_name,
+        corretor_user_id: inter.corretor_user_id,
+        // Gerente do time do corretor, lido do CV pela função de servidor. Sem ele, mantém o que já estava.
+        manager_name:     inter.manager_name?.trim() || state.proposal.intermediary.manager_name,
         cca_company_id:   ccaId,
         cca_company_name: ccaNome,
       },
     });
 
-    // 5. Preencher carta de aprovação com dados financeiros
+    // 5. Preencher carta de aprovação com dados financeiros.
+    // Venda Direta não tem financiamento: a carta fica zerada e o que vale do CV é o ato.
     const fin = resultado.financeiro;
-    dispatch({
-      type: 'UPDATE_APPROVAL_LETTER',
-      payload: {
-        ...state.proposal.approval_letter,
-        approved_value:    fin.valor_aprovado,
-        financed_value:    fin.valor_aprovado,
-        subsidy:           fin.valor_subsidio,
-        fgts:              fin.valor_fgts,
-        first_installment: fin.valor_prestacao,
-      },
-    });
+    const ehDireta = tipoDaSimulacao(state.proposal.simulation_params) === 'direta';
+    const atoDoCv = ehDireta && (fin.valor_ato ?? 0) > 0 ? fin.valor_ato : undefined;
+    // Os dispatches de parâmetros abaixo partem do mesmo estado: o ato entra em todos.
+    const paramsBase = {
+      ...state.proposal.simulation_params,
+      ...(atoDoCv !== undefined ? { entry_ato: atoDoCv } : {}),
+    };
+    let paramsGravados = false;
+    if (!ehDireta) {
+      dispatch({
+        type: 'UPDATE_APPROVAL_LETTER',
+        payload: {
+          ...state.proposal.approval_letter,
+          approved_value:    fin.valor_aprovado,
+          financed_value:    fin.valor_aprovado,
+          subsidy:           fin.valor_subsidio,
+          fgts:              fin.valor_fgts,
+          first_installment: fin.valor_prestacao,
+        },
+      });
+    }
 
     // 6. Buscar UUID do empreendimento pelo nome e preencher imóvel
     const empNome = resultado.empreendimento_nome;
@@ -280,6 +297,8 @@ export function ClientsStep() {
 
       if (empData) {
         const empCompleto = empreendimentos.find(e => e.id === empData.id);
+        // Se o pré-cadastro trouxe outro empreendimento, os ids do CV da unidade anterior deixam de valer.
+        const trocouEmpreendimento = empData.id !== state.proposal.property.empreendimento_id;
         dispatch({
           type: 'UPDATE_PROPERTY',
           payload: {
@@ -287,16 +306,18 @@ export function ClientsStep() {
             empreendimento_id:   empData.id,
             empreendimento_name: empData.name,
             appraisal_value:     fin.valor_avaliacao > 0 ? fin.valor_avaliacao : state.proposal.property.appraisal_value,
+            ...(trocouEmpreendimento ? { cv_idempreendimento: undefined, cv_idunidade: undefined } : {}),
           },
         });
         if (empCompleto) {
           dispatch({
             type: 'UPDATE_SIMULATION_PARAMS',
             payload: {
-              ...state.proposal.simulation_params,
+              ...paramsBase,
               construction_months: empCompleto.constructionMonths,
             },
           });
+          paramsGravados = true;
         }
       }
     } else if (fin.valor_avaliacao > 0) {
@@ -309,13 +330,18 @@ export function ClientsStep() {
       });
     }
 
+    // Ato do CV na Venda Direta (o campo continua editável no simulador).
+    if (atoDoCv !== undefined && !paramsGravados) {
+      dispatch({ type: 'UPDATE_SIMULATION_PARAMS', payload: paramsBase });
+    }
+
     // Lock fields that were auto-filled
     const fieldsToLock: string[] = [
       'clients.0.full_name', 'clients.0.cpf', 'clients.0.phone',
       'clients.0.email', 'clients.0.birth_date', 'clients.0.estado_civil',
       'clients.0.monthly_income',
       'intermediary.imobiliaria_name', 'intermediary.corretor_name', 'intermediary.cca_company_id',
-      'approval.financed_value', 'approval.subsidy', 'approval.fgts', 'approval.first_installment',
+      ...(ehDireta ? [] : ['approval.financed_value', 'approval.subsidy', 'approval.fgts', 'approval.first_installment']),
     ];
     resultado.associados.forEach((_, i) => {
       ['full_name','cpf','phone','email','birth_date','estado_civil','monthly_income'].forEach(f => {
@@ -332,8 +358,8 @@ export function ClientsStep() {
     toast({
       title: "Dados preenchidos do CV CRM",
       description: temAssociado
-        ? `Cliente principal e ${resultado.associados.length} associado(s) adicionados automaticamente. Preencha manualmente: RG e CEP (o endereço e o bairro vêm do CEP).`
-        : "Dados do cliente preenchidos. Preencha manualmente: RG e CEP (o endereço e o bairro vêm do CEP).",
+        ? `Cliente principal e ${resultado.associados.length} associado(s) adicionados automaticamente. Preencha manualmente: CEP (o endereço e o bairro vêm do CEP) e o RG, se não vier do pré-cadastro.`
+        : "Dados do cliente preenchidos. Preencha manualmente: CEP (o endereço e o bairro vêm do CEP) e o RG, se não vier do pré-cadastro.",
     });
   };
 

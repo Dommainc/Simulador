@@ -1,0 +1,5 @@
+# Sessão do login no Sienge: vale como senha, nunca commitar.
+.sessao.json
+.env
+!.env.example
+node_modules/

@@ -33,6 +33,12 @@ const etapa8 = migration('20260923_edicao_simulacao_aprovada.sql');
 const etapa9 = migration('20261007_permissao_ver_historico.sql');
 const etapa10 = migration('20261023c_historico_detalhado.sql');
 const etapa11 = migration('20261027201745_cancelar_simulacao_aprovada.sql');
+const etapa12 = migration('20261126_reservas_cv_permissoes.sql');
+const etapa13 = migration('20261127_conferencia_cv.sql');
+const etapa14 = migration('20261201_comissoes_permissoes.sql');
+const moduloComissoes = migration('20261201b_comissoes_modulo.sql');
+const etapa15 = migration('20261201c_conferencia_cv_pedidos.sql');
+const etapa16 = migration('20261201d_conferencia_cv_config.sql');
 
 function chavesDoCatalogo(sql: string): string[] {
   const chaves: string[] = [];
@@ -65,6 +71,11 @@ describe('catálogo de permissões', () => {
       ...chavesDoCatalogo(etapa1), ...chavesDoCatalogo(etapa2), ...chavesDoCatalogo(etapa3), ...chavesDoCatalogo(etapa5), ...chavesDoCatalogo(etapa8), ...chavesDoCatalogo(etapa9),
       ...chavesDoCatalogo(etapa10),
       ...chavesDoCatalogo(etapa11),
+      ...chavesDoCatalogo(etapa12),
+      ...chavesDoCatalogo(etapa13),
+      ...chavesDoCatalogo(etapa14),
+      ...chavesDoCatalogo(etapa15),
+      ...chavesDoCatalogo(etapa16),
     ]);
     const removidas = new Set(chavesRemovidasDoCatalogo(etapa7));
     const doBanco = [...adicionadas].filter((c) => !removidas.has(c)).sort();
@@ -523,5 +534,59 @@ describe('simulação aprovada não pode ser editada por quem não tem permissã
     expect(wizard).toContain('<fieldset disabled');
     expect(wizard).toContain('somenteLeitura={somenteLeitura}');
     expect(resumo).toMatch(/if \(somenteLeitura\) \{[\s\S]{0,300}return;/);
+  });
+});
+
+describe('módulo de comissões — permissões e migrations', () => {
+  it('a migration é atômica e só o Corretor ganha o portal, com a trava desligada só durante a concessão', () => {
+    expect(etapa14).toMatch(/^BEGIN;$/m);
+    expect(etapa14).toMatch(/^COMMIT;$/m);
+    const concessao = etapa14.slice(etapa14.indexOf('DISABLE TRIGGER'), etapa14.indexOf('ENABLE TRIGGER trg_impede_alterar_perfil_fixo'));
+    expect(concessao).toContain("'comissoes.ver_proprias'");
+    expect(concessao).toContain("nome = 'Corretor'");
+    expect(concessao).not.toMatch(/comissoes\.(lancar|enviar|configurar)/);
+  });
+
+  it('Backoffice lança e envia, mas não configura regras nem dados bancários', () => {
+    const backoffice = etapa14.slice(etapa14.indexOf("-- Backoffice"), etapa14.indexOf("WHERE nome = 'Backoffice'"));
+    expect(backoffice).toContain("'comissoes.lancar'");
+    expect(backoffice).toContain("'comissoes.enviar'");
+    expect(backoffice).not.toContain("'comissoes.configurar'");
+  });
+
+  it('enviar e configurar são sensíveis; a aba Comissões do painel abre para a gestão, mas não para o portal do corretor', () => {
+    expect(PERMISSOES_SENSIVEIS).toContain('comissoes.enviar');
+    expect(PERMISSOES_SENSIVEIS).toContain('comissoes.configurar');
+    for (const p of ['comissoes.lancar', 'comissoes.enviar', 'comissoes.configurar'] as const) expect(PERMISSOES_DO_PAINEL).toContain(p);
+    expect(PERMISSOES_DO_PAINEL).not.toContain('comissoes.ver_proprias');
+    expect(podeAcessarPainel(pode('comissoes.lancar'))).toBe(true);
+    expect(podeAcessarPainel(pode('comissoes.ver_proprias'))).toBe(false);
+  });
+
+  it('as tabelas têm prefixo comissoes_ e o RLS pergunta permissões do módulo, nunca papel', () => {
+    for (const m of moduloComissoes.matchAll(/CREATE TABLE public\.(\w+)/g)) expect(m[1]).toMatch(/^comissoes_/);
+    const semComentarios = moduloComissoes.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');
+    expect(semComentarios).not.toMatch(/eh_admin|eh_autorizado|has_role/);
+    const policies = blocos(moduloComissoes, 'CREATE POLICY', ';');
+    expect(policies.length).toBeGreaterThan(15);
+    for (const p of policies) expect(p).toMatch(/comissoes_pode_ler\(\)|has_permission\(auth\.uid\(\), 'comissoes\./);
+  });
+
+  it('a trava de envio ao Sienge (sienge_titulo_*) só é inserida por quem envia, e nunca alterada ou apagada por ele', () => {
+    const [inserir] = blocos(moduloComissoes, 'CREATE POLICY "comissoes_configuracoes_envio_inserir"', ';');
+    expect(inserir).toContain('sienge_titulo_');
+    expect(inserir).toContain("'comissoes.enviar'");
+    const [alterar] = blocos(moduloComissoes, 'CREATE POLICY "comissoes_configuracoes_envio_alterar"', ';');
+    expect(alterar).not.toContain('sienge_titulo_');
+    expect(moduloComissoes).not.toMatch(/comissoes_configuracoes_envio_(apagar|excluir)/);
+  });
+
+  it('emitir, cancelar e marcar PDF exigem comissoes.lancar; salvar regra exige comissoes.configurar', () => {
+    for (const fn of ['comissoes_emitir_os', 'comissoes_cancelar_os', 'comissoes_marcar_pdf_salvo']) {
+      const [corpo] = blocos(moduloComissoes, `FUNCTION public.${fn}(`, '$$;');
+      expect(corpo).toContain("has_permission(auth.uid(), 'comissoes.lancar')");
+    }
+    const [salvar] = blocos(moduloComissoes, 'FUNCTION public.comissoes_salvar_regra(', '$$;');
+    expect(salvar).toContain("has_permission(auth.uid(), 'comissoes.configurar')");
   });
 });

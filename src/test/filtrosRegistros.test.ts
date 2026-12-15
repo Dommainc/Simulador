@@ -152,7 +152,7 @@ describe('tela Meus Registros', () => {
   const tela = readFileSync(join(process.cwd(), 'src/pages/MeusRegistros.tsx'), 'utf-8');
 
   it('usa o módulo de filtros e não tem mais a lógica antiga', () => {
-    expect(tela).toContain('filtrarRegistros(simulacoes, filtros');
+    expect(tela).toContain('filtrarRegistros(simulacoes, { ...filtros, busca }');
     expect(tela).not.toContain('setFilterEmp');
     expect(tela).not.toContain('filterEmp');
   });
@@ -163,7 +163,8 @@ describe('tela Meus Registros', () => {
   });
 
   it('há mensagem quando nada é encontrado', () => {
-    expect(tela).toContain('Nenhuma simulação encontrada com esses filtros.');
+    expect(tela).toContain('Nenhuma simulação encontrada');
+    expect(tela).toContain('Ajuste os filtros ou comece uma nova simulação.');
   });
 });
 
@@ -195,5 +196,17 @@ describe('painel administrativo — Simulações', () => {
 
   it('a imobiliária de cada simulação vem do campo intermediary, como em Meus Registros', () => {
     expect(tela).toContain('dados_completos?.intermediary?.imobiliaria_name');
+  });
+});
+
+describe('filtro Criado por', () => {
+  it('mostra só as simulações criadas pela pessoa escolhida', () => {
+    expect(ids({ criadoPor: 'u2' })).toEqual(['b', 'c']);
+    expect(ids({ criadoPor: 'u3' })).toEqual(['d']);
+  });
+
+  it('combina com os outros filtros por E e conta como filtro ativo', () => {
+    expect(ids({ criadoPor: 'u2', status: 'rejeitada' })).toEqual(['c']);
+    expect(contarFiltrosAtivos({ ...FILTROS_VAZIOS, criadoPor: 'u2' })).toBe(1);
   });
 });

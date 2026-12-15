@@ -40,3 +40,13 @@ supabase/.temp/
 
 .vercel
 .env*
+
+# Status local das assinaturas DocuSign (teste, sem banco)
+.docusign-local/
+
+# Reserva no CV: configuração e logs locais (podem conter dados de clientes)
+.cv-local/
+
+# Módulo de comissões: banco local de teste (OS, beneficiários com dados bancários, PDFs)
+.comissoes-local/
+.comissoes-teste/

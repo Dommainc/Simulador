@@ -14,6 +14,7 @@ import { Loader2, PlusCircle, Save, Building, Trash2, Zap, X, Plus, TrendingUp }
 import { getUserFriendlyError } from '@/lib/errorHandler';
 import { PixEmpreendimentoForm } from '@/components/admin/PixEmpreendimentoForm';
 import { LimiteParcelasEntradaForm } from '@/components/admin/LimiteParcelasEntradaForm';
+import { ReservaCvConfigForm } from '@/components/admin/ReservaCvConfigForm';
 
 interface DbEmpreendimento {
   id: string;
@@ -508,6 +509,7 @@ export default function AdminEmpreendimentos() {
               {selectedEmp && (
                 <LimiteParcelasEntradaForm empreendimento={selectedEmp} onSalvo={fetchEmpreendimentos} />
               )}
+              {selectedEmp && <ReservaCvConfigForm empreendimentoId={selectedEmp.id} />}
 
               {/* Toolbar */}
               <div className="flex justify-end gap-2 px-4 py-2 border-b bg-muted/30">

@@ -21,6 +21,12 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { getUserFriendlyError } from '@/lib/errorHandler';
 import { useAuth } from '@/contexts/AuthContext';
+import { useQuery } from '@tanstack/react-query';
+import { comissoesDisponivel } from '@/lib/comissoes/banco';
+import { useAcessoComissoes } from '@/lib/comissoes/acesso';
+import { podeGerirComissoes } from '@/lib/comissoes/permissoes';
+import { listarBeneficiarios } from '@/lib/comissoes/beneficiarios/repositorio';
+import { listarGerentesDoPainel, statusPagamento } from '@/lib/comissoes/beneficiarios/painel';
 import {
   Loader2, UserPlus, Trash2, KeyRound, ShieldBan, ShieldCheck,
   Users, UserCheck, UserX, Link2, Pencil, MailPlus,
@@ -45,6 +51,13 @@ interface CorretorRow {
 export default function AdminCorretores() {
   const { toast } = useToast();
   const { can } = useAuth();
+  const acessoComissoes = useAcessoComissoes();
+  const mostrarPagamento = comissoesDisponivel && podeGerirComissoes(acessoComissoes);
+  // Dados de pagamento (Pix e código do Sienge) vêm do cadastro de beneficiários, casados pelo id do CV.
+  const { data: beneficiarios } = useQuery({ queryKey: ['comissoes', 'beneficiarios'], queryFn: listarBeneficiarios, enabled: mostrarPagamento });
+  const beneficiarioPorCv = new Map((beneficiarios ?? []).filter((b) => b.tipo === 'corretor' && b.id_cv).map((b) => [b.id_cv as string, b]));
+  const beneficiarioGerentePorCv = new Map((beneficiarios ?? []).filter((b) => b.tipo === 'usuario' && b.id_cv).map((b) => [b.id_cv as string, b]));
+  const { data: gerentes } = useQuery({ queryKey: ['comissoes', 'gerentes-painel'], queryFn: listarGerentesDoPainel, enabled: mostrarPagamento });
 
   const [corretores, setCorretores] = useState<CorretorRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -540,6 +553,7 @@ export default function AdminCorretores() {
                 <TableHead className="font-semibold">Time (CVCRM)</TableHead>
                 <TableHead className="font-semibold">ID no CVCRM</TableHead>
                 <TableHead className="font-semibold">Simulações</TableHead>
+                {mostrarPagamento && <TableHead className="font-semibold">Pagamento (comissão)</TableHead>}
                 <TableHead className="font-semibold">Status</TableHead>
                 <TableHead className="font-semibold">Cadastro</TableHead>
                 <TableHead className="text-right font-semibold">Ações</TableHead>
@@ -548,7 +562,7 @@ export default function AdminCorretores() {
             <TableBody>
               {filtrados.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
+                  <TableCell colSpan={mostrarPagamento ? 9 : 8} className="text-center py-8 text-muted-foreground">
                     {temFiltroAtivo ? (
                       <div className="flex flex-col items-center gap-2">
                         <span>Nenhum corretor corresponde aos filtros.</span>
@@ -630,6 +644,18 @@ export default function AdminCorretores() {
                   <TableCell>
                     {corretor.simulacoes_count}
                   </TableCell>
+                  {mostrarPagamento && (
+                    <TableCell>
+                      {(() => {
+                        if (!corretor.cvcrm_corretor_id) return <Badge variant="outline" className="text-xs text-muted-foreground">Sem vínculo CV</Badge>;
+                        if (!beneficiarios) return <span className="text-xs text-muted-foreground">…</span>;
+                        const st = statusPagamento(beneficiarioPorCv.get(corretor.cvcrm_corretor_id));
+                        return st.pronto
+                          ? <Badge className="text-xs bg-emerald-100 text-emerald-700 border-0 hover:bg-emerald-100">Pronto para pagar</Badge>
+                          : <Badge variant="outline" className="text-xs text-amber-600 border-amber-500/50" title={`Falta: ${st.faltando.join(', ')}`}>Falta {st.faltando.join(' e ')}</Badge>;
+                      })()}
+                    </TableCell>
+                  )}
                   <TableCell>
                     {corretor.is_blocked ? (
                       <Badge variant="destructive" className="text-xs">Bloqueado</Badge>
@@ -694,6 +720,49 @@ export default function AdminCorretores() {
           </Table>
         </CardContent>
       </Card>
+
+      {/* Gerentes: a comissão de gerência é paga ao beneficiário de tipo "usuario", então o status sai dele, não do corretor */}
+      {mostrarPagamento && gerentes && gerentes.length > 0 && (
+        <Card className="mt-6">
+          <CardContent className="p-0">
+            <div className="border-b px-4 py-3">
+              <p className="font-semibold">Gerentes</p>
+              <p className="text-xs text-muted-foreground">
+                Gerentes da Gestão de Times do CV. Quem é corretor e gerente aparece nas duas listas, cada uma com o próprio cadastro de pagamento.
+              </p>
+            </div>
+            <Table>
+              <TableHeader>
+                <TableRow className="bg-muted/40">
+                  <TableHead className="font-semibold">Gerente</TableHead>
+                  <TableHead className="font-semibold">Time(s)</TableHead>
+                  <TableHead className="font-semibold">Pagamento (comissão)</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {gerentes.map((g) => (
+                  <TableRow key={g.id_cv} className="hover:bg-muted/30">
+                    <TableCell className="font-medium">{g.nome}</TableCell>
+                    <TableCell className="text-sm text-muted-foreground">{g.rotulo.replace(/^Gerente( · )?/, '') || '—'}</TableCell>
+                    <TableCell>
+                      {!beneficiarios ? (
+                        <span className="text-xs text-muted-foreground">…</span>
+                      ) : !beneficiarioGerentePorCv.get(g.id_cv) ? (
+                        <Badge variant="outline" className="text-xs text-amber-600 border-amber-500/50">Não cadastrado em Beneficiários</Badge>
+                      ) : (() => {
+                        const st = statusPagamento(beneficiarioGerentePorCv.get(g.id_cv));
+                        return st.pronto
+                          ? <Badge className="text-xs bg-emerald-100 text-emerald-700 border-0 hover:bg-emerald-100">Pronto para pagar</Badge>
+                          : <Badge variant="outline" className="text-xs text-amber-600 border-amber-500/50" title={`Falta: ${st.faltando.join(', ')}`}>Falta {st.faltando.join(' e ')}</Badge>;
+                      })()}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Editar cadastro */}
       <Dialog open={!!editTarget} onOpenChange={(open) => { if (!open && !salvandoEdicao) setEditTarget(null); }}>

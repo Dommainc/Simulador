@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { CabecalhoPagina } from '@/components/layout/shell/CabecalhoPagina';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
@@ -164,6 +165,8 @@ export default function GerenteMeuTime() {
         guarantorName: d.simulation_params?.guarantor_name || '',
         guarantorEmail: d.simulation_params?.guarantor_email || '',
         modalidade: d.simulation_params?.modalidade || '',
+        tipoVenda: d.simulation_params?.tipo_venda ?? 'normal',
+        pendencias: d.simulation_params?.pendencias_venda,
         simulationId: s.id,
       }, s.status === 'cancelada' || (s.status !== 'aprovada' && !can('simulacoes.gerenciar_todas')));
     } catch {
@@ -189,8 +192,8 @@ export default function GerenteMeuTime() {
 
   if (corretores.length === 0 && !isLoading) {
     return (
-      <div className="p-4 lg:p-6 space-y-4">
-        <h1 className="text-2xl font-bold">Meu Time</h1>
+      <div className="space-y-4 animate-fade-in">
+        <CabecalhoPagina sobretitulo="Equipe" titulo="Meu time" />
         <Card>
           <CardContent className="p-8 text-center">
             <Users className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
@@ -204,16 +207,12 @@ export default function GerenteMeuTime() {
 
   return (
     <>
-      <div className="p-4 lg:p-6 space-y-6">
-        {/* Header */}
-        <div>
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-2xl font-bold">Meu Time — {teamName}</h1>
-              <p className="text-muted-foreground">Acompanhe a performance dos seus corretores</p>
-            </div>
-          </div>
-        </div>
+      <div className="space-y-6 animate-fade-in">
+        <CabecalhoPagina
+          sobretitulo={teamName ? `Equipe · ${teamName}` : 'Equipe'}
+          titulo="Meu time"
+          descricao="Acompanhe a performance dos seus corretores."
+        />
 
         {/* Stats */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">

@@ -885,6 +885,7 @@ export type Database = {
           aprovado_em: string | null
           aprovado_por: string | null
           cliente_nome: string
+          corretor_user_id: string | null
           created_at: string
           dados_completos: Json | null
           empreendimento: string | null
@@ -902,6 +903,7 @@ export type Database = {
           aprovado_em?: string | null
           aprovado_por?: string | null
           cliente_nome: string
+          corretor_user_id?: string | null
           created_at?: string
           dados_completos?: Json | null
           empreendimento?: string | null
@@ -919,6 +921,7 @@ export type Database = {
           aprovado_em?: string | null
           aprovado_por?: string | null
           cliente_nome?: string
+          corretor_user_id?: string | null
           created_at?: string
           dados_completos?: Json | null
           empreendimento?: string | null

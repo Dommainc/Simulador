@@ -37,13 +37,13 @@ const IMOVEL: Campos = [
   ['empreendimento_name', 'Empreendimento'], ['block', 'Bloco'], ['unit', 'Unidade'],
   ['sale_value', 'Valor de venda', 'moeda'], ['appraisal_value', 'Valor de avaliação', 'moeda'], ['address', 'Endereço'],
 ];
-const IMOVEL_IGNORAR = ['empreendimento_id', '_fromMapa'];
+const IMOVEL_IGNORAR = ['empreendimento_id', '_fromMapa', 'cv_idempreendimento', 'cv_idunidade'];
 
 const INTERMEDIARIO: Campos = [
   ['imobiliaria_name', 'Imobiliária'], ['corretor_name', 'Corretor'], ['manager_name', 'Gerente'],
   ['coordinator_name', 'Coordenador'], ['cca_company_name', 'CCA'],
 ];
-const INTERMEDIARIO_IGNORAR = ['imobiliaria_id', 'corretor_id', 'cca_company_id'];
+const INTERMEDIARIO_IGNORAR = ['imobiliaria_id', 'corretor_id', 'corretor_user_id', 'cca_company_id'];
 
 const CARTA: Campos = [
   ['approved_value', 'Valor aprovado', 'moeda'], ['financed_value', 'Valor financiado', 'moeda'],
@@ -53,7 +53,8 @@ const CARTA: Campos = [
 ];
 
 const CONDICOES: Campos = [
-  ['modalidade', 'Modalidade'], ['simulation_start_date', 'Início do fluxo', 'data'],
+  ['modalidade', 'Modalidade'], ['tipo_venda', 'Tipo de venda'], ['pendencias_venda', 'Pendências da venda futura'],
+  ['simulation_start_date', 'Início do fluxo', 'data'],
   ['construction_months', 'Meses de obra', 'numero'], ['construction_rate', 'Taxa de obra', 'fracaoPercentual'],
   ['construction_start_month', 'Mês de início da taxa de obra', 'numero'], ['payment_day', 'Dia de vencimento', 'numero'],
   ['entry_ato', 'Entrada no ato', 'moeda'], ['discount', 'Desconto', 'moeda'],

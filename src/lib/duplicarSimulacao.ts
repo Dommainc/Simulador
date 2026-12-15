@@ -1,5 +1,6 @@
 import type { Client } from '@/types/proposal';
 import type { CVCRMResult } from '@/hooks/useCVCRMLookup';
+import { tipoDaSimulacao } from '@/lib/tiposDeVenda';
 
 /**
  * Cópia de uma simulação para abrir no simulador como simulação NOVA (sem id),
@@ -75,15 +76,19 @@ export function montarCopiaComPreCadastro(
     ...(inter.cca_company_name ? { cca_company_name: inter.cca_company_name, cca_company_id: ccaId ?? '' } : {}),
   };
 
+  // Venda Direta não tem financiamento: o pré-cadastro não preenche a carta de aprovação.
+  const direta = tipoDaSimulacao(dados.simulation_params) === 'direta';
   const fin = cv.financeiro;
-  dados.approval_letter = {
-    ...(dados.approval_letter ?? {}),
-    approved_value: fin.valor_aprovado,
-    financed_value: fin.valor_aprovado,
-    subsidy: fin.valor_subsidio,
-    fgts: fin.valor_fgts,
-    first_installment: fin.valor_prestacao,
-  };
+  if (!direta) {
+    dados.approval_letter = {
+      ...(dados.approval_letter ?? {}),
+      approved_value: fin.valor_aprovado,
+      financed_value: fin.valor_aprovado,
+      subsidy: fin.valor_subsidio,
+      fgts: fin.valor_fgts,
+      first_installment: fin.valor_prestacao,
+    };
+  }
 
   if (fin.valor_avaliacao > 0) {
     dados.property = { ...(dados.property ?? {}), appraisal_value: fin.valor_avaliacao };
@@ -94,7 +99,7 @@ export function montarCopiaComPreCadastro(
 
   const camposTravados = [
     'intermediary.imobiliaria_name', 'intermediary.corretor_name', 'intermediary.cca_company_id',
-    'approval.financed_value', 'approval.subsidy', 'approval.fgts', 'approval.first_installment',
+    ...(direta ? [] : ['approval.financed_value', 'approval.subsidy', 'approval.fgts', 'approval.first_installment']),
     ...dados.clients.flatMap((_: Client, i: number) => CAMPOS_CLIENTE_CV.map((f) => `clients.${i}.${f}`)),
   ];
   return { dados, camposTravados };

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useProposal } from '@/contexts/ProposalContext';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -14,13 +14,42 @@ import {
 import { Building, MapPin, Home, AlertTriangle, Lock } from 'lucide-react';
 import { formatCurrency } from '@/lib/calculations';
 import { useEmpreendimentoData } from '@/hooks/useEmpreendimentoData';
+import { useEmpreendimentos, useMapaDisponibilidade } from '@/hooks/useMapaDisponibilidade';
+import { idsCvDaUnidade } from '@/lib/reservaCvUnidade';
 
 const MAX_PROPERTY_VALUE = 500000;
+
+const normalizaNome = (s: string | null | undefined) => (s ?? '').trim().toLowerCase();
+const ordenaNatural = (lista: string[]) =>
+  [...new Set(lista.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
 
 export function PropertyStep() {
   const { state, dispatch } = useProposal();
   const { property } = state.proposal;
   const { empreendimentos } = useEmpreendimentoData();
+
+  // Blocos e unidades reais do mapa de disponibilidade (CV CRM), pelo mesmo nome do empreendimento.
+  const { data: mapasEmpreendimento = [] } = useEmpreendimentos();
+  const idMapa = useMemo(() => {
+    const alvo = normalizaNome(property.empreendimento_name);
+    if (!alvo) return null;
+    return mapasEmpreendimento.find((m) => normalizaNome(m.nome) === alvo)?.id_empreendimento ?? null;
+  }, [mapasEmpreendimento, property.empreendimento_name]);
+  const { data: mapa } = useMapaDisponibilidade(idMapa);
+  // Só aparecem para escolha as unidades disponíveis; blocos sem nenhuma disponível somem da lista.
+  const blocos = useMemo(() => ordenaNatural(
+    (mapa?.blocos ?? [])
+      .filter((b) => b.unidades.some((u) => u.status === 'disponivel'))
+      .map((b) => b.bloco),
+  ), [mapa]);
+  const unidadesDoBloco = useMemo(
+    () => ordenaNatural((mapa?.blocos ?? [])
+      .filter((b) => b.bloco === property.block)
+      .flatMap((b) => b.unidades.filter((u) => u.status === 'disponivel').map((u) => u.unidade))),
+    [mapa, property.block],
+  );
+  // Com o mapa carregado, bloco e unidade viram seleção; sem ele, continua texto livre.
+  const usaSelectDoMapa = blocos.length > 0;
 
   const updateField = (field: string, value: any) => {
     // Clamp property values
@@ -40,12 +69,15 @@ export function PropertyStep() {
     const selected = empreendimentos.find((e) => e.id === empreendimentoId);
     if (selected) {
       updateField('empreendimento_id', empreendimentoId);
+      // Outro empreendimento: os ids do CV da unidade anterior deixam de valer.
+      const trocou = selected.id !== property.empreendimento_id;
       dispatch({
         type: 'UPDATE_PROPERTY',
         payload: {
           ...property,
           empreendimento_id: empreendimentoId,
           empreendimento_name: selected.name,
+          ...(trocou ? { cv_idempreendimento: undefined, cv_idunidade: undefined } : {}),
         },
       });
       dispatch({
@@ -178,28 +210,82 @@ export function PropertyStep() {
                   Bloco / Torre <span className="text-destructive">*</span>
                   {fromMapa && <Lock className="h-3 w-3 text-muted-foreground ml-1" />}
                 </Label>
-                <Input
-                  id="block"
-                  value={property.block || ''}
-                  onChange={(e) => !fromMapa && updateField('block', e.target.value)}
-                  placeholder="Ex: Bloco A"
-                  readOnly={fromMapa}
-                  className={fromMapa ? 'bg-muted text-muted-foreground cursor-not-allowed' : ''}
-                />
+                {usaSelectDoMapa && !fromMapa ? (
+                  <Select
+                    value={property.block || ''}
+                    onValueChange={(v) => dispatch({
+                      type: 'UPDATE_PROPERTY',
+                      payload: { ...property, block: v, unit: '', cv_idunidade: undefined, cv_idempreendimento: undefined },
+                    })}
+                  >
+                    <SelectTrigger id="block" aria-label="Bloco / Torre">
+                      <SelectValue placeholder="Selecione o bloco" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {property.block && !blocos.includes(property.block) && (
+                        <SelectItem value={property.block}>{property.block}</SelectItem>
+                      )}
+                      {blocos.map((b) => (
+                        <SelectItem key={b} value={b}>{b}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <Input
+                    id="block"
+                    value={property.block || ''}
+                    onChange={(e) => !fromMapa && updateField('block', e.target.value)}
+                    placeholder="Ex: Bloco A"
+                    readOnly={fromMapa}
+                    className={fromMapa ? 'bg-muted text-muted-foreground cursor-not-allowed' : ''}
+                  />
+                )}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="unit" className="flex items-center gap-1">
                   Unidade / Apartamento <span className="text-destructive">*</span>
                   {fromMapa && <Lock className="h-3 w-3 text-muted-foreground ml-1" />}
                 </Label>
-                <Input
-                  id="unit"
-                  value={property.unit || ''}
-                  onChange={(e) => !fromMapa && updateField('unit', e.target.value)}
-                  placeholder="Ex: 101"
-                  readOnly={fromMapa}
-                  className={fromMapa ? 'bg-muted text-muted-foreground cursor-not-allowed' : ''}
-                />
+                {usaSelectDoMapa && !fromMapa ? (
+                  <Select
+                    value={property.unit || ''}
+                    disabled={!property.block}
+                    onValueChange={(v) => {
+                      // Guarda os ids da unidade no CV junto com o número: a reserva usa o id, não o nome.
+                      const ids = idsCvDaUnidade(mapa, idMapa, property.block, v);
+                      dispatch({
+                        type: 'UPDATE_PROPERTY',
+                        payload: {
+                          ...property,
+                          unit: v,
+                          cv_idempreendimento: ids?.cv_idempreendimento,
+                          cv_idunidade: ids?.cv_idunidade,
+                        },
+                      });
+                    }}
+                  >
+                    <SelectTrigger id="unit" aria-label="Unidade / Apartamento">
+                      <SelectValue placeholder={property.block ? 'Selecione a unidade' : 'Escolha o bloco primeiro'} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {property.unit && !unidadesDoBloco.includes(property.unit) && (
+                        <SelectItem value={property.unit}>{property.unit}</SelectItem>
+                      )}
+                      {unidadesDoBloco.map((u) => (
+                        <SelectItem key={u} value={u}>{u}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <Input
+                    id="unit"
+                    value={property.unit || ''}
+                    onChange={(e) => !fromMapa && updateField('unit', e.target.value)}
+                    placeholder="Ex: 101"
+                    readOnly={fromMapa}
+                    className={fromMapa ? 'bg-muted text-muted-foreground cursor-not-allowed' : ''}
+                  />
+                )}
               </div>
             </div>
             {fromMapa && (

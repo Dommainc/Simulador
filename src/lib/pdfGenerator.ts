@@ -6,6 +6,9 @@ import { ultimoMesComEntrada } from './parcelasEntrada';
 import type { DadosPix } from './pix';
 import { buscarPixDoEmpreendimento } from './pixEmpreendimento';
 import { simulacaoFoiCancelada } from './statusPdf';
+import { tipoDaSimulacao, type PendenciaVenda, type TipoVenda } from './tiposDeVenda';
+import { montarTermoVendaFutura } from './termoVendaFutura';
+import { clientesParaAssinar, marcadorAssinatura, marcadorTermo } from './marcadoresAssinatura';
 import seloAprovadoUrl from '@/assets/selo-aprovado.png';
 import logoWideUrl from '@/assets/pdf/logo-domma-horizontal.png';
 import logoSymbolUrl from '@/assets/pdf/logo-domma-simbolo.png';
@@ -57,6 +60,23 @@ export interface PdfData {
   approvalObservation?: string;
   /** PIX da SPE do empreendimento. Ausente: buscado ao gerar; null: sem PIX. */
   pix?: DadosPix | null;
+  /** Tipo de venda. Ausente: lido de simulation_params (prévia de Aprovações) ou Venda Normal. */
+  tipoVenda?: TipoVenda;
+  /** Pendências do cliente, só na Venda Futura (aparecem no termo de ciência). */
+  pendencias?: PendenciaVenda[];
+}
+
+type ParamsDoPdf = { tipo_venda?: TipoVenda; pendencias_venda?: PendenciaVenda[] } | undefined;
+
+/** A prévia de Aprovações entrega dados_completos crus: o tipo só existe em simulation_params. */
+export function tipoDoPdf(data: PdfData): TipoVenda {
+  const params = (data as { simulation_params?: ParamsDoPdf }).simulation_params;
+  return data.tipoVenda ?? tipoDaSimulacao(params);
+}
+
+export function pendenciasDoPdf(data: PdfData): PendenciaVenda[] {
+  const params = (data as { simulation_params?: ParamsDoPdf }).simulation_params;
+  return data.pendencias ?? params?.pendencias_venda ?? [];
 }
 
 // Unidade: pt (A4 = 595,28 x 841,89)
@@ -253,11 +273,13 @@ function bullet(doc: jsPDF, label: string, text: string, x: number, y: number, r
 // ════════════════════════════════════════
 function renderCover(doc: jsPDF, data: PdfData, a: Assets): { y: number; onCover: boolean } {
   const { clients, property, summary } = data;
+  const tipo = tipoDoPdf(data);
+  const direta = tipo === 'direta';
   pageChrome(doc, a, 216);
 
   txt(doc, 'b', 38.7, WHITE, 'Proposta', 39, 102);
   txt(doc, 'b', 38.7, WHITE, 'de compra', 39, 142);
-  txt(doc, 'r', 12, SUB_COVER, 'Simulação de Fluxo de Pagamento', 39, 165);
+  txt(doc, 'r', 12, SUB_COVER, direta ? 'Venda Direta — Simulação de Fluxo de Pagamento' : 'Simulação de Fluxo de Pagamento', 39, 165);
   // Data de emissão do documento (hoje, no fuso de Brasília). `simulationDate`
   // é a data de INÍCIO do fluxo, que o sistema define como o 1º dia do mês
   // seguinte — não é a data da proposta.
@@ -291,21 +313,22 @@ function renderCover(doc: jsPDF, data: PdfData, a: Assets): { y: number; onCover
   };
 
   const clientCard = (c: Client, title: string) => {
-    const rows = 4;
+    // E-mail tem largura própria: é longo e não pode invadir a coluna da renda.
+    const rows = 5;
     const h = 77 + (rows - 1) * 30;
     card(title, h);
     const r0 = y + 45;
-    const w1 = 128, w2 = 275;
+    const w1 = 128, w2 = 275, wTudo = 430;
     field('Nome Completo:', c.full_name || '—', CX[0], r0, w2);
     field('CPF:', formatCPF(c.cpf || ''), CX[2], r0, 150);
     field('RG:', c.rg || '—', CX[0], r0 + 30, w1);
     field('Data de Nascimento:', c.birth_date ? formatDate(c.birth_date) : '—', CX[1], r0 + 30, 140);
     field('Estado Civil:', c.estado_civil || '—', CX[2], r0 + 30, 150);
     field('Telefone:', c.phone || '—', CX[0], r0 + 60, w1);
-    field('E-mail:', c.email || '—', CX[1], r0 + 60, 140);
     field('Renda Mensal:', formatCurrency(c.monthly_income), CX[2], r0 + 60, 150);
-    field('CEP:', c.cep || '—', CX[0], r0 + 90, w1);
-    field('Endereço:', c.address || '—', CX[1], r0 + 90, 290);
+    field('E-mail:', c.email || '—', CX[0], r0 + 90, wTudo);
+    field('CEP:', c.cep || '—', CX[0], r0 + 120, w1);
+    field('Endereço:', c.address || '—', CX[1], r0 + 120, 290);
     y += h + 15;
   };
 
@@ -315,10 +338,10 @@ function renderCover(doc: jsPDF, data: PdfData, a: Assets): { y: number; onCover
   associates.forEach((as, i) => clientCard(as, `Dados do ${as.vinculo ? as.vinculo : `Associado ${i + 1}`}`));
 
   if (data.hasGuarantor && data.guarantorName) {
-    const h = 77;
+    const h = 107;
     card('Fiador', h);
     field('Nome:', data.guarantorName, CX[0], y + 45, 270);
-    field('E-mail:', data.guarantorEmail || '—', CX[2], y + 45, 150);
+    field('E-mail:', data.guarantorEmail || '—', CX[0], y + 75, 430);
     y += h + 15;
   }
 
@@ -331,7 +354,9 @@ function renderCover(doc: jsPDF, data: PdfData, a: Assets): { y: number; onCover
   field('Bloco / Unidade:', `${property.block || '—'} / ${property.unit || '—'}`, CX[1], y + 44, 140);
   // A prévia da tela de Aprovações entrega dados_completos como estão, sem
   // `modalidade` na raiz — nesse caso ela só existe dentro de simulation_params.
-  const modalidade = data.modalidade || (data as any).simulation_params?.modalidade || '';
+  const modalidadeBase = data.modalidade || (data as any).simulation_params?.modalidade || (direta ? 'Venda Direta' : '');
+  // Na Venda Futura o tipo aparece junto da modalidade; na Direta a modalidade já é "Venda Direta".
+  const modalidade = tipo === 'futura' ? `${modalidadeBase || '—'} · Venda Futura` : modalidadeBase;
   field('Modalidade:', modalidade || '—', CX[2], y + 44, 150);
   if (pix) {
     txt(doc, 'r', 8, GRAY, 'Favorecido (PIX):', CX[0], y + 74);
@@ -359,45 +384,59 @@ function renderCover(doc: jsPDF, data: PdfData, a: Assets): { y: number; onCover
   campoAjustado('CCA:', inter.cca_company_name || '—', CI[0], y + 74, 420);
   y += 106 + 15;
 
-  // Limites
-  card('Limites de Comprometimento', 76);
-  field('Renda Familiar:', formatCurrency(data.totalFamilyIncome || 0), CX[0], y + 44, 130);
-  field('Comprometimento:', `${data.commitmentPercentage || 30}% da renda`, CX[1], y + 44, 140);
-  field('Teto Mensal ideal:', formatCurrency(data.monthlyIncomeCeiling || 0), CX[2], y + 44, 150);
-  y += 76 + 15;
+  // Limites (a Venda Direta não tem análise de crédito, então não há teto de renda)
+  if (!direta) {
+    card('Limites de Comprometimento', 76);
+    field('Renda Familiar:', formatCurrency(data.totalFamilyIncome || 0), CX[0], y + 44, 130);
+    field('Comprometimento:', `${data.commitmentPercentage || 30}% da renda`, CX[1], y + 44, 140);
+    field('Teto Mensal ideal:', formatCurrency(data.monthlyIncomeCeiling || 0), CX[2], y + 44, 150);
+    y += 76 + 15;
+  }
 
   // Resumo financeiro
-  const rows: [string, string, number][] = [
-    ['Banco', data.bank || 'CAIXA', 0],
-    ['Sistema de Amortização', data.amortizationSystem || (data as any).approval_letter?.amortization_system || 'SAC', 0],
-    ['Valor de Avaliação', formatCurrency(summary.appraisalValue || 0), 0],
-    ['Valor de Venda', formatCurrency(summary.saleValue), 0],
-    ['Valor Final de Venda', formatCurrency(summary.valorFinalVenda ?? Math.max(0, summary.saleValue - (summary.discount || 0))), 0],
-    ['(-) Financiamento', formatCurrency(summary.financedValue), 1],
-    ['(-) Subsídio', formatCurrency(summary.subsidy), 1],
-    ['(-) FGTS', formatCurrency(summary.fgts), 1],
-    ['(-) Desconto', formatCurrency(summary.discount), 1],
-    ['(-) Entrada (Ato)', formatCurrency(summary.entryAto || 0), 1],
-    ['(+) Documentação (5%)', formatCurrency(summary.documentationCost), 0],
-  ];
-  const finH = 236;
+  const valorFinal = formatCurrency(summary.valorFinalVenda ?? Math.max(0, summary.saleValue - (summary.discount || 0)));
+  const rows: [string, string, number][] = direta
+    ? [
+        // Venda Direta: sem banco, amortização, financiamento, subsídio nem FGTS.
+        ['Valor de Avaliação', formatCurrency(summary.appraisalValue || 0), 0],
+        ['Valor de Venda', formatCurrency(summary.saleValue), 0],
+        ['Valor Final de Venda', valorFinal, 0],
+        ['(-) Desconto', formatCurrency(summary.discount), 1],
+        ['(-) Entrada (Ato mínimo de 40%)', formatCurrency(summary.entryAto || 0), 1],
+        ['(+) Documentação (5%)', formatCurrency(summary.documentationCost), 0],
+      ]
+    : [
+        ['Banco', data.bank || 'CAIXA', 0],
+        ['Sistema de Amortização', data.amortizationSystem || (data as any).approval_letter?.amortization_system || 'SAC', 0],
+        ['Valor de Avaliação', formatCurrency(summary.appraisalValue || 0), 0],
+        ['Valor de Venda', formatCurrency(summary.saleValue), 0],
+        ['Valor Final de Venda', valorFinal, 0],
+        ['(-) Financiamento', formatCurrency(summary.financedValue), 1],
+        ['(-) Subsídio', formatCurrency(summary.subsidy), 1],
+        ['(-) FGTS', formatCurrency(summary.fgts), 1],
+        ['(-) Desconto', formatCurrency(summary.discount), 1],
+        ['(-) Entrada (Ato)', formatCurrency(summary.entryAto || 0), 1],
+        ['(+) Documentação (5%)', formatCurrency(summary.documentationCost), 0],
+      ];
+  const baselines = direta ? [46, 57, 68, 82, 96, 110] : [46, 57, 68, 79, 90, 104, 118, 132, 146, 160, 174];
+  const boxY = baselines[baselines.length - 1] + 13;
+  const finH = boxY + 31 + 18;
   ensure(finH + 22);
   const top = y;
   fillRR(doc, CARD_L, top, CARD_WD, finH, 5.4, WHITE);
   cardTitle(doc, 'Resumo Financeiro', 75, top + 24);
-  const baselines = [46, 57, 68, 79, 90, 104, 118, 132, 146, 160, 174];
   rows.forEach(([label, value, sub], i) => {
     const by = top + baselines[i];
     txt(doc, 'r', 8, GRAY, label, sub ? 88 : 82, by);
     txt(doc, 's', 9, NAVY, value, 520, by, 'right');
   });
-  fillRR(doc, 103, top + 187, 392, 31, 6, NAVY);
-  txt(doc, 'b', 10, WHITE, 'TOTAL DA ENTRADA', 114, top + 207.5);
-  txt(doc, 'b', 10, WHITE, formatCurrency(summary.proSolutoReal), 484, top + 207.5, 'right');
+  fillRR(doc, 103, top + boxY, 392, 31, 6, NAVY);
+  txt(doc, 'b', 10, WHITE, direta ? 'SALDO PARCELADO COM A CONSTRUTORA' : 'TOTAL DA ENTRADA', 114, top + boxY + 20.5);
+  txt(doc, 'b', 10, WHITE, formatCurrency(summary.proSolutoReal), 484, top + boxY + 20.5, 'right');
 
   const ultima = ultimoMesComEntrada(data.flow);
   const prazoTexto = ultima !== null ? `${ultima} meses` : 'a combinar';
-  txt(doc, 'r', 8, GRAY, `Prazo da Entrada: ${prazoTexto} | Prazo da Obra: ${data.constructionMonths} meses`, 61, top + finH + 17);
+  txt(doc, 'r', 8, GRAY, `${direta ? 'Prazo do parcelamento' : 'Prazo da Entrada'}: ${prazoTexto} | Prazo da Obra: ${data.constructionMonths} meses`, 61, top + finH + 17);
   return { y, onCover };
 }
 
@@ -406,24 +445,31 @@ function renderCover(doc: jsPDF, data: PdfData, a: Assets): { y: number; onCover
 // ════════════════════════════════════════
 const COLS = [75, 97, 143, 197, 285, 365, 457, 527];
 const HEAD = ['Mês', 'Data', 'Entrada', 'Taxa de Obra Estimada', 'Total Comprometido', 'Obs.', 'Comprometimento'];
-const NCOLS = HEAD.length;
 
-function tableHeader(doc: jsPDF, y: number) {
+// Venda Direta: sem taxa de obra nem comprometimento de renda.
+const COLS_DIRETA = [75, 107, 185, 295, 405, 527];
+const HEAD_DIRETA = ['Mês', 'Data', 'Parcela', 'Total', 'Obs.'];
+
+function tableHeader(doc: jsPDF, y: number, cols: number[] = COLS, head: string[] = HEAD) {
   doc.setDrawColor(...BORDER);
   doc.setLineWidth(0.57);
-  for (let c = 0; c < NCOLS; c++) {
+  for (let c = 0; c < head.length; c++) {
     doc.setFillColor(...NAVY);
-    doc.rect(COLS[c], y, COLS[c + 1] - COLS[c], 19, 'FD');
-    const h = fit(doc, 's', 7, HEAD[c], COLS[c + 1] - COLS[c] - 4);
-    txt(doc, 's', h.size, WHITE, h.s, (COLS[c] + COLS[c + 1]) / 2, y + 12, 'center');
+    doc.rect(cols[c], y, cols[c + 1] - cols[c], 19, 'FD');
+    const h = fit(doc, 's', 7, head[c], cols[c + 1] - cols[c] - 4);
+    txt(doc, 's', h.size, WHITE, h.s, (cols[c] + cols[c + 1]) / 2, y + 12, 'center');
   }
 }
 
 function renderFlow(doc: jsPDF, data: PdfData, a: Assets): number {
+  const direta = tipoDoPdf(data) === 'direta';
+  const cols = direta ? COLS_DIRETA : COLS;
+  const head = direta ? HEAD_DIRETA : HEAD;
+  const ncols = head.length;
   newStdPage(doc, a);
   sectionTitle(doc, 'Fluxo de Pagamento Mês a Mês', 74, 127);
   let y = 145;
-  tableHeader(doc, y);
+  tableHeader(doc, y, cols, head);
   y += 19;
 
   const visible = data.flow.filter(r => r.proSolutoPayment > 0 || r.constructionFee > 0 || (r.financingInstallment ?? 0) > 0);
@@ -435,7 +481,7 @@ function renderFlow(doc: jsPDF, data: PdfData, a: Assets): number {
     newStdPage(doc, a);
     sectionTitle(doc, 'Fluxo de Pagamento Mês a Mês', 74, 127);
     y = 145;
-    tableHeader(doc, y);
+    tableHeader(doc, y, cols, head);
     y += 19;
   };
 
@@ -446,11 +492,11 @@ function renderFlow(doc: jsPDF, data: PdfData, a: Assets): number {
     if (yearStr !== lastYear) {
       lastYear = yearStr;
       if (y + 33 + 17.6 > CONTENT_BOTTOM) page();
-      for (let c = 0; c < NCOLS; c++) {
+      for (let c = 0; c < ncols; c++) {
         doc.setFillColor(...(c === 0 ? BLUE_D : ZEBRA));
-        doc.rect(COLS[c], y, COLS[c + 1] - COLS[c], 33, 'FD');
+        doc.rect(cols[c], y, cols[c + 1] - cols[c], 33, 'FD');
       }
-      const cx = (COLS[0] + COLS[1]) / 2;
+      const cx = (cols[0] + cols[1]) / 2;
       txt(doc, 's', 7, WHITE, '—', cx, y + 11, 'center');
       txt(doc, 's', 7, WHITE, yearStr, cx, y + 19, 'center');
       txt(doc, 's', 7, WHITE, '—', cx, y + 27, 'center');
@@ -462,26 +508,33 @@ function renderFlow(doc: jsPDF, data: PdfData, a: Assets): number {
     const total = row.proSolutoPayment + taxa;
     const bg = fin ? FIN_BG : zebra % 2 === 0 ? WHITE : ZEBRA;
     zebra++;
-    for (let c = 0; c < NCOLS; c++) {
+    for (let c = 0; c < ncols; c++) {
       doc.setFillColor(...bg);
-      doc.rect(COLS[c], y, COLS[c + 1] - COLS[c], 17.6, 'FD');
+      doc.rect(cols[c], y, cols[c + 1] - cols[c], 17.6, 'FD');
     }
     const by = y + 11;
-    txt(doc, 's', 7, TEXT, String(row.month), (COLS[0] + COLS[1]) / 2, by, 'center');
-    txt(doc, 's', 7, TEXT, formatDateFull(row.date), (COLS[1] + COLS[2]) / 2, by, 'center');
-    txt(doc, 's', 7, TEXT, money(row.proSolutoPayment), COLS[3] - 5, by, 'right');
-    txt(doc, 's', 7, TEXT, money(taxa), COLS[4] - 5, by, 'right');
-    txt(doc, 's', 7, TEXT, formatCurrency(Math.round(total * 100) / 100), COLS[5] - 5, by, 'right');
-    if (fin) txt(doc, 's', 6, TEXT, 'Prestação de financiamento', COLS[5] + 3, by - 0.5);
-    const renda = data.totalFamilyIncome || 0;
-    const comprometimento = renda > 0 && total > 0 ? `${((total / renda) * 100).toFixed(1).replace('.', ',')}%` : '—';
-    txt(doc, 's', 7, TEXT, comprometimento, (COLS[6] + COLS[7]) / 2, by, 'center');
+    txt(doc, 's', 7, TEXT, String(row.month), (cols[0] + cols[1]) / 2, by, 'center');
+    txt(doc, 's', 7, TEXT, formatDateFull(row.date), (cols[1] + cols[2]) / 2, by, 'center');
+    txt(doc, 's', 7, TEXT, money(row.proSolutoPayment), cols[3] - 5, by, 'right');
+    if (direta) {
+      // Parcela, Total e Obs.: sem taxa de obra, prestação de financiamento nem comprometimento.
+      txt(doc, 's', 7, TEXT, formatCurrency(Math.round(row.proSolutoPayment * 100) / 100), cols[4] - 5, by, 'right');
+    } else {
+      txt(doc, 's', 7, TEXT, money(taxa), COLS[4] - 5, by, 'right');
+      txt(doc, 's', 7, TEXT, formatCurrency(Math.round(total * 100) / 100), COLS[5] - 5, by, 'right');
+      if (fin) txt(doc, 's', 6, TEXT, 'Prestação de financiamento', COLS[5] + 3, by - 0.5);
+      const renda = data.totalFamilyIncome || 0;
+      const comprometimento = renda > 0 && total > 0 ? `${((total / renda) * 100).toFixed(1).replace('.', ',')}%` : '—';
+      txt(doc, 's', 7, TEXT, comprometimento, (COLS[6] + COLS[7]) / 2, by, 'center');
+    }
     y += 17.6;
   }
 
   const foot = wrap(
     doc, 'r', 8,
-    'A Taxa de Obra é um valor estimado baseado na evolução física da obra e na liberação de recursos pelo banco, podendo sofrer variações conforme o índice de correção (TR/IPCA) e o ritmo da construção.',
+    direta
+      ? 'As parcelas, valores, prazos e índices de correção definitivos constarão exclusivamente da Promessa de Compra e Venda.'
+      : 'A Taxa de Obra é um valor estimado baseado na evolução física da obra e na liberação de recursos pelo banco, podendo sofrer variações conforme o índice de correção (TR/IPCA) e o ritmo da construção.',
     445,
   );
   y += 17;
@@ -504,13 +557,18 @@ function buildingIcon(doc: jsPDF, cx: number, cy: number) {
   for (let r = 0; r < 3; r++) for (let c = 0; c < 2; c++) doc.rect(cx - 3.2 + c * 3.6, cy - 6 + r * 4.2, 2, 2.4, 'F');
 }
 
-function renderSteps(doc: jsPDF, startY: number, a: Assets) {
+function renderSteps(doc: jsPDF, startY: number, a: Assets, direta = false) {
   const steps = [
     ['Etapa 1: Proposta Formalizada!', 'Sua Carta Proposta foi enviada para a aprovação! Em poucos minutos teremos um retorno se o seu fluxo foi aprovado! O primeiro passo já foi dado!'],
     ['Etapa 2: Pagamento do Ato', 'Após a Carta Proposta aprovada e enviada, você receberá um boleto para pagamento do ato! Importante: Sua unidade só será bloqueada após a conclusão desta etapa!'],
     ['Etapa 3: Assinatura do Contrato', 'Em um prazo médio de 48hrs úteis o nosso time enviará o seu contrato através do email cadastrado!'],
     ['Etapa 4: Recebimento dos Boas Vindas', 'Em um prazo de até 48hrs úteis após a assinatura do contrato, você receberá uma mensagem através do Whatsapp de atendimento da Domma! É necessário que você responda essa mensagem, pois, dessa forma, você receberá o acesso ao seu portal do cliente, e, será nele que estará disponível o seu boleto para pagamento!'],
-    ['Etapa 5: Início do Fluxo de Pagamento', 'Conforme planejado e acordado, suas parcelas de entrada estarão disponíveis mensalmente no seu aplicativo do Portal do Cliente Domma!'],
+    [
+      'Etapa 5: Início do Fluxo de Pagamento',
+      direta
+        ? 'Conforme planejado e acordado, as parcelas do saldo com a construtora estarão disponíveis mensalmente no seu aplicativo do Portal do Cliente Domma!'
+        : 'Conforme planejado e acordado, suas parcelas de entrada estarão disponíveis mensalmente no seu aplicativo do Portal do Cliente Domma!',
+    ],
     ['Etapa 6: A Jornada de Obra', 'Você poderá acompanhar a evolução da sua obra por fotos através do nosso site, ou por vídeo através do nosso canal do YouTube. Eles são postados uma vez ao mês!'],
     ['Etapa 7: Entrega das Chaves', 'O Grande dia!'],
   ];
@@ -693,13 +751,45 @@ function renderDesistencia(doc: jsPDF, a: Assets) {
 // ════════════════════════════════════════
 // Observações + assinaturas
 // ════════════════════════════════════════
-function renderObservacoes(doc: jsPDF, a: Assets) {
+/**
+ * Uma linha de assinatura por cliente, na ordem de assinatura. Sobre cada linha vai o
+ * marcador invisível que o DocuSign usa para posicionar o campo de assinatura.
+ * Devolve o y seguinte; abre página nova se o próximo bloco não couber.
+ */
+const ALTURA_BLOCO_ASSINATURA = 58;
+
+function blocosDeAssinatura(
+  doc: jsPDF,
+  a: Assets,
+  clientes: Client[],
+  yInicial: number,
+  marcador: (n: number) => string,
+): number {
+  let y = yInicial;
+  clientesParaAssinar(clientes).forEach((c, i) => {
+    if (y + ALTURA_BLOCO_ASSINATURA > CONTENT_BOTTOM) {
+      newStdPage(doc, a);
+      y = 127;
+    }
+    // Marcador: branco e minúsculo, logo acima da linha (invisível na página).
+    txt(doc, 'r', 1, WHITE, marcador(i + 1), 98, y - 3);
+    doc.setDrawColor(...GRAY);
+    doc.setLineWidth(0.5);
+    doc.line(98, y, 338, y);
+    txt(doc, 's', 7, NAVY, c.full_name || '—', 98, y + 11);
+    txt(doc, 'r', 7, TEXT, `CPF ${formatCPF(c.cpf || '')}`, 98, y + 21);
+    y += ALTURA_BLOCO_ASSINATURA;
+  });
+  return y;
+}
+
+function renderObservacoes(doc: jsPDF, a: Assets, clientes: Client[], direta = false) {
   newStdPage(doc, a);
   sectionTitle(doc, 'Observações:', 74, 127);
   fillRR(doc, 76, 144, 444, 19, 6, NAVY);
   txt(doc, 'b', 10, WHITE, 'O PROPONENTE COMPRADOR declara, para todos os fins de direito, que:', 98, 157);
 
-  const items = [
+  const itemsNormais = [
     'Tem plena ciência de que o presente documento possui natureza meramente preliminar e declaratória, não constituindo promessa de compra e venda, contrato definitivo ou qualquer obrigação de transferência de propriedade, a qual somente ocorrerá mediante a assinatura da Promessa de Compra e Venda ou instrumento definitivo equivalente;',
     'Reconhece que todas as condições comerciais, jurídicas e financeiras definitivas, incluindo valores, prazos, índices de correção, penalidades, hipóteses de rescisão, direitos e deveres das partes, estarão exclusivamente previstas na Promessa de Compra e Venda, a qual prevalecerá sobre qualquer informação anterior;',
     'Declara estar ciente de que os prazos informados neste momento possuem caráter estimativo e meramente previsional, podendo sofrer alterações em razão de fatores técnicos, administrativos, comerciais, legais ou de mercado, sendo que os prazos válidos e exigíveis serão aqueles expressamente previstos na Promessa de Compra e Venda;',
@@ -709,6 +799,15 @@ function renderObservacoes(doc: jsPDF, a: Assets) {
     'Reconhece que o presente instrumento tem por finalidade formalizar a intenção de compra, a reserva da unidade (após o pagamento do ato acordado) e a ciência das condições gerais do empreendimento, representando um compromisso de boa-fé entre as partes, sem, contudo, gerar obrigação definitiva de compra ou venda;',
     'Declara que recebeu as informações necessárias de forma clara e suficiente, tendo oportunidade de esclarecer dúvidas antes da assinatura do presente documento.',
   ];
+  // Venda Direta: os itens sobre taxa de obra (d, e) e crédito imobiliário (f) não se aplicam.
+  const itemsDireta = [
+    'Declara estar ciente de que a presente é uma Venda Direta, realizada sem financiamento, subsídio ou utilização de FGTS, sendo o pagamento feito diretamente à incorporadora, mediante ato mínimo de 40% (quarenta por cento) do valor de venda final, após o desconto, e parcelamento do saldo remanescente conforme o fluxo de pagamento apresentado;',
+    'Reconhece que as parcelas, valores, prazos, índices de correção e demais condições do parcelamento direto com a construtora serão exclusivamente aquelas previstas na Promessa de Compra e Venda;',
+    'Declara ciência de que a ausência de financiamento bancário não o exime do cumprimento do fluxo de pagamento acordado, aplicando-se, em caso de inadimplemento ou desfazimento, o previsto no contrato definitivo e na legislação aplicável;',
+  ];
+  const items = direta
+    ? [...itemsNormais.slice(0, 3), ...itemsDireta, ...itemsNormais.slice(6)]
+    : itemsNormais;
   const letters = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
   const laid = items.map(t => wrap(doc, 'r', 6, t, 388));
   const cardH = 19 + laid.reduce((s, l) => s + l.length * 8 + 8, 0) + 8;
@@ -720,6 +819,166 @@ function renderObservacoes(doc: jsPDF, a: Assets) {
     y += lines.length * 8 + 8;
   });
 
+  // Assinatura dos clientes (só eles assinam). Fica abaixo do cartão de declarações.
+  let ya = 172 + cardH + 30;
+  if (ya + ALTURA_BLOCO_ASSINATURA > CONTENT_BOTTOM) {
+    newStdPage(doc, a);
+    ya = 127;
+  }
+  sectionTitle(doc, clientes.length > 1 ? 'Assinatura dos clientes:' : 'Assinatura do cliente:', 74, ya);
+  blocosDeAssinatura(doc, a, clientes, ya + 34, marcadorAssinatura);
+}
+
+/** Parágrafo com trechos em negrito, justificado. Devolve o y seguinte. */
+function paragrafoRico(
+  doc: jsPDF, numero: string, trechos: { texto: string; negrito?: boolean }[],
+  x: number, y: number, w: number, pitch: number, size = 7,
+): number {
+  type Peca = { s: string; b: boolean };
+  // Unidade = palavra (ou palavra colada em pontuação de outro trecho, como "PCV" + ",").
+  const unidades: Peca[][] = [[{ s: numero, b: true }]];
+  let anteriorTerminaEmEspaco = true;
+  trechos.forEach((t) => {
+    // Só cola no trecho anterior quando não há espaço entre os dois (ex.: "PCV" + ", com").
+    const colaNoAnterior = !anteriorTerminaEmEspaco && !/^\s/.test(t.texto);
+    t.texto.split(/\s+/).filter(Boolean).forEach((palavra, i) => {
+      const peca = { s: palavra, b: !!t.negrito };
+      if (i === 0 && colaNoAnterior && unidades.length > 1) unidades[unidades.length - 1].push(peca);
+      else unidades.push([peca]);
+    });
+    anteriorTerminaEmEspaco = /\s$/.test(t.texto);
+  });
+  const larg = (u: Peca[]) => u.reduce((s, p) => { setF(doc, p.b ? 'b' : 'r', size); return s + doc.getTextWidth(p.s); }, 0);
+  const linhas: Peca[][][] = [[]];
+  let usado = 0;
+  setF(doc, 'r', size);
+  const espaco = doc.getTextWidth(' ');
+  unidades.forEach((u) => {
+    const wu = larg(u);
+    const atual = linhas[linhas.length - 1];
+    if (atual.length && usado + espaco + wu > w) { linhas.push([u]); usado = wu; }
+    else { usado += (atual.length ? espaco : 0) + wu; atual.push(u); }
+  });
+  linhas.forEach((linha, li) => {
+    const ultima = li === linhas.length - 1;
+    const soma = linha.reduce((s, u) => s + larg(u), 0);
+    const gap = ultima || linha.length < 2 ? espaco : (w - soma) / (linha.length - 1);
+    let cx = x;
+    linha.forEach((u) => {
+      u.forEach((p) => {
+        txt(doc, p.b ? 'b' : 'r', size, p.b ? NAVY : TEXT, p.s, cx, y + li * pitch);
+        cx += doc.getTextWidth(p.s);
+      });
+      cx += gap;
+    });
+  });
+  return y + linhas.length * pitch;
+}
+
+// ════════════════════════════════════════
+// Termo de ciência de pendências documentais (Venda Futura)
+// Texto validado pela assessoria jurídica: ver termoVendaFutura.ts.
+// ════════════════════════════════════════
+function renderTermoVendaFutura(doc: jsPDF, data: PdfData, a: Assets) {
+  const termo = montarTermoVendaFutura({
+    clientes: data.clients.map((c) => ({ nome: c.full_name, cpf: c.cpf })),
+    empreendimento: data.property.empreendimento_name || '',
+    bloco: data.property.block || '',
+    unidade: data.property.unit || '',
+    pendencias: pendenciasDoPdf(data),
+  });
+
+  const X = 98;
+  const W = 388;
+  const PITCH = 9;
+  const FIM = X + W;
+  let y = 0;
+  const novaPagina = () => {
+    newStdPage(doc, a);
+    y = 127;
+  };
+
+  newStdPage(doc, a);
+  fillRR(doc, 76, 127, 444, 22, 6, NAVY);
+  const titulo = fit(doc, 'b', 8.5, termo.titulo, 424);
+  txt(doc, 'b', titulo.size, WHITE, titulo.s, 298, 141.5, 'center');
+  y = 172;
+
+  // Campo de identificação: rótulo em negrito e valor sobre a linha.
+  const campo = (rotulo: string, valor: string, x: number, yy: number, linha: number): number => {
+    txt(doc, 'b', 7, NAVY, rotulo, x, yy);
+    const lx = x + doc.getTextWidth(rotulo) + 4;
+    if (valor) txt(doc, 'r', 7, TEXT, valor, lx + 2, yy - 1);
+    doc.setDrawColor(...GRAY);
+    doc.setLineWidth(0.5);
+    doc.line(lx, yy + 1.5, lx + linha, yy + 1.5);
+    return lx + linha;
+  };
+
+  txt(doc, 'b', 7, NAVY, 'COMPRADOR(A):', X, y);
+  y += 16;
+  termo.compradores.forEach((c) => {
+    if (y + 40 > CONTENT_BOTTOM) novaPagina();
+    campo('NOME:', c.nome, X, y, 250);
+    y += 16;
+    campo('CPF nº', c.cpf, X, y, 110);
+    y += 16;
+  });
+  const fimApto = campo('UNIDADE: APTO', termo.unidade, X, y, 46);
+  campo('DO BLOCO', termo.bloco, fimApto + 8, y, 46);
+  y += 16;
+  campo('EMPREENDIMENTO:', termo.empreendimento, X, y, 230);
+  y += 22;
+
+  y = paragrafoRico(doc, termo.abertura.numero, termo.abertura.trechos, X, y, W, PITCH) + 6;
+
+  // Tabela de pendências (6 linhas, como no documento).
+  const COLS = [20, 150, 130, 88];
+  const ALT = 15;
+  const colX = COLS.reduce<number[]>((acc, w, i) => [...acc, (acc[i] ?? X) + w], [X]);
+  const linhaTabela = (cells: string[], alturaY: number, cab: boolean) => {
+    if (cab) fillRR(doc, X, alturaY, W, ALT, 0, ZEBRA);
+    doc.setDrawColor(...GRAY);
+    doc.setLineWidth(0.5);
+    doc.rect(X, alturaY, W, ALT);
+    cells.forEach((c, i) => {
+      if (i > 0) doc.line(colX[i], alturaY, colX[i], alturaY + ALT);
+      const centro = cab || i === 0;
+      const f = fit(doc, cab ? 'b' : 'r', 7, c, COLS[i] - 8);
+      txt(doc, cab ? 'b' : 'r', f.size, cab ? NAVY : TEXT, f.s, centro ? colX[i] + COLS[i] / 2 : colX[i] + 4, alturaY + ALT / 2 + 2.4, centro ? 'center' : 'left');
+    });
+  };
+  if (y + ALT * (termo.linhas.length + 1) + 90 > CONTENT_BOTTOM) novaPagina();
+  linhaTabela([...termo.cabecalhoTabela], y, true);
+  y += ALT;
+  termo.linhas.forEach((l) => {
+    linhaTabela([l.numero, l.pendencia, l.providencia, l.prazo], y, false);
+    y += ALT;
+  });
+  y += 12;
+
+  termo.clausulas.forEach((c) => {
+    y = paragrafoRico(doc, c.numero, c.trechos, X, y, W, PITCH) + 5;
+  });
+
+  txt(doc, 'r', 7, TEXT, termo.local, FIM, y + 14, 'right');
+  y += 38;
+
+  // Assinaturas: a promitente vendedora e cada proponente (marcador invisível para o DocuSign).
+  const bloco = (rotulo: string, marcador?: string, nome?: string, cpf?: string) => {
+    if (y + 44 > CONTENT_BOTTOM) novaPagina();
+    if (marcador) txt(doc, 'r', 1, WHITE, marcador, X, y - 3);
+    doc.setDrawColor(...GRAY);
+    doc.setLineWidth(0.5);
+    doc.line(X, y, X + 240, y);
+    txt(doc, 'b', 7, NAVY, rotulo, X, y + 12);
+    if (nome) txt(doc, 'r', 6.5, TEXT, `${nome}${cpf ? ` — CPF ${cpf}` : ''}`, X, y + 22);
+    y += nome ? 50 : 42;
+  };
+  bloco(termo.assinaturaVendedora);
+  clientesParaAssinar(data.clients).forEach((c, i) => {
+    bloco(termo.assinaturaComprador, marcadorTermo(i + 1), c.full_name || '', formatCPF(c.cpf || ''));
+  });
 }
 
 // ════════════════════════════════════════
@@ -731,20 +990,41 @@ export async function carregarAssetsPdf(): Promise<Assets> {
   return { logoWide, logoSymbol };
 }
 
-export async function generatePaymentFlowPdf(dados: PdfData, watermark?: boolean): Promise<void> {
+/** Senha do dono do PDF da prévia: aleatória a cada geração e nunca guardada. */
+function senhaAleatoriaDoDono(): string {
+  const bytes = new Uint8Array(24);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** Monta o PDF da intenção (sem salvar). Devolve o documento e o nome do arquivo. */
+async function montarPdfIntencao(
+  dados: PdfData,
+  watermarkPedida?: boolean,
+): Promise<{ doc: jsPDF; nomeArquivo: string; watermark: boolean }> {
+  let watermark = !!watermarkPedida;
   if (!watermark && dados.simulationId && await simulacaoFoiCancelada(dados.simulationId)) watermark = true;
   const data: PdfData = dados.pix !== undefined ? dados : { ...dados, pix: await buscarPixDoEmpreendimento(dados.property) };
   const assets = await carregarAssetsPdf();
 
-  const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+  // Prévia com marca d'água: PDF criptografado, sem permissão para alterar nem copiar.
+  // A senha do dono é aleatória e não é guardada. Editores e IA ainda podem remover a
+  // marca; a criptografia só impede que leitores comuns aceitem a edição.
+  const doc = new jsPDF({
+    unit: 'pt',
+    format: 'a4',
+    ...(watermark ? { encryption: { ownerPassword: senhaAleatoriaDoDono(), userPermissions: ['print'] as const } } : {}),
+  });
   await registerFonts(doc);
 
+  const tipo = tipoDoPdf(data);
   renderCover(doc, data, assets);
   const afterFlow = renderFlow(doc, data, assets);
-  renderSteps(doc, afterFlow, assets);
+  renderSteps(doc, afterFlow, assets, tipo === 'direta');
   renderConstruction(doc, assets);
   renderDesistencia(doc, assets);
-  renderObservacoes(doc, assets);
+  renderObservacoes(doc, assets, data.clients, tipo === 'direta');
+  if (tipo === 'futura') renderTermoVendaFutura(doc, data, assets);
 
   const total = doc.getNumberOfPages();
   for (let p = 1; p <= total; p++) {
@@ -758,8 +1038,20 @@ export async function generatePaymentFlowPdf(dados: PdfData, watermark?: boolean
       doc.setGState(doc.GState({ opacity: 0.15 }));
       doc.setTextColor(120, 120, 120);
       doc.setFont(FAMILY.b, 'normal');
-      doc.setFontSize(60);
-      doc.text('CÓPIA NÃO OFICIAL', PW / 2, PH / 2, { angle: 45, align: 'center' });
+      // Tamanho pelo texto: a linha mais larga precisa caber na diagonal da página sem cortar.
+      // Com 45°, a folga útil em cada lado do centro é de ~356 pt; 640 pt de largura deixa margem.
+      const LARGURA_MAXIMA = 640;
+      doc.setFontSize(100);
+      const larguraAt100 = doc.getTextWidth('CÓPIA NÃO');
+      const tamanho = Math.min(100, (100 * LARGURA_MAXIMA) / larguraAt100);
+      doc.setFontSize(tamanho);
+      // Duas linhas na diagonal, com o centro do bloco exatamente no centro da página.
+      // Cada linha tem a própria âncora: deslocada meia altura para cima-esquerda (1ª) e
+      // baixo-direita (2ª), em vez de começar a 2ª linha a partir do centro.
+      const alturaLinha = tamanho * 1.15;
+      const deslocamento = (alturaLinha / 2) * Math.SQRT1_2;
+      doc.text('CÓPIA NÃO', PW / 2 - deslocamento, PH / 2 - deslocamento, { angle: 45, align: 'center' });
+      doc.text('OFICIAL', PW / 2 + deslocamento, PH / 2 + deslocamento, { angle: 45, align: 'center' });
       doc.setGState(doc.GState({ opacity: 1 }));
     }
   } else {
@@ -769,5 +1061,30 @@ export async function generatePaymentFlowPdf(dados: PdfData, watermark?: boolean
 
   const clientName = (data.clients.find(c => c.isMainProponent) || data.clients[0])?.full_name?.replace(/\s+/g, '_') || 'cliente';
   const fileDate = new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }).split('/').reverse().join('-');
-  doc.save(`proposta_compra_${clientName}_${fileDate}${watermark ? '_previa' : ''}.pdf`);
+  return { doc, nomeArquivo: `proposta_compra_${clientName}_${fileDate}${watermark ? '_previa' : ''}.pdf`, watermark };
+}
+
+export async function generatePaymentFlowPdf(dados: PdfData, watermark?: boolean): Promise<void> {
+  const { doc, nomeArquivo } = await montarPdfIntencao(dados, watermark);
+  doc.save(nomeArquivo);
+}
+
+/**
+ * O mesmo PDF da intenção, numa URL temporária para abrir na tela sem baixar. Quem chama
+ * libera a URL com URL.revokeObjectURL quando fechar.
+ */
+export async function gerarPdfIntencaoUrl(dados: PdfData, watermark?: boolean): Promise<string> {
+  const { doc } = await montarPdfIntencao(dados, watermark);
+  return URL.createObjectURL(doc.output('blob'));
+}
+
+/**
+ * PDF OFICIAL da intenção em base64, para enviar à assinatura eletrônica. Nunca leva a
+ * marca "CÓPIA NÃO OFICIAL": simulação cancelada não pode ser enviada.
+ */
+export async function gerarPdfIntencaoBase64(dados: PdfData): Promise<{ base64: string; nomeArquivo: string }> {
+  const { doc, nomeArquivo, watermark } = await montarPdfIntencao(dados, false);
+  if (watermark) throw new Error('Esta simulação foi cancelada e não pode ser enviada para assinatura.');
+  const base64 = doc.output('datauristring').split(',')[1] ?? '';
+  return { base64, nomeArquivo };
 }

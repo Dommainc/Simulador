@@ -1,3 +1,4 @@
+import { comissoesLigadas, conferenciaDisponivel } from '@/lib/recursos';
 /**
  * Catálogo de permissões — espelho, no código, da tabela `permissoes`.
  *
@@ -31,6 +32,18 @@ export const TODAS_PERMISSOES = [
   'usuarios.atribuir_perfil',
   'perfis.gerenciar',
   'sincronizacao.executar',
+  'reservas_cv.configurar',
+  'reservas_cv.criar',
+  'conferencia_cv.ver',
+  // Pedir, a partir da simulação, a conferência dos documentos do pré-cadastro (gasta créditos da IA).
+  'conferencia_cv.executar',
+  // Ligar e desligar (pausar e retomar) a conferência automática. Só Administrador.
+  'conferencia_cv.configurar',
+  // Módulo de comissões (gestão e portal do corretor; ver src/lib/comissoes/permissoes.ts).
+  'comissoes.lancar',
+  'comissoes.enviar',
+  'comissoes.configurar',
+  'comissoes.ver_proprias',
 ] as const;
 
 export type Permissao = (typeof TODAS_PERMISSOES)[number];
@@ -52,6 +65,9 @@ export const PERMISSOES_SENSIVEIS: readonly Permissao[] = [
   'usuarios.gerenciar',
   'usuarios.atribuir_perfil',
   'perfis.gerenciar',
+  // Escreve no CV e no Sienge (pagamento) e edita dados bancários e Pix de beneficiários.
+  'comissoes.enviar',
+  'comissoes.configurar',
 ];
 
 /**
@@ -70,10 +86,22 @@ export const PERMISSOES_DO_PAINEL: readonly Permissao[] = [
   'empreendimentos.gerenciar',
   'cca.gerenciar',
   'sincronizacao.executar',
+  'conferencia_cv.ver',
+  // Aba Comissões: parâmetros do módulo (quem não configura só consulta).
+  'comissoes.lancar',
+  'comissoes.enviar',
+  'comissoes.configurar',
 ];
 
+/** Permissões do painel que só valem com o recurso ligado (ver src/lib/recursos.ts). */
+function valeNoPainel(p: Permissao): boolean {
+  if (p === 'conferencia_cv.ver') return conferenciaDisponivel;
+  if (p.startsWith('comissoes.')) return comissoesLigadas;
+  return true;
+}
+
 export function podeAcessarPainel(pode: Pode): boolean {
-  return PERMISSOES_DO_PAINEL.some((p) => pode(p));
+  return PERMISSOES_DO_PAINEL.some((p) => valeNoPainel(p) && pode(p));
 }
 
 export type EscopoSimulacoes = 'todas' | 'time' | 'proprias';

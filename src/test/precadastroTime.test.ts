@@ -55,3 +55,38 @@ describe('cv-crm-lookup — time do dono do pré-cadastro sem conta no simulador
     expect(fn.indexOf('papel === "todas"')).toBeLessThan(fn.indexOf('timeDoCorretorNoCvcrm(corretorPreCadastro)'));
   });
 });
+
+describe('cv-crm-lookup — gerente do time do corretor vindo do pré-cadastro', () => {
+  const helper = bloco('async function gerenteDoTimeDoCorretor', 'async function registrarCcaSeNova');
+
+  it('usa o time da conta e, sem conta ou sem time, o time do CVCRM', () => {
+    expect(helper).toMatch(/perfil\?\.cvcrm_idtime != null[\s\S]*:\s*await timeDoCorretorNoCvcrm\(idcorretor\)/);
+  });
+
+  it('só conta como gerente quem tem ver_do_time e não vê nem gerencia todas', () => {
+    expect(helper).toContain('"simulacoes.ver_do_time"');
+    expect(helper).toContain('"simulacoes.ver_todas"');
+    expect(helper).toContain('"simulacoes.gerenciar_todas"');
+  });
+
+  it('nunca derruba a consulta: falha devolve vazio', () => {
+    expect(helper).toMatch(/catch \(e\)[\s\S]*return "";/);
+  });
+
+  it('devolve o gerente no intermediário da resposta', () => {
+    expect(fn).toContain('manager_name:     gerenteDoTime');
+    expect(fn).toContain('await gerenteDoTimeDoCorretor(decisao.corretorPreCadastro, corretorUserId)');
+  });
+});
+
+describe('cv-crm-lookup — RG vindo do pré-cadastro', () => {
+  it('devolve o RG do cliente e dos associados', () => {
+    expect(fn).toContain('rg:           extrairRg(c)');
+    expect(fn).toContain('rg:              extrairRg(a)');
+  });
+  it('aceita o RG como texto ou como objeto com número', () => {
+    const f = bloco('function extrairRg', 'interface DecisaoAcesso');
+    expect(f).toContain('p.rg ?? p.RG');
+    expect(f).toContain('bruto.numero');
+  });
+});

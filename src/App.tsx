@@ -23,12 +23,17 @@ const Login = lazy(() => import("./pages/Login"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const MeusRegistros = lazy(() => import("./pages/MeusRegistros"));
 const NovaSimulacao = lazy(() => import("./pages/NovaSimulacao"));
+const SimulacaoRapida = lazy(() => import("./pages/SimulacaoRapida"));
 const Perfil = lazy(() => import("./pages/Perfil"));
 const AdminPanel = lazy(() => import("./pages/admin/AdminPanel"));
 const GerenteMeuTime = lazy(() => import("./pages/GerenteMeuTime"));
 const MapaDisponibilidade = lazy(() => import("./pages/MapaDisponibilidade"));
 const Aprovacoes = lazy(() => import("./pages/Aprovacoes"));
 const NotFound = lazy(() => import("./pages/NotFound"));
+// Módulo de comissões: o PDF da OS (react-pdf) fica no chunk dessas páginas, carregado só por quem as abre.
+const GestaoComissoes = lazy(() => import("./pages/comissoes/GestaoComissoes"));
+const MinhasComissoes = lazy(() => import("./pages/comissoes/MinhasComissoes"));
+const AprovarComissoes = lazy(() => import("./pages/comissoes/AprovarComissoes"));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -61,11 +66,16 @@ const App = () => (
               <Route path="/dashboard" element={<DashboardLayout />}>
                 <Route index element={<MeusRegistros />} />
                 <Route path="nova-simulacao" element={<NovaSimulacaoGuard><NovaSimulacao /></NovaSimulacaoGuard>} />
+                <Route path="simulacao-rapida" element={<SimulacaoRapida />} />
                 <Route path="perfil" element={<Perfil />} />
                 <Route path="admin" element={<AdminRoute><AdminPanel /></AdminRoute>} />
                 <Route path="meu-time" element={<GerenteMeuTime />} />
                 <Route path="mapa-disponibilidade" element={<MapaGuard><MapaDisponibilidade /></MapaGuard>} />
                 <Route path="aprovacoes" element={<AprovadorRoute><Aprovacoes /></AprovadorRoute>} />
+                {/* Cada página confere a permissão (e o servidor confere de novo a cada pedido). */}
+                <Route path="comissoes" element={<GestaoComissoes />} />
+                <Route path="minhas-comissoes" element={<MinhasComissoes />} />
+                <Route path="aprovar-comissoes" element={<AprovarComissoes />} />
               </Route>
 
               {/* Redirect root to dashboard */}

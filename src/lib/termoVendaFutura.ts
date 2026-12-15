@@ -1,0 +1,129 @@
+import { PENDENCIAS, type PendenciaVenda } from '@/lib/tiposDeVenda';
+
+/**
+ * Termo de ciência de pendências documentais (Venda Futura).
+ * O texto é o do documento validado pela assessoria jurídica da Domma: não reescrever,
+ * só preencher os campos de identificação. Providência, prazo-limite e data ficam em
+ * branco, como no documento original.
+ */
+
+export interface ClienteDoTermo {
+  nome: string;
+  cpf: string;
+}
+
+export interface DadosDoTermo {
+  clientes: ClienteDoTermo[];
+  empreendimento: string;
+  bloco: string;
+  unidade: string;
+  pendencias: PendenciaVenda[];
+}
+
+/** Pedaço de parágrafo; `negrito` marca os trechos em destaque do documento. */
+export interface TrechoTermo {
+  texto: string;
+  negrito?: boolean;
+}
+
+export interface ParagrafoTermo {
+  numero: string;
+  trechos: TrechoTermo[];
+}
+
+export interface LinhaPendencia {
+  numero: string;
+  pendencia: string;
+  providencia: string;
+  prazo: string;
+}
+
+export interface TermoVendaFutura {
+  titulo: string;
+  compradores: ClienteDoTermo[];
+  empreendimento: string;
+  bloco: string;
+  unidade: string;
+  /** Cláusula 1 (antes da tabela). */
+  abertura: ParagrafoTermo;
+  cabecalhoTabela: [string, string, string, string];
+  linhas: LinhaPendencia[];
+  /** Cláusulas 2 a 4 (depois da tabela). */
+  clausulas: ParagrafoTermo[];
+  local: string;
+  assinaturaVendedora: string;
+  assinaturaComprador: string;
+}
+
+export const LINHAS_DA_TABELA = 6;
+
+export function formatarCpf(cpf: string): string {
+  const d = (cpf || '').replace(/\D/g, '');
+  return d.length === 11 ? d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : cpf || '';
+}
+
+export function montarTermoVendaFutura(dados: DadosDoTermo): TermoVendaFutura {
+  const marcadas = PENDENCIAS.filter((p) => dados.pendencias.includes(p.valor)).map((p) => p.rotulo);
+  const linhas: LinhaPendencia[] = Array.from({ length: Math.max(LINHAS_DA_TABELA, marcadas.length) }, (_, i) => ({
+    numero: String(i + 1),
+    pendencia: marcadas[i] ?? '',
+    providencia: '',
+    prazo: '',
+  }));
+
+  return {
+    titulo: 'TERMO DE CIÊNCIA DE PENDÊNCIAS DOCUMENTAIS PARA CONCLUSÃO DO REPASSE',
+    compradores: dados.clientes.map((c) => ({ nome: c.nome || '', cpf: formatarCpf(c.cpf) })),
+    empreendimento: dados.empreendimento || '',
+    bloco: dados.bloco || '',
+    unidade: dados.unidade || '',
+    abertura: {
+      numero: '1.',
+      trechos: [
+        { texto: 'O(A) COMPRADOR(A) declara estar ciente de que a conclusão do financiamento habitacional junto à ' },
+        { texto: 'CAIXA ECONÔMICA FEDERAL', negrito: true },
+        {
+          texto:
+            ' e o consequente repasse dos recursos à PROMITENTE VENDEDORA dependem da regularização das pendências abaixo relacionadas, que lhe foram apresentadas e explicadas neste ato, e que são de sua exclusiva responsabilidade:',
+        },
+      ],
+    },
+    cabecalhoTabela: ['#', 'Pendência identificada', 'Providência necessária', 'Prazo-limite'],
+    linhas,
+    clausulas: [
+      {
+        numero: '2.',
+        trechos: [
+          {
+            texto:
+              'O(A) COMPRADOR(A) obriga-se a sanar todas as pendências acima e a entregar a documentação comprobatória no prazo estabelecido acima, contados da assinatura deste Termo.',
+          },
+        ],
+      },
+      {
+        numero: '3.',
+        trechos: [
+          { texto: 'O(A) COMPRADOR(A) declara estar ciente e de acordo que, ' },
+          {
+            texto:
+              'esgotado o prazo acima sem a integral regularização das pendências, ficará caracterizado o inadimplemento de sua exclusiva responsabilidade, autorizando a PROMITENTE VENDEDORA a promover o distrato do PCV',
+            negrito: true,
+          },
+          {
+            texto:
+              ', com a consequente resolução do negócio e devolução dos valores pagos nos termos e limites da cláusula de distrato do PCV e da Lei nº 13.786/2018, sem qualquer responsabilidade da PROMITENTE VENDEDORA pelo atraso ou pela não conclusão do financiamento.',
+          },
+        ],
+      },
+      {
+        numero: '4.',
+        trechos: [
+          { texto: 'Este Termo não substitui nem altera as demais cláusulas do PCV, que permanecem em pleno vigor.' },
+        ],
+      },
+    ],
+    local: 'Rio de Janeiro, _____ / ______________ / 20___',
+    assinaturaVendedora: 'PROMITENTE VENDEDORA',
+    assinaturaComprador: 'PROMITENTE COMPRADOR',
+  };
+}

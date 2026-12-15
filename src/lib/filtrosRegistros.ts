@@ -12,6 +12,7 @@ export interface FiltrosRegistros {
   empreendimento: string; // 'todos' ou o nome
   status: StatusFiltro;
   corretor: string;       // 'todos' ou o id do usuário (só quem vê a equipe)
+  criadoPor: string;      // 'todos' ou o id de quem criou a simulação (só quem vê a equipe)
   imobiliaria: string;    // 'todos' ou o nome (só quem vê a equipe)
   de: string;             // AAAA-MM-DD (data de criação)
   ate: string;            // AAAA-MM-DD
@@ -24,6 +25,7 @@ export const FILTROS_VAZIOS: FiltrosRegistros = {
   empreendimento: 'todos',
   status: 'todos',
   corretor: 'todos',
+  criadoPor: 'todos',
   imobiliaria: 'todos',
   de: '',
   ate: '',
@@ -111,6 +113,7 @@ export function passaNosFiltros(r: RegistroFiltravel, f: FiltrosRegistros, ctx: 
   if (f.empreendimento !== 'todos' && r.empreendimento !== f.empreendimento) return false;
   if (f.status !== 'todos' && (r.status || 'rascunho') !== f.status) return false;
   if (f.corretor !== 'todos' && r.user_id !== f.corretor) return false;
+  if (f.criadoPor !== 'todos' && r.user_id !== f.criadoPor) return false;
   if (f.imobiliaria !== 'todos' && ctx.imobiliariaPorSimulacao[r.id] !== f.imobiliaria) return false;
 
   if (f.de || f.ate) {
@@ -142,6 +145,7 @@ export function contarFiltrosAtivos(f: FiltrosRegistros): number {
     f.empreendimento !== 'todos',
     f.status !== 'todos',
     f.corretor !== 'todos',
+    f.criadoPor !== 'todos',
     f.imobiliaria !== 'todos',
     f.de !== '' || f.ate !== '',
     lerValor(f.valorMin) != null || lerValor(f.valorMax) != null,

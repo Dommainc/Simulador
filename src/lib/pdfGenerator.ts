@@ -978,7 +978,7 @@ function renderTermoVendaFutura(doc: jsPDF, data: PdfData, a: Assets) {
   txt(doc, 'r', 7, TEXT, termo.local, FIM, y + 14, 'right');
   y += 38;
 
-  // Assinaturas: a promitente vendedora e cada proponente (marcador invisível para o DocuSign).
+  // Assinaturas: só os proponentes (marcador invisível para o DocuSign).
   const bloco = (rotulo: string, marcador?: string, nome?: string, cpf?: string) => {
     if (y + 44 > CONTENT_BOTTOM) novaPagina();
     if (marcador) txt(doc, 'r', 1, WHITE, marcador, X, y - 3);
@@ -989,7 +989,6 @@ function renderTermoVendaFutura(doc: jsPDF, data: PdfData, a: Assets) {
     if (nome) txt(doc, 'r', 6.5, TEXT, `${nome}${cpf ? ` — CPF ${cpf}` : ''}`, X, y + 22);
     y += nome ? 50 : 42;
   };
-  bloco(termo.assinaturaVendedora);
   clientesParaAssinar(data.clients).forEach((c, i) => {
     bloco(termo.assinaturaComprador, marcadorTermo(i + 1), c.full_name || '', formatCPF(c.cpf || ''));
   });

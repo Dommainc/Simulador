@@ -73,7 +73,6 @@ describe('termo de ciência de pendências documentais (Venda Futura)', () => {
     const t = montarTermoVendaFutura({ ...base, pendencias: ['serasa'] });
     expect(t.local).toBe(localEDataDoTermo());
     expect(localEDataDoTermo(new Date('2026-03-05T12:00:00-03:00'))).toBe('Rio de Janeiro, 5 de março de 2026');
-    expect(t.assinaturaVendedora).toBe('PROMITENTE VENDEDORA');
     expect(t.assinaturaComprador).toBe('PROMITENTE COMPRADOR');
   });
 });

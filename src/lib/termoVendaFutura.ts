@@ -51,7 +51,6 @@ export interface TermoVendaFutura {
   /** Cláusulas 2 a 4 (depois da tabela). */
   clausulas: ParagrafoTermo[];
   local: string;
-  assinaturaVendedora: string;
   assinaturaComprador: string;
 }
 
@@ -132,7 +131,6 @@ export function montarTermoVendaFutura(dados: DadosDoTermo, agora: Date = new Da
       },
     ],
     local: localEDataDoTermo(agora),
-    assinaturaVendedora: 'PROMITENTE VENDEDORA',
     assinaturaComprador: 'PROMITENTE COMPRADOR',
   };
 }

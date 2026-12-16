@@ -50,6 +50,7 @@ describe('PDF com assinatura dos clientes (inspeção de fonte)', () => {
 
   it('o termo da Venda Futura leva marcadores próprios', () => {
     // Uma linha por proponente, com o marcador do termo (marcadorTermo) sobre a linha.
+    expect(pdf).not.toContain('assinaturaVendedora');
     expect(pdf).toMatch(/clientesParaAssinar\(data\.clients\)\.forEach\(\(c, i\) => \{\s*bloco\(termo\.assinaturaComprador, marcadorTermo\(i \+ 1\)/);
   });
 

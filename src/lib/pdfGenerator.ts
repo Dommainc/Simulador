@@ -79,6 +79,20 @@ export function pendenciasDoPdf(data: PdfData): PendenciaVenda[] {
   return data.pendencias ?? params?.pendencias_venda ?? [];
 }
 
+/**
+ * Só para exibição no PDF (o dado salvo não muda). Quando o campo Gerente traz
+ * mais de um nome, tira o prefixo "Gerente " e a gerente "Ana Karla" da lista.
+ * Um nome só (ex.: "Ana Karla") segue como está.
+ */
+export function gerenteParaPdf(nome: string | null | undefined): string {
+  const original = (nome ?? '').trim();
+  const semPrefixo = original.replace(/^gerente\s+/i, '');
+  const nomes = semPrefixo.split(',').map((n) => n.trim()).filter(Boolean);
+  if (nomes.length < 2) return original;
+  const restantes = nomes.filter((n) => n.toLowerCase() !== 'ana karla');
+  return restantes.length ? restantes.join(', ') : original;
+}
+
 // Unidade: pt (A4 = 595,28 x 841,89)
 export const PW = 595.28;
 export const PH = 841.89;
@@ -379,7 +393,7 @@ function renderCover(doc: jsPDF, data: PdfData, a: Assets): { y: number; onCover
     txt(doc, 'r', f.size, NAVY, f.s, x, ly + 15);
   };
   campoAjustado('Corretor:', inter.corretor_name || '—', CI[0], y + 44, 144);
-  campoAjustado('Gerente:', inter.manager_name || '—', CI[1], y + 44, 147);
+  campoAjustado('Gerente:', gerenteParaPdf(inter.manager_name) || '—', CI[1], y + 44, 147);
   campoAjustado('Coordenador:', inter.coordinator_name || '—', CI[2], y + 44, 130);
   campoAjustado('CCA:', inter.cca_company_name || '—', CI[0], y + 74, 420);
   y += 106 + 15;

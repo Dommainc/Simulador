@@ -128,6 +128,17 @@ describe('criar envelope', () => {
     expect(comMarca.brandId).toBe('brand-domma');
   });
 
+  it('só pede o aviso de conclusão quando há para onde avisar', async () => {
+    expect((await montar()).corpo.eventNotification).toBeUndefined();
+    const { corpo } = await montar({ avisoUrl: 'https://p.supabase.co/functions/v1/docusign-aviso' });
+    expect(corpo.eventNotification).toMatchObject({
+      url: 'https://p.supabase.co/functions/v1/docusign-aviso',
+      events: ['envelope-completed'],
+      requireAcknowledgment: 'true',
+      eventData: { version: 'restv2.1', format: 'json' },
+    });
+  });
+
   it('envia ao endpoint da conta, com o token', async () => {
     const { resultado, url, init } = await montar();
     expect(resultado).toEqual({ envelopeId: 'env-1', status: 'enviado' });

@@ -21,6 +21,8 @@ export interface AssinaturaSimulacao {
   status: StatusAssinatura;
   signatarios: SignatarioAssinatura[];
   enviadoEm: string;
+  /** Anexo do PDF assinado no pré-cadastro do CV (só depois de todos assinarem). */
+  cv?: { precadastroId: string | null; enviadoEm: string | null; erro: string | null };
 }
 
 export type AssinaturaFiltro = 'todas' | 'sem' | 'andamento' | 'assinadas' | 'recusadas';

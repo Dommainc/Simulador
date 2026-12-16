@@ -48,6 +48,8 @@ export interface DadosEnvelope {
   marcadoresTermo: string[];
   /** Validade do envelope. Padrão: 30 dias. */
   expiraEmDias?: number;
+  /** Onde o DocuSign avisa que o envelope foi concluído (e insiste se a resposta for erro). */
+  avisoUrl?: string;
 }
 
 export type StatusEnvelope = "enviado" | "em_assinatura" | "assinado" | "recusado" | "anulado" | "falhou";
@@ -241,6 +243,18 @@ export function criarClienteDocusign(config: DocusignConfig, fetchImpl: FetchLik
       emailBlurb: dados.corpo,
       ...(config.brandId ? { brandId: config.brandId } : {}),
       status: "sent",
+      ...(dados.avisoUrl
+        ? {
+            eventNotification: {
+              url: dados.avisoUrl,
+              requireAcknowledgment: "true",
+              loggingEnabled: "true",
+              deliveryMode: "SIM",
+              events: ["envelope-completed"],
+              eventData: { version: "restv2.1", format: "json" },
+            },
+          }
+        : {}),
       documents: [
         { documentBase64: dados.pdfBase64, name: dados.nomeArquivo, fileExtension: "pdf", documentId: "1" },
       ],

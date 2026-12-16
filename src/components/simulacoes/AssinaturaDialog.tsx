@@ -133,9 +133,11 @@ export function AssinaturaDialog({
     }
   };
 
-  // Ao abrir com a assinatura em andamento, já traz o status mais recente.
+  // Ao abrir com a assinatura em andamento, já traz o status mais recente. Com todos já
+  // assinados, a consulta traz a situação do anexo no CV (e tenta de novo se tiver falhado).
   useEffect(() => {
     if (aberto && emAndamento) void atualizar(true);
+    else if (aberto && assinatura?.status === 'assinado') void atualizar(true);
     if (!aberto) {
       setErro(null);
       setConfirmandoAnular(false);
@@ -225,6 +227,16 @@ export function AssinaturaDialog({
               )}
               {assinatura!.status === 'assinado' && (
                 <div className="mt-0.5 text-[13px] font-semibold">Todos assinaram. O PDF assinado está disponível.</div>
+              )}
+              {assinatura!.cv?.enviadoEm && (
+                <div className="mt-0.5 text-[13px] font-semibold">
+                  Anexado ao pré-cadastro {assinatura!.cv.precadastroId} no CV.
+                </div>
+              )}
+              {assinatura!.cv?.erro && (
+                <div role="alert" className="mt-1 text-[13px] font-semibold text-[#b42323]">
+                  Ainda não foi anexado no CV: {assinatura!.cv.erro} Clique em Atualizar status para tentar de novo.
+                </div>
               )}
             </div>
 

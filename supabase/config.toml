@@ -12,3 +12,8 @@ verify_jwt = false
 
 [functions.notificar-decisao]
 verify_jwt = false
+
+# Aviso do DocuSign (envelope concluído), sem JWT. Só o id do envelope é aproveitado; o status
+# é conferido no próprio DocuSign.
+[functions.docusign-aviso]
+verify_jwt = false

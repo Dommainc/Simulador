@@ -1,6 +1,8 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import { configDoAmbiente, criarClienteDocusign } from "../_shared/docusign.ts";
+import { anexarNoCvSeAssinado } from "../_shared/assinaturaCv.ts";
+import { configCvDoAmbiente } from "../_shared/cvdocumento.ts";
 import {
   STATUS_QUE_BLOQUEIAM,
   exigirAprovada,
@@ -12,7 +14,8 @@ import {
 // Assinatura eletrônica da intenção de compra (DocuSign).
 //
 // Chamada pelo navegador com o login do usuário (verify_jwt ligado). Ações: enviar, atualizar,
-// anular e baixar. O andamento fica em `assinaturas_simulacao`, que só esta função grava.
+// anular e baixar. O andamento fica em `assinaturas_simulacao`, que só esta função e a
+// `docusign-aviso` gravam. Quando todos assinam, o PDF vai para o pré-cadastro no CV.
 //
 // Só funciona com ASSINATURA_LIGADA=true. Sem isso responde 503 e não toca no DocuSign:
 // publicar a função não liga nada sozinho.
@@ -154,6 +157,8 @@ serve(async (req) => {
         signatarios: envio.signatarios,
         marcadoresAssinatura: envio.marcadoresAssinatura,
         marcadoresTermo: envio.marcadoresTermo,
+        // Só com o anexo no CV ligado: é para ele que o aviso de conclusão serve.
+        ...(configCvDoAmbiente(Deno.env.toObject()) ? { avisoUrl: `${supabaseUrl}/functions/v1/docusign-aviso` } : {}),
       });
 
       const signatarios = envio.signatarios.map((s, i) => ({
@@ -219,11 +224,26 @@ serve(async (req) => {
         return json(paraTela(data ?? { ...registro, status: "anulado", enviado_em: registro.enviado_em }));
       }
 
+      // Envelope concluído: anexa no CV (uma vez só) e conta para a tela como ficou. Cobre o
+      // caso em que o aviso do DocuSign não chegou, e serve de nova tentativa se o CV falhou.
+      const comCv = async (linha: Parameters<typeof paraTela>[0]) => {
+        if (linha.status !== "assinado") return paraTela(linha);
+        const cv = await anexarNoCvSeAssinado({
+          env: Deno.env.toObject(),
+          servico,
+          simulacaoId,
+          registroId: registro.id,
+          envelopeId: registro.envelope_id,
+          baixarAssinado: cliente.baixarAssinado,
+        });
+        return { ...paraTela(linha), ...(cv ? { cv } : {}) };
+      };
+
       // atualizar. Vários usuários com a tela aberta (e cliques repetidos) não podem martelar o
       // DocuSign: dentro de 1 minuto da última consulta, devolve o que já está gravado.
       const consultadoHaPouco = Date.now() - new Date(registro.atualizado_em).getTime() < 60_000;
       if (consultadoHaPouco || !STATUS_QUE_BLOQUEIAM.includes(registro.status) || registro.status === "assinado") {
-        return json(paraTela(registro));
+        return json(await comCv(registro));
       }
       const consulta = await cliente.consultarEnvelope(registro.envelope_id);
       const { data } = await servico
@@ -233,7 +253,7 @@ serve(async (req) => {
         .select("envelope_id, status, signatarios, enviado_em")
         .single();
       return json(
-        paraTela(data ?? { envelope_id: registro.envelope_id, status: consulta.status, signatarios: consulta.signatarios, enviado_em: registro.enviado_em }),
+        await comCv(data ?? { envelope_id: registro.envelope_id, status: consulta.status, signatarios: consulta.signatarios, enviado_em: registro.enviado_em }),
       );
     }
 

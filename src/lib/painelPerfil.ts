@@ -6,13 +6,20 @@
 import type { EscopoSimulacoes } from '@/lib/permissoes';
 
 export interface RegistroPainel {
+  id?: string;
   status: string;
   user_id: string;
   corretor_user_id: string | null;
+  cliente_nome?: string | null;
   empreendimento: string | null;
   valor_venda: number | null;
   created_at: string;
   aprovado_em: string | null;
+  /** Clientes e imóvel da simulação (vêm da lista de registros). */
+  dados_completos?: {
+    clients?: { cpf?: string; full_name?: string; isMainProponent?: boolean }[] | null;
+    property?: { empreendimento_id?: string; block?: string; unit?: string; cv_idunidade?: string } | null;
+  } | null;
 }
 
 export type ChaveAba = 'corretor' | 'gerente' | 'geral';
@@ -50,12 +57,60 @@ export interface PontoMensal {
   atual: boolean;
 }
 
+const digitos = (s?: string | null) => (s ?? '').replace(/\D/g, '');
+
+/** Cliente da simulação: o titular, pelo CPF (sem CPF, pelo nome). */
+function chaveCliente(r: RegistroPainel): string {
+  const clientes = r.dados_completos?.clients ?? [];
+  const titular = clientes.find((c) => c.isMainProponent) ?? clientes[0];
+  const cpf = digitos(titular?.cpf);
+  if (cpf) return `cpf:${cpf}`;
+  return `nome:${(titular?.full_name ?? r.cliente_nome ?? '').trim().toLowerCase()}`;
+}
+
+/** Unidade vendida. Null quando a simulação não diz qual é (não há como repetir a unidade). */
+function chaveUnidade(r: RegistroPainel): string | null {
+  const p = r.dados_completos?.property;
+  if (p?.cv_idunidade) return `cv:${p.cv_idunidade}`;
+  const bloco = (p?.block ?? '').trim().toLowerCase();
+  const unidade = (p?.unit ?? '').trim().toLowerCase();
+  if (!bloco && !unidade) return null;
+  const empreendimento = (p?.empreendimento_id ?? r.empreendimento ?? '').trim().toLowerCase();
+  return `${empreendimento}|${bloco}|${unidade}`;
+}
+
+/**
+ * Um cliente não conta duas vezes a mesma unidade: entre as aprovadas, fica só a mais recente
+ * de cada par cliente + unidade. Clientes diferentes, ou o mesmo cliente em unidades
+ * diferentes, contam cada um.
+ */
+export function aprovadasSemRepetir(regs: RegistroPainel[]): RegistroPainel[] {
+  const maisRecentes = [...regs].sort((a, b) => (b.aprovado_em ?? '').localeCompare(a.aprovado_em ?? ''));
+  const vistos = new Set<string>();
+  const contar: RegistroPainel[] = [];
+  for (const r of maisRecentes) {
+    const unidade = chaveUnidade(r);
+    if (unidade === null) {
+      contar.push(r);
+      continue;
+    }
+    const par = `${chaveCliente(r)}#${unidade}`;
+    if (vistos.has(par)) continue;
+    vistos.add(par);
+    contar.push(r);
+  }
+  return contar;
+}
+
 /** Aprovadas por mês (pela data de aprovação), os últimos `meses` meses até o atual. */
 export function aprovadasPorMes(regs: RegistroPainel[], agora = new Date(), meses = 6): PontoMensal[] {
   const pontos: PontoMensal[] = [];
+  // Regra única do painel: a repetição se decide sobre todo o histórico, para a soma dos meses
+  // bater com o total da visão geral.
+  const unicas = aprovadasSemRepetir(regs.filter((r) => statusDe(r) === 'aprovada'));
   for (let i = meses - 1; i >= 0; i--) {
     const d = new Date(agora.getFullYear(), agora.getMonth() - i, 1);
-    const doMes = regs.filter((r) => statusDe(r) === 'aprovada' && mesmoMes(r.aprovado_em, d));
+    const doMes = unicas.filter((r) => mesmoMes(r.aprovado_em, d));
     pontos.push({
       chave: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`,
       rotulo: MESES_CURTOS[d.getMonth()],
@@ -130,7 +185,8 @@ function contarPor(regs: RegistroPainel[]): { nome: string; quantidade: number }
 }
 
 function aprovadasNoMes(regs: RegistroPainel[], agora: Date) {
-  const doMes = regs.filter((r) => statusDe(r) === 'aprovada' && mesmoMes(r.aprovado_em, agora));
+  const unicas = aprovadasSemRepetir(regs.filter((r) => statusDe(r) === 'aprovada'));
+  const doMes = unicas.filter((r) => mesmoMes(r.aprovado_em, agora));
   return { quantidade: doMes.length, valor: doMes.reduce((s, r) => s + valorDe(r.valor_venda), 0) };
 }
 
@@ -271,7 +327,8 @@ export function tabelaPorEmpreendimento(regs: RegistroPainel[]): LinhaEmpreendim
 
 export function painelVisaoGeral(regs: RegistroPainel[], agora = new Date()) {
   const porMes = aprovadasPorMes(regs, agora);
-  const aprovadas = regs.filter((r) => statusDe(r) === 'aprovada');
+  // Mesma regra do card "Aprovado neste mês": um cliente não conta duas vezes a mesma unidade.
+  const aprovadas = aprovadasSemRepetir(regs.filter((r) => statusDe(r) === 'aprovada'));
   const somaDe = (s: string) => {
     const lista = regs.filter((r) => statusDe(r) === s);
     return { quantidade: lista.length, valor: lista.reduce((t, r) => t + valorDe(r.valor_venda), 0) };

@@ -26,6 +26,60 @@ const reg = (sobre: Partial<RegistroPainel> = {}): RegistroPainel => ({
   ...sobre,
 });
 
+describe('aprovado neste mês não repete o mesmo cliente na mesma unidade', () => {
+  const aprovada = (cpf: string, bloco: string, unidade: string, valor: number, quando = '2026-11-20T10:00:00'): RegistroPainel =>
+    reg({
+      status: 'aprovada',
+      valor_venda: valor,
+      aprovado_em: quando,
+      dados_completos: {
+        clients: [{ cpf, full_name: 'Cliente', isMainProponent: true }],
+        property: { empreendimento_id: 'liv', block: bloco, unit: unidade },
+      },
+    });
+
+  it('o mesmo cliente na mesma unidade conta uma vez só (a aprovação mais recente)', () => {
+    const p = painelCorretor([
+      aprovada('111', 'BL 1', '101', 300000, '2026-11-05T10:00:00'),
+      aprovada('111', 'BL 1', '101', 320000, '2026-11-20T10:00:00'),
+    ], agora);
+    expect(p.aprovadasNoMes).toEqual({ quantidade: 1, valor: 320000 });
+  });
+
+  it('o mesmo cliente em unidades diferentes conta cada uma', () => {
+    const p = painelCorretor([aprovada('111', 'BL 1', '101', 300000), aprovada('111', 'BL 1', '102', 310000)], agora);
+    expect(p.aprovadasNoMes).toEqual({ quantidade: 2, valor: 610000 });
+  });
+
+  it('clientes diferentes contam, mesmo na mesma unidade', () => {
+    const p = painelCorretor([aprovada('111', 'BL 1', '101', 300000), aprovada('222', 'BL 1', '101', 300000)], agora);
+    expect(p.aprovadasNoMes).toEqual({ quantidade: 2, valor: 600000 });
+  });
+
+  it('a visão geral também não repete o mesmo cliente na mesma unidade', () => {
+    const v = painelVisaoGeral([
+      aprovada('111', 'BL 1', '101', 300000, '2026-11-05T10:00:00'),
+      aprovada('111', 'BL 1', '101', 320000, '2026-11-20T10:00:00'),
+      aprovada('111', 'BL 1', '102', 310000, '2026-11-21T10:00:00'),
+    ], agora);
+    expect(v.totalAprovadas).toBe(2);
+    expect(v.vgvAprovado).toBe(630000);
+    expect(v.porEmpreendimento).toEqual([{ nome: 'LIV', quantidade: 2, valor: 630000 }]);
+  });
+
+  it('o mesmo cliente com a mesma unidade em meses diferentes conta só no mês da aprovação mais recente', () => {
+    const serie = aprovadasPorMes([
+      aprovada('111', 'BL 1', '101', 300000, '2026-10-20T10:00:00'),
+      aprovada('111', 'BL 1', '101', 300000, '2026-11-20T10:00:00'),
+    ], agora, 2);
+    expect(serie.map((m) => m.quantidade)).toEqual([0, 1]);
+    expect(painelVisaoGeral([
+      aprovada('111', 'BL 1', '101', 300000, '2026-10-20T10:00:00'),
+      aprovada('111', 'BL 1', '101', 300000, '2026-11-20T10:00:00'),
+    ], agora).totalAprovadas).toBe(1);
+  });
+});
+
 describe('abas do painel por perfil', () => {
   it('cada alcance de simulações tem a sua aba', () => {
     expect(abasDoPainel('proprias')).toEqual([{ chave: 'corretor', rotulo: 'Meu painel' }]);

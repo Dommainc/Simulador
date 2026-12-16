@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { montarTermoVendaFutura, LINHAS_DA_TABELA } from '@/lib/termoVendaFutura';
+import { montarTermoVendaFutura, localEDataDoTermo, LINHAS_DA_TABELA } from '@/lib/termoVendaFutura';
 
 const base = {
   clientes: [{ nome: 'Maria Souza', cpf: '12345678909' }],
@@ -71,7 +71,8 @@ describe('termo de ciência de pendências documentais (Venda Futura)', () => {
 
   it('data e assinaturas ficam como no documento', () => {
     const t = montarTermoVendaFutura({ ...base, pendencias: ['serasa'] });
-    expect(t.local).toBe('Rio de Janeiro, _____ / ______________ / 20___');
+    expect(t.local).toBe(localEDataDoTermo());
+    expect(localEDataDoTermo(new Date('2026-03-05T12:00:00-03:00'))).toBe('Rio de Janeiro, 5 de março de 2026');
     expect(t.assinaturaVendedora).toBe('PROMITENTE VENDEDORA');
     expect(t.assinaturaComprador).toBe('PROMITENTE COMPRADOR');
   });

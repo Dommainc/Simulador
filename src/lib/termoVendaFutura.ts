@@ -62,7 +62,16 @@ export function formatarCpf(cpf: string): string {
   return d.length === 11 ? d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : cpf || '';
 }
 
-export function montarTermoVendaFutura(dados: DadosDoTermo): TermoVendaFutura {
+const MESES_EXTENSO = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+
+/** Local e data do termo: a data em que o PDF é gerado (horário de Brasília). */
+export function localEDataDoTermo(agora: Date = new Date()): string {
+  const partes = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: 'numeric', month: 'numeric', year: 'numeric' }).formatToParts(agora);
+  const pega = (tipo: string) => Number(partes.find((p) => p.type === tipo)?.value);
+  return `Rio de Janeiro, ${pega('day')} de ${MESES_EXTENSO[pega('month') - 1]} de ${pega('year')}`;
+}
+
+export function montarTermoVendaFutura(dados: DadosDoTermo, agora: Date = new Date()): TermoVendaFutura {
   const marcadas = PENDENCIAS.filter((p) => dados.pendencias.includes(p.valor)).map((p) => p.rotulo);
   const linhas: LinhaPendencia[] = Array.from({ length: Math.max(LINHAS_DA_TABELA, marcadas.length) }, (_, i) => ({
     numero: String(i + 1),
@@ -122,7 +131,7 @@ export function montarTermoVendaFutura(dados: DadosDoTermo): TermoVendaFutura {
         ],
       },
     ],
-    local: 'Rio de Janeiro, _____ / ______________ / 20___',
+    local: localEDataDoTermo(agora),
     assinaturaVendedora: 'PROMITENTE VENDEDORA',
     assinaturaComprador: 'PROMITENTE COMPRADOR',
   };

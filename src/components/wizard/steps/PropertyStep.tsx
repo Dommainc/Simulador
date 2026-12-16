@@ -14,7 +14,7 @@ import {
 import { Building, MapPin, Home, AlertTriangle, Lock } from 'lucide-react';
 import { formatCurrency } from '@/lib/calculations';
 import { useEmpreendimentoData } from '@/hooks/useEmpreendimentoData';
-import { useEmpreendimentos, useMapaDisponibilidade } from '@/hooks/useMapaDisponibilidade';
+import { useEmpreendimentos, useMapaDisponibilidade, useUnidadeValores } from '@/hooks/useMapaDisponibilidade';
 import { idsCvDaUnidade } from '@/lib/reservaCvUnidade';
 
 const MAX_PROPERTY_VALUE = 500000;
@@ -36,6 +36,8 @@ export function PropertyStep() {
     return mapasEmpreendimento.find((m) => normalizaNome(m.nome) === alvo)?.id_empreendimento ?? null;
   }, [mapasEmpreendimento, property.empreendimento_name]);
   const { data: mapa } = useMapaDisponibilidade(idMapa);
+  // Preço cadastrado em cada unidade no mapa de disponibilidade.
+  const { data: valores, isLoading: carregandoValores } = useUnidadeValores(idMapa);
   // Só aparecem para escolha as unidades disponíveis; blocos sem nenhuma disponível somem da lista.
   const blocos = useMemo(() => ordenaNatural(
     (mapa?.blocos ?? [])
@@ -215,7 +217,11 @@ export function PropertyStep() {
                     value={property.block || ''}
                     onValueChange={(v) => dispatch({
                       type: 'UPDATE_PROPERTY',
-                      payload: { ...property, block: v, unit: '', cv_idunidade: undefined, cv_idempreendimento: undefined },
+                      payload: {
+                        ...property, block: v, unit: '', cv_idunidade: undefined, cv_idempreendimento: undefined,
+                        // O preço era da unidade anterior.
+                        ...(property.unit ? { sale_value: 0 } : {}),
+                      },
                     })}
                   >
                     <SelectTrigger id="block" aria-label="Bloco / Torre">
@@ -249,10 +255,11 @@ export function PropertyStep() {
                 {usaSelectDoMapa && !fromMapa ? (
                   <Select
                     value={property.unit || ''}
-                    disabled={!property.block}
+                    disabled={!property.block || carregandoValores}
                     onValueChange={(v) => {
                       // Guarda os ids da unidade no CV junto com o número: a reserva usa o id, não o nome.
                       const ids = idsCvDaUnidade(mapa, idMapa, property.block, v);
+                      const cadastrado = valores?.[`${property.block}::${v}`];
                       dispatch({
                         type: 'UPDATE_PROPERTY',
                         payload: {
@@ -260,6 +267,9 @@ export function PropertyStep() {
                           unit: v,
                           cv_idempreendimento: ids?.cv_idempreendimento,
                           cv_idunidade: ids?.cv_idunidade,
+                          // O valor de venda vem do mapa; a avaliação só se ainda estiver vazia.
+                          ...(valores ? { sale_value: cadastrado?.valor_venda ?? 0 } : {}),
+                          appraisal_value: property.appraisal_value || cadastrado?.valor_avaliacao || 0,
                         },
                       });
                     }}

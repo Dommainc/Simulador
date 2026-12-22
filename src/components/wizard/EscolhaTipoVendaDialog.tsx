@@ -8,9 +8,11 @@ import {
   type PendenciaVenda,
   type TipoVenda,
 } from '@/lib/tiposDeVenda';
+import type { DetalhePendencias } from '@/lib/termoVendaFutura';
+import { PendenciasDetalhe, detalheDasMarcadas } from '@/components/wizard/PendenciasDetalhe';
 
 interface Props {
-  onConfirmar: (tipo: TipoVenda, pendencias: PendenciaVenda[]) => void;
+  onConfirmar: (tipo: TipoVenda, pendencias: PendenciaVenda[], detalhe: DetalhePendencias) => void;
   onCancelar: () => void;
 }
 
@@ -23,6 +25,7 @@ export function EscolhaTipoVendaDialog({ onConfirmar, onCancelar }: Props) {
   const [tipo, setTipo] = useState<TipoVenda>('normal');
   const [pendencias, setPendencias] = useState<PendenciaVenda[]>([]);
   const [erro, setErro] = useState<string | null>(null);
+  const [detalhe, setDetalhe] = useState<DetalhePendencias>({});
 
   const alternarPendencia = (p: PendenciaVenda) => {
     setErro(null);
@@ -35,7 +38,8 @@ export function EscolhaTipoVendaDialog({ onConfirmar, onCancelar }: Props) {
       setErro(problema);
       return;
     }
-    onConfirmar(tipo, tipo === 'futura' ? pendencias : []);
+    const marcadas = tipo === 'futura' ? pendencias : [];
+    onConfirmar(tipo, marcadas, detalheDasMarcadas(marcadas, detalhe));
   };
 
   return (
@@ -90,6 +94,9 @@ export function EscolhaTipoVendaDialog({ onConfirmar, onCancelar }: Props) {
                 {erro}
               </p>
             )}
+            <div className="mt-3">
+              <PendenciasDetalhe pendencias={pendencias} detalhe={detalhe} onChange={setDetalhe} compacto />
+            </div>
           </fieldset>
         )}
 

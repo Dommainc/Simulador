@@ -20,12 +20,15 @@ import {
 } from '@/lib/parcelasEntrada';
 import { BarraParcelasEntrada } from '@/components/wizard/steps/BarraParcelasEntrada';
 import type { ApprovalLetter, Property, SimulationParams } from '@/types/proposal';
+import type { LinhaFluxoRapido } from '@/lib/pdfSimulacaoRapida';
 
 interface Props {
   property: Property;
   approvalLetter: ApprovalLetter;
   simulationParams: SimulationParams;
   renda: number;
+  /** Recebe o fluxo como está na tela, para o PDF. Não dispara nova renderização. */
+  onFluxo?: (linhas: LinhaFluxoRapido[]) => void;
 }
 
 /**
@@ -33,7 +36,7 @@ interface Props {
  * do cronograma do empreendimento, prestação do financiamento, limite e prazo de parcelas
  * de entrada), numa tabela reduzida. Nada é salvo.
  */
-export function FluxoRapido({ property, approvalLetter, simulationParams, renda }: Props) {
+export function FluxoRapido({ property, approvalLetter, simulationParams, renda, onFluxo }: Props) {
   const { toast } = useToast();
   const { getById, isLoading } = useEmpreendimentoData();
   const empreendimento = useMemo(() => getById(property.empreendimento_id || ''), [property.empreendimento_id, getById]);
@@ -87,6 +90,15 @@ export function FluxoRapido({ property, approvalLetter, simulationParams, renda 
   }, [pendente, originalFlow]);
 
   const displayFlow = getDisplayFlow();
+  useEffect(() => {
+    onFluxo?.(displayFlow.map((row) => ({
+      month: row.month,
+      date: row.date,
+      entrada: entradaDoMes(row),
+      taxa: taxaObraDoMes(row),
+      financiamento: !!row.isFinancingInstallmentMonth,
+    })));
+  });
   const limiteParcelas = empreendimento?.maxParcelasEntrada ?? LIMITE_PADRAO_PARCELAS_ENTRADA;
   const [versaoEntrada, setVersaoEntrada] = useState(0);
   const limiteAtingido = parcelasDisponiveis(displayFlow, limiteParcelas) === 0;

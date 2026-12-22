@@ -18,9 +18,23 @@ export interface EntradaSimulacaoRapida {
   comAvalista: boolean;
   /** Documentação de 5% do imóvel entra no que o cliente paga na entrada. */
   comDocumentacao: boolean;
+  /** Desconto sobre o valor de venda (limitado a LIMITE_DESCONTO). */
+  desconto?: number;
+}
+
+/** O mesmo teto de desconto da simulação completa (etapa Simulação). */
+export const LIMITE_DESCONTO = 60000;
+
+/** Desconto válido: nunca negativo nem acima do teto. */
+export function descontoValido(v: number | undefined): number {
+  const d = Number.isFinite(v) && (v as number) > 0 ? (v as number) : 0;
+  return Math.min(d, LIMITE_DESCONTO);
 }
 
 export interface ResultadoSimulacaoRapida {
+  desconto: number;
+  /** Valor de venda menos o desconto. */
+  valorFinal: number;
   documentacao: number;
   totalAPagar: number;
   atoEfetivo: number;
@@ -78,7 +92,7 @@ export interface UnidadeDoMapa {
  */
 export function montarDadosRapida(
   unidade: UnidadeDoMapa & { empreendimento_id?: string },
-  e: Pick<EntradaSimulacaoRapida, 'financiamento' | 'subsidio' | 'fgts' | 'ato' | 'comAvalista' | 'comDocumentacao'> & {
+  e: Pick<EntradaSimulacaoRapida, 'financiamento' | 'subsidio' | 'fgts' | 'ato' | 'comAvalista' | 'comDocumentacao' | 'desconto'> & {
     primeiraPrestacao: number;
   },
 ): { property: Property; approvalLetter: ApprovalLetter; simulationParams: SimulationParams } {
@@ -102,7 +116,7 @@ export function montarDadosRapida(
       construction_phases: [],
       apply_annual_adjustment: false,
       has_documentation: e.comDocumentacao,
-      discount: 0,
+      discount: descontoValido(e.desconto),
       has_guarantor: e.comAvalista,
       entry_ato: positivo(e.ato),
       construction_start_month: 1,
@@ -120,7 +134,7 @@ export function calcularSimulacaoRapida(e: EntradaSimulacaoRapida): ResultadoSim
     financedValue: positivo(e.financiamento),
     subsidy: positivo(e.subsidio),
     fgts: positivo(e.fgts),
-    discount: 0,
+    discount: descontoValido(e.desconto),
     entryAto: positivo(e.ato),
     hasDocumentation: e.comDocumentacao,
   });
@@ -128,7 +142,10 @@ export function calcularSimulacaoRapida(e: EntradaSimulacaoRapida): ResultadoSim
   const parcelasMinimas =
     tetoMensal > 0 ? (entrada.proSolutoReal > 0 ? Math.ceil(entrada.proSolutoReal / tetoMensal) : 0) : null;
 
+  const desconto = descontoValido(e.desconto);
   return {
+    desconto,
+    valorFinal: Math.max(0, venda - desconto),
     documentacao: entrada.documentationCost,
     totalAPagar: entrada.totalAPagar,
     atoEfetivo: entrada.atoEfetivo,

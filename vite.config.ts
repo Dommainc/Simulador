@@ -5,6 +5,7 @@ import { componentTagger } from "lovable-tagger";
 import { docusignLocal } from "./dev/docusignLocal";
 import { cvLocal } from "./dev/cvLocal";
 import { comissoesLocal } from "./dev/comissoesLocal";
+import { andamentoLocal } from "./dev/andamentoLocal";
 
 const origemLocal: Plugin = {
   name: "localhost-origin",
@@ -36,6 +37,8 @@ export default defineConfig(({ mode }) => ({
     docusignLocal(),
     // Reserva no CV: configuração local por empreendimento, só em desenvolvimento (ver dev/cvLocal.ts).
     cvLocal(),
+    // Andamento do cliente no CV: a mesma leitura da função cv-andamento, só em desenvolvimento.
+    andamentoLocal(),
     // Módulo de comissões (gestão e portal do corretor): banco local, CV e Sienge, só em desenvolvimento (ver dev/comissoesLocal.ts).
     comissoesLocal(),
     react(),

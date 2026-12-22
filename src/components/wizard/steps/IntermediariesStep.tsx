@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useProposal } from '@/contexts/ProposalContext';
 import { useCVCRMLock } from '@/contexts/CVCRMLockContext';
 import { supabase } from '@/integrations/supabase/client';
@@ -11,6 +11,9 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Building2, User, Users, Landmark } from 'lucide-react';
+import { SelectComBusca } from '@/components/ui/select-com-busca';
+import { intermediadoresPorPerfil } from '@/lib/intermediadoresPorPerfil';
+import { canalDaImobiliaria } from '@/lib/canalImobiliaria';
 
 interface CCACompany {
   id: string;
@@ -47,23 +50,57 @@ async function buscarCorretoresDoTime(gerenteId: string): Promise<CorretorDoTime
     .map((p) => ({ user_id: p.user_id, full_name: p.full_name as string }));
 }
 
+/** Valor da lista de imobiliárias para "a imobiliária não está na lista": volta ao texto livre. */
+const OUTRA_IMOB = '__outra_imobiliaria__';
+
+/** Todos os corretores ativos (com vínculo no CV e sem bloqueio), para quem vê todas as simulações. */
+async function buscarTodosCorretores(): Promise<CorretorDoTime[]> {
+  // A função do banco lista todos sem abrir a tabela de perfis; sem ela (migração
+  // ainda não aplicada), cai na leitura direta, que mostra o que o perfil deixar ver.
+  const rpc = await supabase.rpc('listar_corretores' as any);
+  if (!rpc.error && Array.isArray(rpc.data)) {
+    return (rpc.data as CorretorDoTime[]).filter((c) => c.user_id && c.full_name);
+  }
+  const { data } = await supabase
+    .from('profiles')
+    .select('user_id, full_name, is_blocked, cvcrm_corretor_id')
+    .not('cvcrm_corretor_id', 'is', null)
+    .order('full_name');
+  return (data ?? [])
+    .filter((p) => !p.is_blocked && p.user_id && p.full_name)
+    .map((p) => ({ user_id: p.user_id, full_name: p.full_name as string }));
+}
+
 export function IntermediariesStep() {
   const { state, dispatch } = useProposal();
   const { intermediary } = state.proposal;
   const { isLocked } = useCVCRMLock();
-  const { user, can } = useAuth();
+  const { user, profile, can } = useAuth();
   const [ccaCompanies, setCcaCompanies] = useState<CCACompany[]>([]);
   const [corretoresDoTime, setCorretoresDoTime] = useState<CorretorDoTime[]>([]);
   const [digitandoOutro, setDigitandoOutro] = useState(false);
   // Gerentes da base para o campo Gerente. Vazio se a função não existir (migração não aplicada).
   const [gerentes, setGerentes] = useState<string[]>([]);
-  const gerenteTravado = isLocked('intermediary.manager_name');
+  const escopo = escopoDeSimulacoes(can);
+  // O campo do próprio papel vem com o nome de quem usa e fica travado (corretor e gerente).
+  const trava = useMemo(
+    () => intermediadoresPorPerfil({
+      escopo,
+      eu: user && profile ? { id: user.id, nome: profile.full_name } : null,
+      intermediario: intermediary,
+      travadoPeloCv: { corretor: isLocked('intermediary.corretor_name'), gerente: isLocked('intermediary.manager_name') },
+    }),
+    [escopo, user, profile, intermediary, isLocked],
+  );
+  const gerenteTravadoPeloCv = isLocked('intermediary.manager_name');
+  const gerenteTravado = gerenteTravadoPeloCv || trava.travarGerente;
 
-  // Só o gerente (vê as do time, não todas) escolhe o corretor da lista, e só
-  // quando o pré-cadastro não definiu o corretor.
-  const ehGerente = escopoDeSimulacoes(can) === 'time';
+  // O gerente escolhe o corretor do time; quem vê todas escolhe entre todos os corretores.
+  // Só quando o pré-cadastro não definiu o corretor.
+  const ehGerente = escopo === 'time';
+  const veTodas = escopo === 'todas';
   const usaSelectDoTime =
-    ehGerente && !isLocked('intermediary.corretor_name') && corretoresDoTime.length > 0;
+    (ehGerente || veTodas) && !isLocked('intermediary.corretor_name') && corretoresDoTime.length > 0;
 
   useEffect(() => {
     supabase.from('cca_companies').select('id, name').order('name').then(({ data }) => {
@@ -82,11 +119,16 @@ export function IntermediariesStep() {
   }, [gerenteTravado]);
 
   useEffect(() => {
-    if (!ehGerente || !user) return;
+    if (Object.keys(trava.mudancas).length === 0) return;
+    dispatch({ type: 'UPDATE_INTERMEDIARY', payload: { ...intermediary, ...trava.mudancas } });
+  }, [trava, intermediary, dispatch]);
+
+  useEffect(() => {
+    if (!(ehGerente || veTodas) || !user) return;
     let ativo = true;
-    buscarCorretoresDoTime(user.id).then((lista) => { if (ativo) setCorretoresDoTime(lista); });
+    (veTodas ? buscarTodosCorretores() : buscarCorretoresDoTime(user.id)).then((lista) => { if (ativo) setCorretoresDoTime(lista); });
     return () => { ativo = false; };
-  }, [ehGerente, user]);
+  }, [ehGerente, veTodas, user]);
 
   const vinculadoNaLista = corretoresDoTime.some((c) => c.user_id === intermediary.corretor_user_id);
   // Simulação reaberta com nome digitado (sem vínculo) mostra "Outro" com o nome.
@@ -112,6 +154,68 @@ export function IntermediariesStep() {
       type: 'UPDATE_INTERMEDIARY',
       payload: { ...intermediary, corretor_user_id: escolhido.user_id, corretor_name: escolhido.full_name },
     });
+  };
+
+  // Imobiliária pelo CV: corretor da HOUSE (MAD) tem o campo preenchido e travado;
+  // os demais (IMOB) escolhem numa lista com busca. Sem a migração aplicada, as
+  // funções do banco falham e o campo continua texto livre, como antes.
+  const imobTravadaPeloCv = isLocked('intermediary.imobiliaria_name');
+  const [imobDoCorretor, setImobDoCorretor] = useState<string | null>(null);
+  const [imobiliariasCv, setImobiliariasCv] = useState<string[]>([]);
+  const [imobOutra, setImobOutra] = useState(false);
+
+  useEffect(() => {
+    let ativo = true;
+    supabase.rpc('listar_imobiliarias_cv' as any).then(({ data, error }) => {
+      if (!ativo || error || !Array.isArray(data)) return;
+      setImobiliariasCv((data as { nome: string }[]).map((r) => r.nome).filter(Boolean));
+    });
+    return () => { ativo = false; };
+  }, []);
+
+  const corretorVinculado = intermediary.corretor_user_id ?? null;
+  useEffect(() => {
+    setImobDoCorretor(null);
+    if (!corretorVinculado) return;
+    let ativo = true;
+    supabase.rpc('imobiliaria_do_corretor' as any, { p_user_id: corretorVinculado } as any).then(({ data, error }) => {
+      if (ativo && !error && typeof data === 'string') setImobDoCorretor(data.trim() || null);
+    });
+    return () => { ativo = false; };
+  }, [corretorVinculado]);
+
+  const canalImob = canalDaImobiliaria(imobDoCorretor);
+  const imobHouse = !imobTravadaPeloCv && canalImob === 'house';
+
+  useEffect(() => {
+    if (imobTravadaPeloCv || !imobDoCorretor) return;
+    const atual = (intermediary.imobiliaria_name || '').trim();
+    // HOUSE: sempre a imobiliária do corretor. IMOB: sugere a dele só com o campo vazio.
+    if ((canalImob === 'house' && atual !== imobDoCorretor) || (canalImob === 'imob' && !atual)) {
+      dispatch({ type: 'UPDATE_INTERMEDIARY', payload: { ...intermediary, imobiliaria_name: imobDoCorretor } });
+    }
+  }, [imobTravadaPeloCv, imobDoCorretor, canalImob, intermediary, dispatch]);
+
+  const opcoesImob = useMemo(() => {
+    const atual = (intermediary.imobiliaria_name || '').trim();
+    const nomes = new Set(imobiliariasCv);
+    if (imobDoCorretor) nomes.add(imobDoCorretor);
+    const lista = [...nomes].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    return { lista, atualNaLista: !!atual && nomes.has(atual) };
+  }, [imobiliariasCv, imobDoCorretor, intermediary.imobiliaria_name]);
+  const usaListaImob = !imobTravadaPeloCv && !imobHouse && opcoesImob.lista.length > 0;
+  const valorImob = opcoesImob.atualNaLista && !imobOutra
+    ? (intermediary.imobiliaria_name || '').trim()
+    : (imobOutra || (intermediary.imobiliaria_name || '').trim()) ? OUTRA_IMOB : '';
+
+  const escolherImobiliaria = (valor: string) => {
+    if (valor === OUTRA_IMOB) {
+      setImobOutra(true);
+      dispatch({ type: 'UPDATE_INTERMEDIARY', payload: { ...intermediary, imobiliaria_name: opcoesImob.atualNaLista ? '' : intermediary.imobiliaria_name } });
+      return;
+    }
+    setImobOutra(false);
+    dispatch({ type: 'UPDATE_INTERMEDIARY', payload: { ...intermediary, imobiliaria_name: valor } });
   };
 
   const updateField = (field: string, value: string) => {
@@ -142,14 +246,49 @@ export function IntermediariesStep() {
           <CardContent className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="imobiliaria">Nome da Imobiliária <span className="text-destructive">*</span></Label>
-              <LockedInput
-                locked={isLocked('intermediary.imobiliaria_name')}
-                fieldLabel="Nome da Imobiliária"
-                id="imobiliaria"
-                value={intermediary.imobiliaria_name || ''}
-                onChange={(e) => updateField('imobiliaria_name', e.target.value)}
-                placeholder="Nome da imobiliária"
-              />
+              {imobHouse ? (
+                <LockedInput
+                  locked
+                  fieldLabel="Nome da Imobiliária"
+                  motivo={{ bloqueio: 'preenchido com a imobiliária do corretor no CV', dica: 'Corretor da HOUSE (MAD)' }}
+                  id="imobiliaria"
+                  value={intermediary.imobiliaria_name || ''}
+                  readOnly
+                />
+              ) : usaListaImob ? (
+                <>
+                  <SelectComBusca
+                    id="imobiliaria"
+                    aria-label="Nome da Imobiliária"
+                    opcoes={[
+                      ...opcoesImob.lista.map((n) => ({ valor: n, rotulo: n })),
+                      { valor: OUTRA_IMOB, rotulo: 'Outra imobiliária (digitar o nome)' },
+                    ]}
+                    valor={valorImob}
+                    onChange={escolherImobiliaria}
+                    placeholder="Selecione a imobiliária"
+                    textoBusca="Buscar imobiliária..."
+                    textoVazio="Nenhuma imobiliária com esse nome."
+                  />
+                  {valorImob === OUTRA_IMOB && (
+                    <Input
+                      value={intermediary.imobiliaria_name || ''}
+                      onChange={(e) => updateField('imobiliaria_name', e.target.value)}
+                      placeholder="Nome da imobiliária"
+                      aria-label="Nome da imobiliária"
+                    />
+                  )}
+                </>
+              ) : (
+                <LockedInput
+                  locked={imobTravadaPeloCv}
+                  fieldLabel="Nome da Imobiliária"
+                  id="imobiliaria"
+                  value={intermediary.imobiliaria_name || ''}
+                  onChange={(e) => updateField('imobiliaria_name', e.target.value)}
+                  placeholder="Nome da imobiliária"
+                />
+              )}
             </div>
           </CardContent>
         </Card>
@@ -165,7 +304,43 @@ export function IntermediariesStep() {
           <CardContent className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="corretor">Nome do Corretor <span className="text-destructive">*</span></Label>
-              {usaSelectDoTime ? (
+              {trava.travarCorretor ? (
+                <LockedInput
+                  locked
+                  fieldLabel="Nome do Corretor"
+                  motivo={{ bloqueio: 'preenchido com o seu nome', dica: 'Você é o corretor desta simulação' }}
+                  id="corretor"
+                  value={intermediary.corretor_name || ''}
+                  readOnly
+                />
+              ) : usaSelectDoTime && veTodas ? (
+                <>
+                  <SelectComBusca
+                    id="corretor"
+                    aria-label="Nome do Corretor"
+                    opcoes={[
+                      ...corretoresDoTime.map((c) => ({ valor: c.user_id, rotulo: c.full_name })),
+                      { valor: OUTRO, rotulo: 'Outro corretor (digitar o nome)' },
+                    ]}
+                    valor={valorSelect}
+                    onChange={escolherCorretor}
+                    placeholder="Selecione o corretor"
+                    textoBusca="Buscar corretor..."
+                    textoVazio="Nenhum corretor com esse nome."
+                  />
+                  {valorSelect === OUTRO && (
+                    <Input
+                      value={intermediary.corretor_name || ''}
+                      onChange={(e) => updateField('corretor_name', e.target.value)}
+                      placeholder="Nome do corretor responsável"
+                      aria-label="Nome do corretor"
+                    />
+                  )}
+                  <p className="text-xs text-muted-foreground">
+                    O corretor escolhido da lista passa a ver esta simulação em Meus registros.
+                  </p>
+                </>
+              ) : usaSelectDoTime ? (
                 <>
                   <Select value={valorSelect} onValueChange={escolherCorretor}>
                     <SelectTrigger id="corretor">
@@ -262,7 +437,11 @@ export function IntermediariesStep() {
                 <LockedInput
                   locked={gerenteTravado}
                   fieldLabel="Nome do Gerente"
-                  motivo={{ bloqueio: 'preenchido com o gerente do seu time', dica: 'Preenchido pelo seu time' }}
+                  motivo={
+                    gerenteTravadoPeloCv
+                      ? { bloqueio: 'preenchido com o gerente do seu time', dica: 'Preenchido pelo seu time' }
+                      : { bloqueio: 'preenchido com o seu nome', dica: 'Você é o gerente desta simulação' }
+                  }
                   id="manager"
                   value={intermediary.manager_name || ''}
                   onChange={(e) => updateField('manager_name', e.target.value.replace(/[0-9]/g, ''))}

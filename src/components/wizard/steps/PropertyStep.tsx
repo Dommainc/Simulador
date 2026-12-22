@@ -35,7 +35,7 @@ export function PropertyStep() {
     if (!alvo) return null;
     return mapasEmpreendimento.find((m) => normalizaNome(m.nome) === alvo)?.id_empreendimento ?? null;
   }, [mapasEmpreendimento, property.empreendimento_name]);
-  const { data: mapa } = useMapaDisponibilidade(idMapa);
+  const { data: mapa, isLoading: carregandoMapa, isError: erroNoMapa } = useMapaDisponibilidade(idMapa);
   // Preço cadastrado em cada unidade no mapa de disponibilidade.
   const { data: valores, isLoading: carregandoValores } = useUnidadeValores(idMapa);
   // Só aparecem para escolha as unidades disponíveis; blocos sem nenhuma disponível somem da lista.
@@ -50,8 +50,19 @@ export function PropertyStep() {
       .flatMap((b) => b.unidades.filter((u) => u.status === 'disponivel').map((u) => u.unidade))),
     [mapa, property.block],
   );
-  // Com o mapa carregado, bloco e unidade viram seleção; sem ele, continua texto livre.
+  // Bloco e unidade só saem da lista do mapa (CV CRM): nunca digitados à mão.
   const usaSelectDoMapa = blocos.length > 0;
+  const avisoDoMapa = !property.empreendimento_name
+    ? 'Escolha o empreendimento primeiro.'
+    : carregandoMapa
+      ? 'Carregando o mapa de disponibilidade...'
+      : erroNoMapa
+        ? 'Não foi possível carregar o mapa de disponibilidade do CV. Tente de novo em instantes.'
+        : !idMapa
+          ? 'Este empreendimento não está no mapa de disponibilidade do CV.'
+          : !usaSelectDoMapa
+            ? 'Não há unidades disponíveis no mapa deste empreendimento.'
+            : null;
 
   const updateField = (field: string, value: any) => {
     // Clamp property values
@@ -73,6 +84,9 @@ export function PropertyStep() {
       updateField('empreendimento_id', empreendimentoId);
       // Outro empreendimento: os ids do CV da unidade anterior deixam de valer.
       const trocou = selected.id !== property.empreendimento_id;
+      // Bloco e unidade eram do empreendimento anterior: o corretor escolhe de novo na lista do novo.
+      // Só limpa quando já havia um empreendimento, para não apagar o bloco vindo do mapa.
+      const limpaBlocoUnidade = trocou && !!property.empreendimento_id;
       dispatch({
         type: 'UPDATE_PROPERTY',
         payload: {
@@ -80,6 +94,7 @@ export function PropertyStep() {
           empreendimento_id: empreendimentoId,
           empreendimento_name: selected.name,
           ...(trocou ? { cv_idempreendimento: undefined, cv_idunidade: undefined } : {}),
+          ...(limpaBlocoUnidade ? { block: '', unit: '', sale_value: 0 } : {}),
         },
       });
       dispatch({
@@ -212,9 +227,10 @@ export function PropertyStep() {
                   Bloco / Torre <span className="text-destructive">*</span>
                   {fromMapa && <Lock className="h-3 w-3 text-muted-foreground ml-1" />}
                 </Label>
-                {usaSelectDoMapa && !fromMapa ? (
+                {!fromMapa ? (
                   <Select
                     value={property.block || ''}
+                    disabled={!property.empreendimento_name || !usaSelectDoMapa}
                     onValueChange={(v) => dispatch({
                       type: 'UPDATE_PROPERTY',
                       payload: {
@@ -240,10 +256,9 @@ export function PropertyStep() {
                   <Input
                     id="block"
                     value={property.block || ''}
-                    onChange={(e) => !fromMapa && updateField('block', e.target.value)}
                     placeholder="Ex: Bloco A"
-                    readOnly={fromMapa}
-                    className={fromMapa ? 'bg-muted text-muted-foreground cursor-not-allowed' : ''}
+                    readOnly
+                    className="bg-muted text-muted-foreground cursor-not-allowed"
                   />
                 )}
               </div>
@@ -252,10 +267,10 @@ export function PropertyStep() {
                   Unidade / Apartamento <span className="text-destructive">*</span>
                   {fromMapa && <Lock className="h-3 w-3 text-muted-foreground ml-1" />}
                 </Label>
-                {usaSelectDoMapa && !fromMapa ? (
+                {!fromMapa ? (
                   <Select
                     value={property.unit || ''}
-                    disabled={!property.block || carregandoValores}
+                    disabled={!usaSelectDoMapa || !property.block || carregandoValores}
                     onValueChange={(v) => {
                       // Guarda os ids da unidade no CV junto com o número: a reserva usa o id, não o nome.
                       const ids = idsCvDaUnidade(mapa, idMapa, property.block, v);
@@ -290,20 +305,24 @@ export function PropertyStep() {
                   <Input
                     id="unit"
                     value={property.unit || ''}
-                    onChange={(e) => !fromMapa && updateField('unit', e.target.value)}
                     placeholder="Ex: 101"
-                    readOnly={fromMapa}
-                    className={fromMapa ? 'bg-muted text-muted-foreground cursor-not-allowed' : ''}
+                    readOnly
+                    className="bg-muted text-muted-foreground cursor-not-allowed"
                   />
                 )}
               </div>
             </div>
-            {fromMapa && (
+            {fromMapa ? (
               <p className="text-xs text-muted-foreground flex items-center gap-1">
                 <Lock className="h-3 w-3" />
                 Bloco e unidade travados — selecionados pelo mapa de disponibilidade.
               </p>
-            )}
+            ) : avisoDoMapa ? (
+              <p className="text-xs text-amber-600 flex items-center gap-1">
+                <AlertTriangle className="h-3 w-3" />
+                {avisoDoMapa} Bloco e unidade só podem ser escolhidos da lista do mapa.
+              </p>
+            ) : null}
           </CardContent>
         </Card>
 

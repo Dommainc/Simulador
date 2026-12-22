@@ -15,6 +15,7 @@ import AdminSincronizacao from './AdminSincronizacao';
 import AdminPerfis from './AdminPerfis';
 import AdminConferenciaCV from './AdminConferenciaCV';
 import AdminParametros from './AdminParametros';
+import AdminMetas from './AdminMetas';
 import { SecoesComissoes } from './AdminComissoes';
 import { comissoesDisponivel, pisoLocal } from '@/lib/comissoes/banco';
 import { acessoComissoes, podeGerirComissoes } from '@/lib/comissoes/permissoes';
@@ -45,6 +46,8 @@ function conteudo(item: string, parte: string | undefined): ReactNode {
       return <AdminSincronizacao />;
     case 'reservas':
       return <AdminParametros />;
+    case 'metas':
+      return <AdminMetas />;
     case 'sienge':
       return <SecoesComissoes ids={['sienge']} />;
     case 'regras':

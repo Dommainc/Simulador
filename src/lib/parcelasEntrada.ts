@@ -334,3 +334,16 @@ export function parcelasAposLancamento(fluxo: ManualFlowRow[], mes: number, valo
   if (valor > 0) return total + (jaTemParcela ? 0 : 1);
   return total - (jaTemParcela ? 1 : 0);
 }
+
+/**
+ * Série inicial de uma simulação nova: o saldo da entrada dividido igualmente pelo
+ * máximo de parcelas do empreendimento, em centavos, com a sobra do arredondamento
+ * na última parcela. Sem saldo ou sem parcelas, não há série.
+ */
+export function serieInicialMaxima(saldo: number, quantidade: number): { valor: number; ultima: number; quantidade: number } | null {
+  const n = Math.floor(quantidade);
+  const centavos = Math.round(saldo * 100);
+  if (n < 1 || centavos < n) return null;
+  const base = Math.floor(centavos / n);
+  return { valor: base / 100, ultima: (centavos - base * (n - 1)) / 100, quantidade: n };
+}

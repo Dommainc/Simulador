@@ -3,8 +3,8 @@ import { PENDENCIAS, type PendenciaVenda } from '@/lib/tiposDeVenda';
 /**
  * Termo de ciência de pendências documentais (Venda Futura).
  * O texto é o do documento validado pela assessoria jurídica da Domma: não reescrever,
- * só preencher os campos de identificação. Providência, prazo-limite e data ficam em
- * branco, como no documento original.
+ * só preencher os campos de identificação. Providência e prazo-limite vêm do que o corretor
+ * preencheu na simulação; o que faltar fica em branco, como no documento original.
  */
 
 export interface ClienteDoTermo {
@@ -12,12 +12,28 @@ export interface ClienteDoTermo {
   cpf: string;
 }
 
+/** O que o corretor preencheu para uma pendência: providência e prazo-limite (AAAA-MM-DD). */
+export interface DetalhePendencia {
+  providencia: string;
+  prazo: string;
+}
+
+export type DetalhePendencias = Partial<Record<PendenciaVenda, DetalhePendencia>>;
+
 export interface DadosDoTermo {
   clientes: ClienteDoTermo[];
   empreendimento: string;
   bloco: string;
   unidade: string;
   pendencias: PendenciaVenda[];
+  /** Providência e prazo de cada pendência; o que faltar sai em branco, como no documento original. */
+  detalhe?: DetalhePendencias;
+}
+
+/** AAAA-MM-DD → DD/MM/AAAA; qualquer outra coisa sai em branco. */
+export function formatarPrazo(prazo: string | undefined): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((prazo || '').trim());
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
 }
 
 /** Pedaço de parágrafo; `negrito` marca os trechos em destaque do documento. */
@@ -71,13 +87,17 @@ export function localEDataDoTermo(agora: Date = new Date()): string {
 }
 
 export function montarTermoVendaFutura(dados: DadosDoTermo, agora: Date = new Date()): TermoVendaFutura {
-  const marcadas = PENDENCIAS.filter((p) => dados.pendencias.includes(p.valor)).map((p) => p.rotulo);
-  const linhas: LinhaPendencia[] = Array.from({ length: Math.max(LINHAS_DA_TABELA, marcadas.length) }, (_, i) => ({
-    numero: String(i + 1),
-    pendencia: marcadas[i] ?? '',
-    providencia: '',
-    prazo: '',
-  }));
+  const marcadas = PENDENCIAS.filter((p) => dados.pendencias.includes(p.valor));
+  const linhas: LinhaPendencia[] = Array.from({ length: Math.max(LINHAS_DA_TABELA, marcadas.length) }, (_, i) => {
+    const marcada = marcadas[i];
+    const detalhe = marcada ? dados.detalhe?.[marcada.valor] : undefined;
+    return {
+      numero: String(i + 1),
+      pendencia: marcada?.rotulo ?? '',
+      providencia: detalhe?.providencia?.trim() ?? '',
+      prazo: formatarPrazo(detalhe?.prazo),
+    };
+  });
 
   return {
     titulo: 'TERMO DE CIÊNCIA DE PENDÊNCIAS DOCUMENTAIS PARA CONCLUSÃO DO REPASSE',

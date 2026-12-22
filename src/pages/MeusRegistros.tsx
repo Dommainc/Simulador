@@ -2,14 +2,18 @@ import { SimulacaoAcoesDialog, type AcaoSimulacao } from '@/components/simulacoe
 import { CancelarSimulacaoDialog, type AlvoCancelamento } from '@/components/simulacoes/CancelarSimulacaoDialog';
 import { podeCancelarSimulacao } from '@/lib/cancelarSimulacao';
 import { podeExcluirSimulacao } from '@/lib/excluirSimulacao';
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { Fragment, useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { escopoDeSimulacoes, podeVerMapa } from '@/lib/permissoes';
 import { FaixaMapa } from '@/components/inicio/FaixaMapa';
 import { PainelPorPerfil } from '@/components/inicio/PainelPorPerfil';
+import { PainelMetas } from '@/components/inicio/PainelMetas';
 import { abasDoPainel } from '@/lib/painelPerfil';
 import { lerValoresOcultos, salvarValoresOcultos } from '@/lib/valoresOcultos';
+import { agruparPorCliente, lerAgruparPorCliente, salvarAgruparPorCliente } from '@/lib/agruparPorCliente';
+import { dataDaEtapa, pedirAtualizacaoAndamento } from '@/lib/andamentoCv';
+import { corDaEtapaCv } from '@/lib/etapaCvCor';
 import { etapaDoRascunho, fraseDoInicio, quandoAprovada, quandoRelativo } from '@/lib/inicio';
 import { nomeDoCorretor, soCorretorVinculado } from '@/lib/corretorVinculado';
 import { AcoesEmLote } from '@/components/simulacoes/AcoesEmLote';
@@ -86,6 +90,10 @@ interface SimulacaoRecord {
   user_id: string;
   /** Corretor vinculado: vê a simulação mesmo sem ser o autor (só leitura). */
   corretor_user_id: string | null;
+  /** Andamento no CV (situação da reserva, ou do pré-cadastro sem reserva), gravado pela leitura do CV. */
+  cv_etapa?: string | null;
+  cv_etapa_em?: string | null;
+  cv_vendido_em?: string | null;
 }
 
 /**
@@ -103,6 +111,10 @@ const COLUNAS_DA_LISTA =
   'ato:dados_completos->simulation_params->>entry_ato, financiado:dados_completos->approval_letter->>financed_value, ' +
   // O pré-cadastro vinculado (um número curto): o menu "Conferir documentos" precisa saber se há um.
   'precadastro:dados_completos->>precadastro_id';
+
+// Andamento do cliente no CV (gravado pela leitura do CV; ver lib/andamentoCv). Fica à parte:
+// se o banco ainda não tem essas colunas, a lista carrega sem elas em vez de falhar.
+const COLUNAS_DO_ANDAMENTO = ', cv_etapa, cv_etapa_em, cv_vendido_em';
 
 function registroDaLista({ clientes, imovel, imobiliaria, corretor_digitado, tipo_venda, ato, financiado, precadastro, ...s }: any): SimulacaoRecord {
   // Simulação salva sempre tem clientes e imóvel; sem os dois, não há dados_completos.
@@ -212,6 +224,8 @@ const MeusRegistros = () => {
   const [abaInicio, setAbaInicio] = useState<'painel' | 'simulacoes'>('painel');
   const [valoresOcultos, setValoresOcultos] = useState<boolean>(lerValoresOcultos);
   useEffect(() => salvarValoresOcultos(valoresOcultos), [valoresOcultos]);
+  const [agrupar, setAgrupar] = useState<boolean>(lerAgruparPorCliente);
+  useEffect(() => salvarAgruparPorCliente(agrupar), [agrupar]);
   const [corretorImob, setCorretorImob] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
@@ -302,24 +316,26 @@ const MeusRegistros = () => {
     if (!user) return;
     const seq = ++requestSeq.current;
     try {
-      let query = supabase
-        .from('simulacoes')
-        .select(COLUNAS_DA_LISTA)
-        .order('created_at', { ascending: false });
-
+      let filtro: string | null = null;
       if (escopo === 'todas') {
         // Perfil que vê todas as simulações
       } else if (escopo === 'time') {
         // As próprias e as dos corretores vinculados ao mesmo time
         const allowedIds = await fetchTeamUserIds(user.id);
         if (seq !== requestSeq.current) return;
-        query = query.or(`user_id.in.(${allowedIds.join(',')}),corretor_user_id.eq.${user.id}`);
+        filtro = `user_id.in.(${allowedIds.join(',')}),corretor_user_id.eq.${user.id}`;
       } else {
         // Corretor vê as suas e as que o gerente criou com ele como corretor
-        query = query.or(`user_id.eq.${user.id},corretor_user_id.eq.${user.id}`);
+        filtro = `user_id.eq.${user.id},corretor_user_id.eq.${user.id}`;
       }
+      const consultar = (colunas: string) => {
+        const q = supabase.from('simulacoes').select(colunas).order('created_at', { ascending: false });
+        return filtro ? q.or(filtro) : q;
+      };
 
-      const { data: linhas, error } = await query;
+      let { data: linhas, error } = await consultar(COLUNAS_DA_LISTA + COLUNAS_DO_ANDAMENTO);
+      // 42703: coluna inexistente (banco ainda sem a migração do andamento no CV).
+      if (error && (error as { code?: string }).code === '42703') ({ data: linhas, error } = await consultar(COLUNAS_DA_LISTA));
       if (seq !== requestSeq.current) return; // resposta obsoleta — ignora
       if (error) throw error;
       const data = (linhas ?? []).map(registroDaLista);
@@ -360,6 +376,15 @@ const MeusRegistros = () => {
     // Só busca depois que o papel do usuário terminou de carregar,
     // senão a primeira consulta sai com o papel padrão (corretor)
     if (user && !isAuthLoading) fetchSimulacoes();
+  }, [user, isAuthLoading, fetchSimulacoes]);
+
+  // Andamento no CV: ao abrir a tela, pede uma leitura em segundo plano (o servidor só lê
+  // de novo depois de 30 minutos). Se algo mudou, recarrega a lista sem travar a tela.
+  const andamentoPedido = useRef(false);
+  useEffect(() => {
+    if (!user || isAuthLoading || andamentoPedido.current) return;
+    andamentoPedido.current = true;
+    pedirAtualizacaoAndamento().then((mudou) => { if (mudou) fetchSimulacoes(); });
   }, [user, isAuthLoading, fetchSimulacoes]);
 
   const handleDelete = async (id: string) => {
@@ -700,7 +725,7 @@ const MeusRegistros = () => {
     k === 'todos' ? simulacoes.length : simulacoes.filter((s) => (s.status || 'rascunho') === k).length;
   const colunas =
     (podeLote ? '36px ' : '') +
-    'minmax(190px,1.5fr) minmax(110px,1fr) minmax(110px,1fr) minmax(140px,1.1fr) 120px 110px 132px 84px 44px';
+    'minmax(190px,1.5fr) minmax(110px,1fr) minmax(110px,1fr) minmax(140px,1.1fr) 120px 110px 132px minmax(120px,0.9fr) 84px 44px';
   const visiveisIds = filtered.map((s) => s.id);
   const todasMarcadas = visiveisIds.length > 0 && visiveisIds.every((id) => selecionadas.has(id));
   const alternarTodas = () =>
@@ -762,6 +787,7 @@ const MeusRegistros = () => {
             }}
             ocultarValores={valoresOcultos}
           />
+          <PainelMetas escopo={escopo} usuarioId={user?.id} ocultarValores={valoresOcultos} />
         </div>
       )}
 
@@ -963,6 +989,18 @@ const MeusRegistros = () => {
             <div className="flex-1" />
             <button
               type="button"
+              aria-pressed={agrupar}
+              onClick={() => setAgrupar((v) => !v)}
+              className={`h-10 rounded-[10px] border px-4 text-[13.5px] font-semibold ${
+                agrupar
+                  ? 'border-[#2c5fb3] bg-[#e8edf8] text-[#2c4f9e]'
+                  : 'border-[#c9d9f0] bg-white text-[#14223d] hover:border-[#2c5fb3] hover:text-[#2c5fb3]'
+              }`}
+            >
+              Agrupar por cliente
+            </button>
+            <button
+              type="button"
               onClick={() => setMaisFiltros((v) => !v)}
               className="h-10 rounded-[10px] border border-[#c9d9f0] bg-white px-4 text-[13.5px] font-semibold text-[#14223d] hover:border-[#2c5fb3] hover:text-[#2c5fb3]"
             >
@@ -1004,7 +1042,7 @@ const MeusRegistros = () => {
           )}
 
           <div className="mt-4 overflow-x-auto rounded-2xl border border-[#d6e3f5] bg-white">
-            <div className="min-w-[1060px]">
+            <div className="min-w-[1180px]">
               <div
                 className="grid h-11 items-center border-b border-[#d6e3f5] bg-[#e6f0fd] px-5 text-[12px] font-bold uppercase tracking-[0.04em] text-[#2c5fb3]"
                 style={{ gridTemplateColumns: colunas }}
@@ -1019,10 +1057,21 @@ const MeusRegistros = () => {
                   />
                 )}
                 <span>Cliente</span><span>Criado por</span><span>Corretor</span><span>Empreendimento</span><span className="pr-7 text-right">Valor de venda</span>
-                <span>Pró-soluto</span><span>Status</span><span>Data</span><span />
+                <span>Pró-soluto</span><span>Status</span><span>Etapa no CV</span><span>Data</span><span />
               </div>
 
-              {filtered.map((simulacao) => {
+              {(agrupar ? agruparPorCliente(filtered) : [{ chave: '', nome: '', cpf: '', itens: filtered }]).map((grupo) => (
+                <Fragment key={grupo.chave || 'todas'}>
+                {agrupar && (
+                  <div className="flex items-baseline gap-3 border-t border-[#d6e3f5] bg-[#f4f8fd] px-5 py-2.5">
+                    <span className="text-[14px] font-bold text-[#0d1b33]">{grupo.nome}</span>
+                    {grupo.cpf && <span className="text-[13px] text-[#74849c]">CPF {grupo.cpf}</span>}
+                    <span className="text-[13px] text-[#74849c]">
+                      · {grupo.itens.length} {grupo.itens.length === 1 ? 'simulação' : 'simulações'}
+                    </span>
+                  </div>
+                )}
+                {grupo.itens.map((simulacao) => {
                 const status = (simulacao.status || 'rascunho') as keyof typeof CHIP_STATUS;
                 const chip = CHIP_STATUS[status] ?? CHIP_STATUS.rascunho;
                 const ps = simulacao.pro_soluto_final || 0;
@@ -1114,6 +1163,28 @@ const MeusRegistros = () => {
                         />
                       )}
                     </div>
+                    <div className="min-w-0 pr-3 text-sm leading-tight text-[#44546e]">
+                      {simulacao.cv_etapa ? (
+                        <>
+                          {(() => {
+                            const cor = corDaEtapaCv(simulacao.cv_etapa, !!simulacao.cv_vendido_em);
+                            return (
+                              <span
+                                className="inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-[3px] text-[12px] font-semibold"
+                                style={{ background: cor.fundo, color: cor.texto }}
+                                title={simulacao.cv_etapa}
+                              >
+                                <span className="h-1.5 w-1.5 flex-none rounded-full" style={{ background: cor.ponto }} />
+                                <span className="truncate">{simulacao.cv_etapa}</span>
+                              </span>
+                            );
+                          })()}
+                          {simulacao.cv_etapa_em && <div className="mt-1 text-[12px] text-[#74849c]">{dataDaEtapa(simulacao.cv_etapa_em)}</div>}
+                        </>
+                      ) : (
+                        <span className="text-[#9aa8bc]">—</span>
+                      )}
+                    </div>
                     <div className="text-sm text-[#44546e]">
                       {format(new Date(simulacao.created_at), 'dd/MM/yyyy', { locale: ptBR })}
                     </div>
@@ -1121,6 +1192,11 @@ const MeusRegistros = () => {
                       <SimulacaoAcoesDialog
                         cliente={simulacao.cliente_nome}
                         empreendimento={simulacao.empreendimento}
+                        etapaCv={simulacao.cv_etapa ? {
+                          etapa: simulacao.cv_etapa,
+                          desde: dataDaEtapa(simulacao.cv_etapa_em) || undefined,
+                          vendidoEm: dataDaEtapa(simulacao.cv_vendido_em) || undefined,
+                        } : null}
                         aberto={acoesAbertas === simulacao.id}
                         onAbertoChange={(v) => setAcoesAbertas(v ? simulacao.id : null)}
                         gatilho={
@@ -1162,6 +1238,8 @@ const MeusRegistros = () => {
                   </div>
                 );
               })}
+                </Fragment>
+              ))}
 
               {filtered.length === 0 && (
                 <div className="border-t border-[#eef2f8] px-5 py-14 text-center">

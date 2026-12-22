@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { useProposal } from '@/contexts/ProposalContext';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -36,13 +36,18 @@ import {
 import { useEmpreendimentoData } from '@/hooks/useEmpreendimentoData';
 import { useToast } from '@/hooks/use-toast';
 import { useManualFlowEditor, type ManualFlowRow } from '@/hooks/useManualFlowEditor';
-import { resumoEntrada, linhasVisiveis, entradaDoMes, taxaObraDoMes, lancamentoExcedeLimite, parcelasDisponiveis, mesDentroDoPrazo, LIMITE_PADRAO_PARCELAS_ENTRADA, MES_MAXIMO_FLUXO } from '@/lib/parcelasEntrada';
+import { resumoEntrada, linhasVisiveis, entradaDoMes, taxaObraDoMes, lancamentoExcedeLimite, parcelasDisponiveis, mesDentroDoPrazo, LIMITE_PADRAO_PARCELAS_ENTRADA, MES_MAXIMO_FLUXO, contarParcelas, serieInicialMaxima } from '@/lib/parcelasEntrada';
 import { FlowBalanceSummary } from './FlowBalanceSummary';
 import { BarraParcelasEntrada } from './BarraParcelasEntrada';
 import { FlowChart } from './FlowChart';
 import { tipoDaSimulacao } from '@/lib/tiposDeVenda';
 
-export function CalculationsStep() {
+interface CalculationsStepProps {
+  /** Simulação nova (não salva nem duplicada): a entrada já vem parcelada no máximo do empreendimento. */
+  simulacaoNova?: boolean;
+}
+
+export function CalculationsStep({ simulacaoNova = false }: CalculationsStepProps = {}) {
   const { state, dispatch } = useProposal();
   const { clients, approval_letter, simulation_params, property, intermediary } = state.proposal;
   // Venda Direta não passa por análise de crédito: sem teto/comprometimento de renda,
@@ -163,6 +168,25 @@ export function CalculationsStep() {
     updateRow(mes, 'proSoluto', valor);
   };
 
+  // Simulação nova, sem fluxo guardado ao abrir a etapa: a entrada já vem parcelada no
+  // máximo do empreendimento, com o saldo dividido igualmente. Simulação salva, duplicada
+  // ou reaberta já chega com o fluxo dela e não muda. Roda uma vez só.
+  const ehNovaAoAbrir = useRef(simulacaoNova && state.manualFlow == null);
+  const serieInicialFeita = useRef(false);
+  useEffect(() => {
+    if (!ehNovaAoAbrir.current || serieInicialFeita.current) return;
+    if (isWaitingForEmpreendimento || !isManualMode || originalFlow.length === 0) return;
+    if (contarParcelas(displayFlow) > 0) { serieInicialFeita.current = true; return; }
+    const serie = serieInicialMaxima(balanceSummary.remainingBalance, limiteParcelas);
+    if (!serie) return;
+    serieInicialFeita.current = true;
+    estenderEAplicar(serie.quantidade, () => {
+      lancarSerie({ valor: serie.valor, mesInicial: 1, quantidade: serie.quantidade });
+      if (serie.ultima !== serie.valor) lancarParcela(serie.quantidade, serie.ultima);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isWaitingForEmpreendimento, isManualMode, originalFlow.length, balanceSummary.remainingBalance, limiteParcelas]);
+
   // Persist manual flow to global context so SummaryStep and PDF can use it
   useEffect(() => {
     if (isManualMode) {
@@ -258,6 +282,7 @@ export function CalculationsStep() {
       modalidade: simulation_params.modalidade,
       tipoVenda: tipoDaSimulacao(simulation_params),
       pendencias: simulation_params.pendencias_venda,
+      pendenciasDetalhe: simulation_params.pendencias_detalhe,
     }, true);
   };
 

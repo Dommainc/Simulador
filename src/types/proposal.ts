@@ -93,6 +93,8 @@ export interface SimulationParams {
   tipo_venda?: TipoVenda;
   /** Pendências do cliente, só na Venda Futura (aparecem no termo de ciência do PDF). */
   pendencias_venda?: PendenciaVenda[];
+  /** Providência e prazo-limite (AAAA-MM-DD) de cada pendência, para o termo de ciência. */
+  pendencias_detalhe?: Partial<Record<PendenciaVenda, { providencia: string; prazo: string }>>;
 }
 
 

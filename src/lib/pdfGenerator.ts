@@ -7,7 +7,7 @@ import type { DadosPix } from './pix';
 import { buscarPixDoEmpreendimento } from './pixEmpreendimento';
 import { simulacaoFoiCancelada } from './statusPdf';
 import { tipoDaSimulacao, type PendenciaVenda, type TipoVenda } from './tiposDeVenda';
-import { montarTermoVendaFutura } from './termoVendaFutura';
+import { montarTermoVendaFutura, type DetalhePendencias } from './termoVendaFutura';
 import { clientesParaAssinar, marcadorAssinatura, marcadorTermo } from './marcadoresAssinatura';
 import seloAprovadoUrl from '@/assets/selo-aprovado.png';
 import logoWideUrl from '@/assets/pdf/logo-domma-horizontal.png';
@@ -64,9 +64,11 @@ export interface PdfData {
   tipoVenda?: TipoVenda;
   /** Pendências do cliente, só na Venda Futura (aparecem no termo de ciência). */
   pendencias?: PendenciaVenda[];
+  /** Providência e prazo de cada pendência (termo de ciência). */
+  pendenciasDetalhe?: DetalhePendencias;
 }
 
-type ParamsDoPdf = { tipo_venda?: TipoVenda; pendencias_venda?: PendenciaVenda[] } | undefined;
+type ParamsDoPdf = { tipo_venda?: TipoVenda; pendencias_venda?: PendenciaVenda[]; pendencias_detalhe?: DetalhePendencias } | undefined;
 
 /** A prévia de Aprovações entrega dados_completos crus: o tipo só existe em simulation_params. */
 export function tipoDoPdf(data: PdfData): TipoVenda {
@@ -77,6 +79,11 @@ export function tipoDoPdf(data: PdfData): TipoVenda {
 export function pendenciasDoPdf(data: PdfData): PendenciaVenda[] {
   const params = (data as { simulation_params?: ParamsDoPdf }).simulation_params;
   return data.pendencias ?? params?.pendencias_venda ?? [];
+}
+
+export function detalheDoPdf(data: PdfData): DetalhePendencias {
+  const params = (data as { simulation_params?: ParamsDoPdf }).simulation_params;
+  return data.pendenciasDetalhe ?? params?.pendencias_detalhe ?? {};
 }
 
 /**
@@ -395,7 +402,8 @@ function renderCover(doc: jsPDF, data: PdfData, a: Assets): { y: number; onCover
   campoAjustado('Corretor:', inter.corretor_name || '—', CI[0], y + 44, 144);
   campoAjustado('Gerente:', gerenteParaPdf(inter.manager_name) || '—', CI[1], y + 44, 147);
   campoAjustado('Coordenador:', inter.coordinator_name || '—', CI[2], y + 44, 130);
-  campoAjustado('CCA:', inter.cca_company_name || '—', CI[0], y + 74, 420);
+  campoAjustado('Imobiliária:', inter.imobiliaria_name || '—', CI[0], y + 74, 144);
+  campoAjustado('CCA:', inter.cca_company_name || '—', CI[1], y + 74, 285);
   y += 106 + 15;
 
   // Limites (a Venda Direta não tem análise de crédito, então não há teto de renda)
@@ -900,6 +908,7 @@ function renderTermoVendaFutura(doc: jsPDF, data: PdfData, a: Assets) {
     bloco: data.property.block || '',
     unidade: data.property.unit || '',
     pendencias: pendenciasDoPdf(data),
+    detalhe: detalheDoPdf(data),
   });
 
   const X = 98;

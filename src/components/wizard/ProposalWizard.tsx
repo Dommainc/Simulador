@@ -24,6 +24,7 @@ import { Check, Home, Lock } from 'lucide-react';
 import { CabecalhoPagina } from '@/components/layout/shell/CabecalhoPagina';
 import { ResumoAoVivo } from './ResumoAoVivo';
 import { etapasDoTipo, tipoDaSimulacao, validarAtoDireta, type PendenciaVenda, type TipoVenda } from '@/lib/tiposDeVenda';
+import type { DetalhePendencias } from '@/lib/termoVendaFutura';
 import { EscolhaTipoVendaDialog } from './EscolhaTipoVendaDialog';
 import { useNavigate } from 'react-router-dom';
 
@@ -219,13 +220,14 @@ function WizardContent({ loadSimulation, simulationId, adiarEscolhaTipo }: Wizar
   const precisaEscolherTipo =
     iniciandoNova && !adiarEscolhaTipo && !state.proposal.simulation_params.tipo_venda;
 
-  const confirmarTipo = (tipo: TipoVenda, pendencias: PendenciaVenda[]) => {
+  const confirmarTipo = (tipo: TipoVenda, pendencias: PendenciaVenda[], detalhe: DetalhePendencias) => {
     dispatch({
       type: 'UPDATE_SIMULATION_PARAMS',
       payload: {
         ...state.proposal.simulation_params,
         tipo_venda: tipo,
         pendencias_venda: tipo === 'futura' ? pendencias : [],
+        pendencias_detalhe: tipo === 'futura' ? detalhe : undefined,
         // Na Venda Direta a modalidade é fixa; PDF e listas que leem `modalidade` seguem valendo.
         ...(tipo === 'direta' ? { modalidade: 'Venda Direta' as const } : {}),
       },
@@ -399,7 +401,7 @@ function WizardContent({ loadSimulation, simulationId, adiarEscolhaTipo }: Wizar
       case 'simulation':
         return <SimulationStep />;
       case 'calculations':
-        return <CalculationsStep />;
+        return <CalculationsStep simulacaoNova={iniciandoNova} />;
       case 'summary':
         return (
           <SummaryStep

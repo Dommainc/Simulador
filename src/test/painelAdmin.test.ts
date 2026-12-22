@@ -17,10 +17,10 @@ const ADMIN: Permissao[] = [
 describe('itens do painel administrativo', () => {
   it('administrador vê todas as áreas; comissões e reserva dependem do contexto', () => {
     const sem = itensVisiveis(ctx(ADMIN)).map((i) => i.id);
-    expect(sem).toEqual(['geral', 'usuarios', 'perfis', 'times', 'simulacoes', 'conferencia', 'empreendimentos', 'cca', 'cv']);
+    expect(sem).toEqual(['geral', 'usuarios', 'perfis', 'times', 'simulacoes', 'conferencia', 'metas', 'empreendimentos', 'cca', 'cv']);
     const com = itensVisiveis(ctx(ADMIN, { gereComissoes: true, configuraReserva: true }));
     expect(com.map((i) => i.id)).toEqual([
-      'geral', 'usuarios', 'perfis', 'times', 'simulacoes', 'conferencia', 'reservas', 'empreendimentos', 'cca', 'cv', 'sienge',
+      'geral', 'usuarios', 'perfis', 'times', 'simulacoes', 'conferencia', 'reservas', 'metas', 'empreendimentos', 'cca', 'cv', 'sienge',
       'regras', 'beneficiarios', 'empresas', 'fixos',
     ]);
     expect(com.find((i) => i.id === 'cv')?.partes.map((p) => p.id)).toEqual(['sincronizacao', 'comissoes']);

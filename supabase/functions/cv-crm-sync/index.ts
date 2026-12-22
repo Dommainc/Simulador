@@ -458,6 +458,19 @@ async function sincronizar(
   );
 
   const idtimeOuNull = (v: unknown) => (v === null || v === undefined ? null : String(v));
+  // Imobiliária do corretor no CV: decide HOUSE/IMOB no campo Imobiliária da simulação.
+  const imobiliariaDoCorretor = (c: any) => {
+    const id = c?.imobiliaria?.idimobiliaria ?? c?.idimobiliaria;
+    // O CV devolve alguns nomes com entidades HTML ("CASA &amp; TAL", "&#38;").
+    const nome = String(c?.imobiliaria?.nome_fantasia ?? c?.imobiliaria?.nome ?? "")
+      .replace(/&#(\d+);/g, (_: string, n: string) => String.fromCharCode(Number(n)))
+      .replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+      .trim();
+    return {
+      cvcrm_imobiliaria_id: id === null || id === undefined || id === "" ? null : String(id),
+      cvcrm_imobiliaria_nome: nome || null,
+    };
+  };
 
   const corretores = todos.filter(
     (c: any) =>
@@ -490,7 +503,7 @@ async function sincronizar(
 
   const { data: perfis, error: erroPerfis } = await sb
     .from("profiles")
-    .select("user_id, full_name, email, cvcrm_corretor_id, cvcrm_idtime, cvcrm_time_nome, is_blocked");
+    .select("user_id, full_name, email, cvcrm_corretor_id, cvcrm_idtime, cvcrm_time_nome, cvcrm_imobiliaria_id, cvcrm_imobiliaria_nome, is_blocked");
   if (erroPerfis) {
     return new Response(
       JSON.stringify({ error: "Não foi possível ler os perfis.", detalhe: erroPerfis.message }),
@@ -556,6 +569,7 @@ async function sincronizar(
       cvcrm_sincronizado_em: agora,
       cvcrm_idtime: idtimeOuNull(encontrado.idtime),
       cvcrm_time_nome: encontrado.time ?? null,
+      ...imobiliariaDoCorretor(encontrado),
     };
     const emailMudou = !!emailNovo && emailNovo !== normalizarEmail(perfil.email);
 
@@ -566,7 +580,9 @@ async function sincronizar(
     if (
       !emailMudou &&
       alteracao.cvcrm_idtime === idtimeOuNull(perfil.cvcrm_idtime) &&
-      alteracao.cvcrm_time_nome === (perfil.cvcrm_time_nome ?? null)
+      alteracao.cvcrm_time_nome === (perfil.cvcrm_time_nome ?? null) &&
+      alteracao.cvcrm_imobiliaria_id === (perfil.cvcrm_imobiliaria_id ?? null) &&
+      alteracao.cvcrm_imobiliaria_nome === (perfil.cvcrm_imobiliaria_nome ?? null)
     ) {
       vinculados.push({ nome: perfil.full_name, idcorretor: idCorretorStr, time: encontrado.time ?? null });
       continue;
@@ -620,6 +636,7 @@ async function sincronizar(
         cvcrm_corretor_id: idCorretorStr,
         cvcrm_idtime: idtimeOuNull(c.idtime),
         cvcrm_time_nome: c?.time ?? null,
+        ...imobiliariaDoCorretor(c),
         cvcrm_sincronizado_em: agora,
       }).eq("user_id", perfilExistente.user_id);
 
@@ -656,6 +673,7 @@ async function sincronizar(
         cvcrm_corretor_id: idCorretorStr,
         cvcrm_idtime: idtimeOuNull(c.idtime),
         cvcrm_time_nome: c?.time ?? null,
+        ...imobiliariaDoCorretor(c),
         cvcrm_sincronizado_em: agora,
       })
       .eq("user_id", novo.user.id);

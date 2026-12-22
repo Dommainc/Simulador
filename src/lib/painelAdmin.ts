@@ -73,6 +73,8 @@ export const ITENS: readonly ItemPainel[] = [
   { id: 'simulacoes', rotulo: 'Simulações', sigla: 'Si', area: 'vendas', visivel: (c) => c.pode('simulacoes.ver_todas') || c.pode('simulacoes.gerenciar_todas') },
   { id: 'conferencia', rotulo: 'Conferência de documentos', sigla: 'Cd', area: 'vendas', visivel: (c) => conferenciaDisponivel && c.pode('conferencia_cv.ver') },
   { id: 'reservas', rotulo: 'Reservas', sigla: 'Rs', area: 'vendas', visivel: (c) => c.configuraReserva },
+  // Meta mensal por gerente: lança quem gerencia todas; a diretoria (ver_todas) acompanha.
+  { id: 'metas', rotulo: 'Metas', sigla: 'Mt', area: 'vendas', visivel: (c) => c.pode('simulacoes.gerenciar_todas') || c.pode('simulacoes.ver_todas') },
 
   { id: 'empreendimentos', rotulo: 'Empreendimentos', sigla: 'Em', area: 'cadastros', visivel: (c) => c.pode('empreendimentos.gerenciar') },
   { id: 'cca', rotulo: 'CCA', sigla: 'CC', area: 'cadastros', visivel: (c) => c.pode('cca.gerenciar') },

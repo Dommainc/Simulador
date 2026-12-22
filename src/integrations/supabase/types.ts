@@ -39,6 +39,39 @@ export type Database = {
   }
   public: {
     Tables: {
+      cv_andamento_config: {
+        Row: {
+          atualizado_em: string
+          id: boolean
+          ref_precadastros: string | null
+          ref_reservas: string | null
+          sincronizado_em: string | null
+          situacoes_conhecidas: Json
+          situacoes_venda: number[]
+          ultimo_erro: string | null
+        }
+        Insert: {
+          atualizado_em?: string
+          id?: boolean
+          ref_precadastros?: string | null
+          ref_reservas?: string | null
+          sincronizado_em?: string | null
+          situacoes_conhecidas?: Json
+          situacoes_venda?: number[]
+          ultimo_erro?: string | null
+        }
+        Update: {
+          atualizado_em?: string
+          id?: boolean
+          ref_precadastros?: string | null
+          ref_reservas?: string | null
+          sincronizado_em?: string | null
+          situacoes_conhecidas?: Json
+          situacoes_venda?: number[]
+          ultimo_erro?: string | null
+        }
+        Relationships: []
+      }
       campaigns: {
         Row: {
           approved_at: string | null
@@ -886,6 +919,11 @@ export type Database = {
           aprovado_por: string | null
           cliente_nome: string
           corretor_user_id: string | null
+          cv_consultado_em: string | null
+          cv_etapa: string | null
+          cv_etapa_em: string | null
+          cv_idreserva: number | null
+          cv_vendido_em: string | null
           created_at: string
           dados_completos: Json | null
           empreendimento: string | null
@@ -904,6 +942,11 @@ export type Database = {
           aprovado_por?: string | null
           cliente_nome: string
           corretor_user_id?: string | null
+          cv_consultado_em?: string | null
+          cv_etapa?: string | null
+          cv_etapa_em?: string | null
+          cv_idreserva?: number | null
+          cv_vendido_em?: string | null
           created_at?: string
           dados_completos?: Json | null
           empreendimento?: string | null
@@ -922,6 +965,11 @@ export type Database = {
           aprovado_por?: string | null
           cliente_nome?: string
           corretor_user_id?: string | null
+          cv_consultado_em?: string | null
+          cv_etapa?: string | null
+          cv_etapa_em?: string | null
+          cv_idreserva?: number | null
+          cv_vendido_em?: string | null
           created_at?: string
           dados_completos?: Json | null
           empreendimento?: string | null

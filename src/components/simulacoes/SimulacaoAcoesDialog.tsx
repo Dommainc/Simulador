@@ -23,9 +23,11 @@ interface Props {
   /** Controle externo de abertura (ex.: clicar na linha da tabela). */
   aberto?: boolean;
   onAbertoChange?: (aberto: boolean) => void;
+  /** Etapa atual do cliente no CV e desde quando (ver lib/andamentoCv). */
+  etapaCv?: { etapa: string; desde?: string; vendidoEm?: string } | null;
 }
 
-export function SimulacaoAcoesDialog({ cliente, empreendimento, acoes, gatilho, aberto: abertoExterno, onAbertoChange }: Props) {
+export function SimulacaoAcoesDialog({ cliente, empreendimento, acoes, gatilho, aberto: abertoExterno, onAbertoChange, etapaCv }: Props) {
   const [abertoInterno, setAbertoInterno] = useState(false);
   const aberto = abertoExterno ?? abertoInterno;
   const setAberto = (valor: boolean) => {
@@ -59,6 +61,14 @@ export function SimulacaoAcoesDialog({ cliente, empreendimento, acoes, gatilho, 
             {cliente || 'Cliente sem nome'}{empreendimento ? ` · ${empreendimento}` : ''}
           </DialogDescription>
         </DialogHeader>
+        {etapaCv?.etapa && (
+          <div className="rounded-md border border-[#d6e3f5] bg-[#f4f8fd] px-3 py-2 text-sm">
+            <span className="text-muted-foreground">Etapa no CV: </span>
+            <b className="text-[#0d1b33]">{etapaCv.etapa}</b>
+            {etapaCv.desde && <span className="text-muted-foreground"> · desde {etapaCv.desde}</span>}
+            {etapaCv.vendidoEm && <div className="mt-0.5 text-[13px] font-semibold text-[#1f7a4d]">Vendido em {etapaCv.vendidoEm}</div>}
+          </div>
+        )}
         <p className="text-sm text-muted-foreground">Escolha a ação que deseja realizar.</p>
         <div className="grid gap-2">
           {disponiveis.map((acao) => (

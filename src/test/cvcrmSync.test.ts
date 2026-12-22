@@ -104,8 +104,9 @@ describe('cv-crm-sync — casa corretor pelo id do CVCRM, não só por e-mail', 
 describe('cv-crm-sync — só grava o perfil quando o vínculo mudou', () => {
   const passo1 = blocoEntre('// ── Passo 1:', '// ── Passo 2:');
 
-  it('lê o time atual de cada perfil para poder comparar', () => {
-    expect(fn).toContain('.select("user_id, full_name, email, cvcrm_corretor_id, cvcrm_idtime, cvcrm_time_nome, is_blocked")');
+  it('lê o time e a imobiliária atuais de cada perfil para poder comparar', () => {
+    expect(fn).toContain('.select("user_id, full_name, email, cvcrm_corretor_id, cvcrm_idtime, cvcrm_time_nome, cvcrm_imobiliaria_id, cvcrm_imobiliaria_nome, is_blocked")');
+    expect(fn).toContain('alteracao.cvcrm_imobiliaria_nome === (perfil.cvcrm_imobiliaria_nome ?? null)');
   });
 
   it('sem mudança de e-mail, time nem nome do time, segue sem UPDATE', () => {
@@ -123,7 +124,8 @@ describe('Meus Registros — a lista não traz dados_completos inteiro', () => {
   const tela = readFileSync(join(process.cwd(), 'src/pages/MeusRegistros.tsx'), 'utf-8');
 
   it('a lista busca só clientes, imóvel e imobiliária dentro de dados_completos', () => {
-    expect(tela).toContain('.select(COLUNAS_DA_LISTA)');
+    expect(tela).toContain('consultar(COLUNAS_DA_LISTA + COLUNAS_DO_ANDAMENTO)');
+    expect(tela).toContain('await consultar(COLUNAS_DA_LISTA)');
     expect(tela).toContain('clientes:dados_completos->clients, imovel:dados_completos->property, imobiliaria:dados_completos->intermediary->>imobiliaria_name');
     const colunas = tela.slice(tela.indexOf('const COLUNAS_DA_LISTA'), tela.indexOf('function registroDaLista'));
     expect(colunas).not.toMatch(/pro_soluto_final, dados_completos/);

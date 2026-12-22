@@ -33,6 +33,7 @@ import {
 import { HistoricoAprovacaoDialog } from '@/components/simulacoes/HistoricoAprovacaoDialog';
 import { corretorVinculado } from '@/lib/corretorVinculado';
 import { tipoDaSimulacao } from '@/lib/tiposDeVenda';
+import { PendenciasDetalhe } from '@/components/wizard/PendenciasDetalhe';
 import { AssinaturaDialog, EtiquetaAssinatura } from '@/components/simulacoes/AssinaturaDialog';
 import { acaoDeAssinatura, type AssinaturaSimulacao } from '@/lib/assinatura';
 import { assinaturaDisponivel, listarAssinaturas } from '@/lib/assinaturaApi';
@@ -196,6 +197,7 @@ export function SummaryStep({ actionsRef, initialSimulationId, somenteLeitura = 
     approvalObservation: approval_letter.approval_observation,
     tipoVenda: tipoDaSimulacao(simulation_params),
     pendencias: simulation_params.pendencias_venda,
+    pendenciasDetalhe: simulation_params.pendencias_detalhe,
   });
 
   const handleDownloadPdf = async () => {
@@ -505,6 +507,15 @@ export function SummaryStep({ actionsRef, initialSimulationId, somenteLeitura = 
           )}
         </div>
       </div>
+
+      {tipoDaSimulacao(simulation_params) === 'futura' && (
+        <PendenciasDetalhe
+          pendencias={simulation_params.pendencias_venda ?? []}
+          detalhe={simulation_params.pendencias_detalhe}
+          somenteLeitura={somenteLeitura || sentForApproval}
+          onChange={(detalhe) => dispatch({ type: 'UPDATE_SIMULATION_PARAMS', payload: { ...simulation_params, pendencias_detalhe: detalhe } })}
+        />
+      )}
 
       {/* Resumo Financeiro - 5 campos específicos */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">

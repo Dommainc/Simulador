@@ -31,8 +31,8 @@ describe('corretor vinculado', () => {
 
   it('Meus registros busca também as simulações em que o usuário é o corretor vinculado', () => {
     const registros = ler('src/pages/MeusRegistros.tsx');
-    expect(registros).toContain('query.or(`user_id.eq.${user.id},corretor_user_id.eq.${user.id}`)');
-    expect(registros).toContain('corretor_user_id.eq.${user.id}`)');
+    expect(registros).toContain('filtro = `user_id.eq.${user.id},corretor_user_id.eq.${user.id}`');
+    expect(registros).toContain('corretor_user_id.eq.${user.id}`;');
     expect(registros).toContain("supabase.rpc('nomes_participantes'");
   });
 

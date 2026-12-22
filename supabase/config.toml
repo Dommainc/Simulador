@@ -17,3 +17,8 @@ verify_jwt = false
 # é conferido no próprio DocuSign.
 [functions.docusign-aviso]
 verify_jwt = false
+
+# Leitura diária do andamento no CV (pg_cron, cabeçalho x-cron-secret). Sem JWT: a função
+# confere o segredo do cron ou o token do usuário logado.
+[functions.cv-andamento]
+verify_jwt = false

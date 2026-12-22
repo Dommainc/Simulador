@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { AndamentoCvConfig } from '@/components/admin/AndamentoCvConfig';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -356,6 +357,7 @@ export default function AdminSincronizacao() {
 
   return (
     <div className="space-y-5">
+      <AndamentoCvConfig podeAgir={podeAgir} />
       {/* Estado da automação — o essencial em uma linha; o histórico completo é opcional */}
       <Card>
         <CardHeader className="pb-3">

@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ArrowRight, Map as MapIcon, Zap } from 'lucide-react';
+import { ArrowRight, Download, Loader2, Map as MapIcon, Zap } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -9,7 +9,9 @@ import { CurrencyInput } from '@/components/ui/currency-input';
 import { useAuth } from '@/contexts/AuthContext';
 import { useEmpreendimentoData } from '@/hooks/useEmpreendimentoData';
 import { formatCurrency } from '@/lib/calculations';
-import { acharEmpreendimentoPorNome, calcularSimulacaoRapida, montarDadosRapida, type UnidadeDoMapa } from '@/lib/simulacaoRapida';
+import { acharEmpreendimentoPorNome, calcularSimulacaoRapida, descontoValido, LIMITE_DESCONTO, montarDadosRapida, type UnidadeDoMapa } from '@/lib/simulacaoRapida';
+import { baixarPdfSimulacaoRapida, type LinhaFluxoRapido } from '@/lib/pdfSimulacaoRapida';
+import { useToast } from '@/hooks/use-toast';
 import { FluxoRapido } from '@/components/simulacoes/FluxoRapido';
 
 const MAX_DIGITOS = 8;
@@ -51,6 +53,10 @@ export default function SimulacaoRapida() {
   const [subsidio, setSubsidio] = useState(0);
   const [fgts, setFgts] = useState(0);
   const [ato, setAto] = useState(0);
+  const [desconto, setDesconto] = useState(0);
+  const fluxoRef = useRef<LinhaFluxoRapido[]>([]);
+  const [gerandoPdf, setGerandoPdf] = useState(false);
+  const { toast } = useToast();
   const [comAvalista, setComAvalista] = useState(false);
   const [comDocumentacao, setComDocumentacao] = useState(false);
 
@@ -67,10 +73,10 @@ export default function SimulacaoRapida() {
       unidadeDoMapa
         ? montarDadosRapida(
             { ...unidadeDoMapa, empreendimento_id: empreendimentoId },
-            { financiamento, subsidio, fgts, ato, comAvalista, comDocumentacao, primeiraPrestacao },
+            { financiamento, subsidio, fgts, ato, comAvalista, comDocumentacao, primeiraPrestacao, desconto },
           )
         : null,
-    [unidadeDoMapa, empreendimentoId, financiamento, subsidio, fgts, ato, comAvalista, comDocumentacao, primeiraPrestacao],
+    [unidadeDoMapa, empreendimentoId, financiamento, subsidio, fgts, ato, comAvalista, comDocumentacao, primeiraPrestacao, desconto],
   );
 
   const r = useMemo(
@@ -78,10 +84,36 @@ export default function SimulacaoRapida() {
       calcularSimulacaoRapida({
         valorImovel: unidadeDoMapa?.sale_value ?? 0,
         valorAvaliacao: unidadeDoMapa?.appraisal_value,
-        renda, financiamento, subsidio, fgts, ato, comAvalista, comDocumentacao,
+        renda, financiamento, subsidio, fgts, ato, comAvalista, comDocumentacao, desconto,
       }),
-    [unidadeDoMapa, renda, financiamento, subsidio, fgts, ato, comAvalista, comDocumentacao],
+    [unidadeDoMapa, renda, financiamento, subsidio, fgts, ato, comAvalista, comDocumentacao, desconto],
   );
+
+  const baixarPdf = async () => {
+    if (!unidadeDoMapa) return;
+    setGerandoPdf(true);
+    try {
+      await baixarPdfSimulacaoRapida({
+        empreendimento: unidadeDoMapa.empreendimento_name ?? '',
+        bloco: unidadeDoMapa.bloco,
+        unidade: unidadeDoMapa.unit,
+        valorVenda: unidadeDoMapa.sale_value,
+        desconto: r.desconto,
+        valorFinal: r.valorFinal,
+        financiamento, subsidio, fgts,
+        documentacao: r.documentacao,
+        ato: r.atoEfetivo,
+        proSoluto: r.proSoluto,
+        renda,
+        tetoMensal: r.tetoMensal,
+        fluxo: fluxoRef.current,
+      });
+    } catch {
+      toast({ variant: 'destructive', title: 'Não foi possível gerar o PDF', description: 'Tente de novo em instantes.' });
+    } finally {
+      setGerandoPdf(false);
+    }
+  };
 
   const escolherNoMapa = () => navigate('/dashboard/mapa-disponibilidade', { state: { modo: 'rapida' } });
 
@@ -153,6 +185,9 @@ export default function SimulacaoRapida() {
                 <Campo rotulo="Ato">
                   <CurrencyInput value={ato} onChange={setAto} maxDigits={MAX_DIGITOS} />
                 </Campo>
+                <Campo rotulo="Desconto" dica={`Até ${formatCurrency(LIMITE_DESCONTO)}, como na simulação completa.`}>
+                  <CurrencyInput value={desconto} onChange={(v) => setDesconto(descontoValido(v))} maxDigits={MAX_DIGITOS} />
+                </Campo>
                 <div className="flex flex-wrap items-center gap-x-8 gap-y-3 border-t border-[#eef2f8] pt-4 sm:col-span-2 xl:col-span-3">
                   <div className="flex items-center gap-2">
                     <Switch id="rapida-avalista" checked={comAvalista} onCheckedChange={setComAvalista} />
@@ -169,11 +204,21 @@ export default function SimulacaoRapida() {
             <Card>
               <CardContent className="flex flex-col gap-4 p-5">
                 <div className="border-b border-[#eef2f8] pb-2">
+                  {r.desconto > 0 && <Linha rotulo="Desconto" valor={formatCurrency(r.desconto)} />}
+                  {r.desconto > 0 && <Linha rotulo="Valor final" valor={formatCurrency(r.valorFinal)} />}
                   {r.documentacao > 0 && <Linha rotulo="Documentação" valor={formatCurrency(r.documentacao)} />}
                   <Linha rotulo="Total a pagar na entrada" valor={formatCurrency(r.totalAPagar)} />
                   <Linha rotulo="Ato" valor={formatCurrency(r.atoEfetivo)} />
                   <Linha rotulo="Pró-soluto a parcelar" valor={formatCurrency(r.proSoluto)} destaque />
                 </div>
+                <Button
+                  className="w-full gap-2"
+                  onClick={baixarPdf}
+                  disabled={gerandoPdf || unidadeDoMapa.sale_value <= 0}
+                >
+                  {gerandoPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                  Baixar PDF
+                </Button>
                 {can('simulacoes.criar_livre') && (
                   <Button
                     variant="outline"
@@ -201,6 +246,7 @@ export default function SimulacaoRapida() {
                   approvalLetter={dados.approvalLetter}
                   simulationParams={dados.simulationParams}
                   renda={renda}
+                  onFluxo={(l) => { fluxoRef.current = l; }}
                 />
               ) : (
                 <p className="py-8 text-center text-sm text-[#74849c]">Escolha uma unidade com valor de venda para ver o fluxo.</p>

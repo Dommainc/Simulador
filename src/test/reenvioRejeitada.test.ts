@@ -17,3 +17,11 @@ describe('simulação rejeitada pode ser corrigida e reenviada', () => {
     expect(resumo).not.toContain(".update({ status: 'aguardando_aprovacao' })");
   });
 });
+
+describe('salvar simulação de outra pessoa', () => {
+  it('edita com update (o upsert cai na regra de criação do banco, que só aceita o autor)', () => {
+    expect(resumo).toContain(".update(simulationData as any).eq('id', savedSimulationId)");
+    expect(resumo).toContain('.insert(simulationData as any)');
+    expect(resumo).not.toContain('.upsert(');
+  });
+});

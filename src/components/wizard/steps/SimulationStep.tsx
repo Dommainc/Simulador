@@ -362,7 +362,7 @@ export function SimulationStep() {
                 className="bg-muted cursor-not-allowed"
               />
               <p className="text-xs text-muted-foreground">
-                Data atual do sistema (somente leitura)
+                Primeiro dia do mês seguinte (somente leitura)
               </p>
             </div>
             {/* O prazo de parcelas do pró-soluto deixou de ser configurado aqui: a

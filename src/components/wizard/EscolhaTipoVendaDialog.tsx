@@ -95,7 +95,7 @@ export function EscolhaTipoVendaDialog({ onConfirmar, onCancelar }: Props) {
               </p>
             )}
             <div className="mt-3">
-              <PendenciasDetalhe pendencias={pendencias} detalhe={detalhe} onChange={setDetalhe} compacto />
+              <PendenciasDetalhe pendencias={pendencias} detalhe={detalhe} onChange={setDetalhe} />
             </div>
           </fieldset>
         )}

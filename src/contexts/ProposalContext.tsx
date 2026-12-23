@@ -16,8 +16,8 @@ function generateId(): string {
   return Math.random().toString(36).substring(2, 15) + Date.now().toString(36);
 }
 
-function getFirstDayNextMonth(): string {
-  const now = new Date();
+/** Início do fluxo: dia 1º do mês seguinte ao de hoje. */
+export function getFirstDayNextMonth(now: Date = new Date()): string {
   const firstOfNext = new Date(now.getFullYear(), now.getMonth() + 1, 1);
   const y = firstOfNext.getFullYear();
   const m = String(firstOfNext.getMonth() + 1).padStart(2, '0');

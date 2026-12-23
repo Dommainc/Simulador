@@ -33,7 +33,6 @@ import {
 import { HistoricoAprovacaoDialog } from '@/components/simulacoes/HistoricoAprovacaoDialog';
 import { corretorVinculado } from '@/lib/corretorVinculado';
 import { tipoDaSimulacao } from '@/lib/tiposDeVenda';
-import { PendenciasDetalhe } from '@/components/wizard/PendenciasDetalhe';
 import { AssinaturaDialog, EtiquetaAssinatura } from '@/components/simulacoes/AssinaturaDialog';
 import { acaoDeAssinatura, type AssinaturaSimulacao } from '@/lib/assinatura';
 import { assinaturaDisponivel, listarAssinaturas } from '@/lib/assinaturaApi';
@@ -289,16 +288,13 @@ export function SummaryStep({ actionsRef, initialSimulationId, somenteLeitura = 
 
 
       const isUpdating = !!savedSimulationId;
-      const payload = {
-        ...(savedSimulationId ? { id: savedSimulationId } : {}),
-        ...simulationData,
-      };
-
-      const { data: persisted, error } = await supabase
-        .from('simulacoes')
-        .upsert(payload as any)
-        .select('id')
-        .single();
+      // Editar é UPDATE, não upsert: o upsert também passa pela regra de criação do banco, que só
+      // aceita o próprio autor, e recusava quem edita a simulação de outra pessoa.
+      const tabela = supabase.from('simulacoes');
+      const gravacao = savedSimulationId
+        ? tabela.update(simulationData as any).eq('id', savedSimulationId)
+        : tabela.insert(simulationData as any);
+      const { data: persisted, error } = await gravacao.select('id').single();
       if (error) throw error;
 
       setSavedSimulationId(persisted!.id);
@@ -507,15 +503,6 @@ export function SummaryStep({ actionsRef, initialSimulationId, somenteLeitura = 
           )}
         </div>
       </div>
-
-      {tipoDaSimulacao(simulation_params) === 'futura' && (
-        <PendenciasDetalhe
-          pendencias={simulation_params.pendencias_venda ?? []}
-          detalhe={simulation_params.pendencias_detalhe}
-          somenteLeitura={somenteLeitura || sentForApproval}
-          onChange={(detalhe) => dispatch({ type: 'UPDATE_SIMULATION_PARAMS', payload: { ...simulation_params, pendencias_detalhe: detalhe } })}
-        />
-      )}
 
       {/* Resumo Financeiro - 5 campos específicos */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">

@@ -432,6 +432,7 @@ const MeusRegistros = () => {
       ...simulacao.dados_completos,
       isManualMode: hasManualFlow,
       flow: hasManualFlow ? simulacao.dados_completos.flow : (simulacao.dados_completos.flow ?? []),
+      _travada: ['aguardando_aprovacao', 'aprovada', 'cancelada'].includes(simulacao.status),
     };
     navigate('/dashboard/nova-simulacao', { state: { loadSimulation, simulationId: simulacao.id } });
   };

@@ -8,6 +8,19 @@ import {
 } from '@/data/empreendimentos';
 import { buildPaymentDate, parseDataLocal } from '@/lib/calculations';
 
+/**
+ * Recoloca as datas de um fluxo salvo a partir de um novo início (mês 1 = mês do início).
+ * Os valores não mudam. Usado ao abrir ou duplicar: o fluxo guardado traz as datas antigas.
+ */
+export function redatarFluxo<T extends { month: number; date: string }>(fluxo: T[], inicio: string, diaDoVencimento = 15): T[] {
+  const base = parseDataLocal(inicio);
+  return fluxo.map((linha) => {
+    const alvo = base.getMonth() + (linha.month - 1);
+    const data = buildPaymentDate(base.getFullYear() + Math.floor(alvo / 12), alvo % 12, diaDoVencimento);
+    return { ...linha, date: data.toISOString().split('T')[0] };
+  });
+}
+
 export interface ProSolutoFlowRow {
   month: number;
   date: string;

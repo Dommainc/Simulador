@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { escopoDeSimulacoes } from '@/lib/permissoes';
-import { useProposal, ProposalProvider } from '@/contexts/ProposalContext';
+import { useProposal, ProposalProvider, getFirstDayNextMonth } from '@/contexts/ProposalContext';
+import { redatarFluxo } from '@/lib/proSolutoCalculations';
 import { CVCRMLockProvider, useCVCRMLock } from '@/contexts/CVCRMLockContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
@@ -96,16 +97,19 @@ function WizardContent({ loadSimulation, simulationId, adiarEscolhaTipo }: Wizar
         if (data.property) dispatch({ type: 'UPDATE_PROPERTY', payload: data.property });
         if (data.intermediary) dispatch({ type: 'UPDATE_INTERMEDIARY', payload: data.intermediary });
         if (data.approval_letter) dispatch({ type: 'UPDATE_APPROVAL_LETTER', payload: data.approval_letter });
+        const inicio = getFirstDayNextMonth();
         if (data.simulation_params) dispatch({
           type: 'UPDATE_SIMULATION_PARAMS',
           payload: {
             ...data.simulation_params,
-            simulation_start_date: new Date().toISOString().split('T')[0],
+            simulation_start_date: inicio,
           },
         });
         if (data.precadastro_id) dispatch({ type: 'SET_PRECADASTRO', payload: String(data.precadastro_id) });
         if (data.isManualMode && data.flow) {
-          dispatch({ type: 'UPDATE_MANUAL_FLOW', payload: { isManualMode: true, flow: data.flow } });
+          // Enviada ou aprovada mantém as datas com que foi analisada.
+          const flow = data._travada ? data.flow : redatarFluxo(data.flow, inicio, data.simulation_params?.payment_day);
+          dispatch({ type: 'UPDATE_MANUAL_FLOW', payload: { isManualMode: true, flow } });
         }
         // Cópia vinda do Duplicar: os campos atualizados pelo CV ficam travados, como na busca manual.
         if (Array.isArray(data._camposTravados) && data._camposTravados.length > 0) {

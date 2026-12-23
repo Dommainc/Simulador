@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  calcularAndamento, dataDoCv, juntarSituacoes, lerTudo, novaReferencia, precisaAtualizar, sincronizarAndamento,
+  calcularAndamento, comEspera, dataDoCv, LimiteDoCv, limitouConsultas, juntarSituacoes, lerTudo, novaReferencia, precisaAtualizar, sincronizarAndamento,
   type ConfigAndamento, type LerPagina, type SimulacaoComPre,
 } from '../../supabase/functions/_shared/andamentoCv';
 
@@ -89,6 +89,47 @@ describe('andamento no CV: leitura e referência', () => {
     expect(precisaAtualizar(null, agora)).toBe(true);
     expect(precisaAtualizar('2026-12-18T11:45:00Z', agora)).toBe(false);
     expect(precisaAtualizar('2026-12-18T11:29:00Z', agora)).toBe(true);
+  });
+});
+
+describe('andamento no CV: limite de consultas', () => {
+  const vazia = { dados: [], total_de_paginas: 1 };
+
+  it('espera e tenta de novo quando o CV limita', async () => {
+    const esperas: number[] = [];
+    let n = 0;
+    const ler = comEspera(async () => { if (++n < 3) throw new LimiteDoCv('429'); return vazia; }, async (ms) => { esperas.push(ms); });
+    await expect(ler('/precadastros', 1, null)).resolves.toEqual(vazia);
+    expect(esperas).toEqual([10_000, 25_000]);
+  });
+
+  it('as esperas valem para a rodada toda e depois desiste', async () => {
+    let n = 0;
+    const ler = comEspera(async () => { n++; throw new LimiteDoCv('429'); }, async () => {}, [1, 1]);
+    await expect(ler('/precadastros', 1, null)).rejects.toThrow('429');
+    expect(n).toBe(3);
+    await expect(ler('/reservas', 1, null)).rejects.toThrow('429');
+    expect(n).toBe(4);
+  });
+
+  it('não repete outros erros', async () => {
+    let n = 0;
+    const ler = comEspera(async () => { n++; throw new Error('CV respondeu 500'); }, async () => {});
+    await expect(ler('/reservas', 1, null)).rejects.toThrow('500');
+    expect(n).toBe(1);
+  });
+
+  it('reconhece o limite pelo código ou pelo texto', () => {
+    expect(limitouConsultas(429, '')).toBe(true);
+    expect(limitouConsultas(403, 'Too many requests')).toBe(true);
+    expect(limitouConsultas(200, 'too many requests')).toBe(false);
+  });
+
+  it('depois de uma falha, libera nova tentativa em 3 minutos', () => {
+    const agora = new Date('2026-12-18T12:00:00Z');
+    expect(precisaAtualizar('2026-12-18T11:58:00Z', agora, 'CV respondeu 429')).toBe(false);
+    expect(precisaAtualizar('2026-12-18T11:57:00Z', agora, 'CV respondeu 429')).toBe(true);
+    expect(precisaAtualizar('2026-12-18T11:57:00Z', agora, null)).toBe(false);
   });
 });
 

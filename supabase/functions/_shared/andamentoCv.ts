@@ -80,6 +80,40 @@ export function dataDoCv(v: unknown): string | null {
   return new Date(`${a}-${me}-${d}T${h}:${mi}:${s}-03:00`).toISOString();
 }
 
+/** O CV recusou por excesso de consultas (aceita cerca de 20 por minuto, somando todo o sistema). */
+export class LimiteDoCv extends Error {}
+
+/** O CV avisa o limite com 429 ou, às vezes, só no texto da resposta. */
+export const limitouConsultas = (status: number, corpo: string) =>
+  status === 429 || (status !== 200 && /too many requests/i.test(corpo));
+
+/** Esperas entre tentativas. Somam mais de um minuto, a janela do limite do CV. */
+export const ESPERAS_LIMITE_MS = [10_000, 25_000, 40_000];
+
+/**
+ * Repete a leitura quando o CV limita as consultas (a tela inicial abre o mapa ao mesmo tempo,
+ * que gasta o limite sozinho). As esperas valem para a rodada toda, não por página, para não
+ * passar do tempo da função. Outros erros não são repetidos.
+ */
+export function comEspera(
+  ler: LerPagina,
+  esperar: (ms: number) => Promise<unknown> = (ms) => new Promise((ok) => setTimeout(ok, ms)),
+  esperas: number[] = ESPERAS_LIMITE_MS,
+): LerPagina {
+  const restantes = [...esperas];
+  return async <T>(caminho: '/precadastros' | '/reservas', pagina: number, aPartirDe: string | null) => {
+    for (;;) {
+      try {
+        return await ler<T>(caminho, pagina, aPartirDe);
+      } catch (e) {
+        const ms = e instanceof LimiteDoCv ? restantes.shift() : undefined;
+        if (ms === undefined) throw e;
+        await esperar(ms);
+      }
+    }
+  };
+}
+
 /** Lê todas as páginas de um recurso do CVDW a partir de uma referência. */
 export async function lerTudo<T>(ler: LerPagina, caminho: '/precadastros' | '/reservas', aPartirDe: string | null): Promise<T[]> {
   const primeira = await ler<T>(caminho, 1, aPartirDe);
@@ -252,11 +286,12 @@ export async function sincronizarAndamento(dep: DependenciasAndamento): Promise<
   return { precadastrosLidos: pres.length, reservasLidas: reservas.length, simulacoesAtualizadas: atualizacoes.length, novasVendas };
 }
 
-/** Atualização pedida pela tela: só se a última leitura tem mais de 30 minutos. */
+/** Atualização pedida pela tela: 30 minutos após uma leitura boa, 3 após uma que falhou. */
 export const INTERVALO_MINIMO_MS = 30 * 60 * 1000;
+export const INTERVALO_APOS_FALHA_MS = 3 * 60 * 1000;
 
-export function precisaAtualizar(sincronizadoEm: string | null | undefined, agora: Date = new Date()): boolean {
+export function precisaAtualizar(sincronizadoEm: string | null | undefined, agora: Date = new Date(), ultimoErro: string | null = null): boolean {
   if (!sincronizadoEm) return true;
   const t = new Date(sincronizadoEm).getTime();
-  return !Number.isFinite(t) || agora.getTime() - t >= INTERVALO_MINIMO_MS;
+  return !Number.isFinite(t) || agora.getTime() - t >= (ultimoErro ? INTERVALO_APOS_FALHA_MS : INTERVALO_MINIMO_MS);
 }

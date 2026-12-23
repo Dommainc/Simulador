@@ -4,13 +4,13 @@
  * Quem chama:
  *  - a rotina diária (pg_cron), com o cabeçalho x-cron-secret;
  *  - a tela Meus registros, com a sessão do usuário. Nesse caso só roda se a última leitura
- *    tem mais de 30 minutos; a resposta traz só contagens, nunca dados de clientes.
+ *    tem mais de 30 minutos (3, se ela falhou); a resposta traz só contagens, nunca dados de clientes.
  */
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import { lerResposta, montarRequisicao } from "../_shared/comissoes/cvHttp.ts";
-import { precisaAtualizar, sincronizarAndamento, type LerPagina } from "../_shared/andamentoCv.ts";
-import { bancoDoAndamento } from "../_shared/andamentoCvBanco.ts";
+import { comEspera, LimiteDoCv, limitouConsultas, precisaAtualizar, sincronizarAndamento, type LerPagina } from "../_shared/andamentoCv.ts";
+import { bancoDoAndamento, reservarRodada } from "../_shared/andamentoCvBanco.ts";
 
 const env = (nome: string) => (Deno.env.get(nome) ?? "").trim();
 
@@ -70,10 +70,15 @@ const lerDoCvdw: LerPagina = async (caminho, pagina, aPartirDe) => {
   const r = await getComCorpo(
     hostDoCV(env("CVCRM_DOMAIN")),
     `/api/v1/cvdw${caminho}`,
-    { email: env("CVCRM_EMAIL"), token: env("CVCRM_TOKEN"), accept: "application/json", "content-type": "application/json" },
+    { email: env("CVCRM_EMAIL"), token: env("CVCRM_TOKEN_V3") || env("CVCRM_TOKEN"), accept: "application/json", "content-type": "application/json" },
     JSON.stringify(parametros),
   );
   if (r.status === 204) return { dados: [], total_de_paginas: 0 };
+  if (r.status !== 200) {
+    const limites = Object.entries(r.headers).filter(([k]) => /retry|rate|limit/.test(k)).map(([k, v]) => `${k}=${v}`).join(" ");
+    console.log(`[cv-andamento] CV ${r.status} em ${caminho} pág. ${pagina}: ${r.corpo.replace(/\s+/g, " ").slice(0, 200)} ${limites}`);
+  }
+  if (limitouConsultas(r.status, r.corpo)) throw new LimiteDoCv(`CV respondeu ${r.status} em ${caminho}`);
   if (r.status !== 200) throw new Error(`CV respondeu ${r.status} em ${caminho}`);
   const j = JSON.parse(r.corpo || "{}");
   return { dados: Array.isArray(j?.dados) ? j.dados : [], total_de_paginas: Number(j?.total_de_paginas) || 0 };
@@ -93,7 +98,7 @@ serve(async (req) => {
   if (segredo && recebido) {
     if (recebido !== segredo) return json(401, { error: "Unauthorized" });
     try {
-      return json(200, await sincronizarAndamento({ ...banco, ler: lerDoCvdw }));
+      return json(200, await sincronizarAndamento({ ...banco, ler: comEspera(lerDoCvdw) }));
     } catch (e) {
       console.log("[cv-andamento] falha na rotina:", (e as Error)?.message ?? e);
       return json(502, { error: "Falha ao ler o CV" });
@@ -107,9 +112,10 @@ serve(async (req) => {
   if (error || !data?.user) return json(401, { error: "Unauthorized" }, h);
 
   try {
-    const { data: cfg } = await admin.from("cv_andamento_config").select("sincronizado_em").eq("id", true).maybeSingle();
-    if (!precisaAtualizar(cfg?.sincronizado_em)) return json(200, { atualizado: false, sincronizado_em: cfg?.sincronizado_em }, h);
-    const resumo = await sincronizarAndamento({ ...banco, ler: lerDoCvdw });
+    const { data: cfg } = await admin.from("cv_andamento_config").select("sincronizado_em, ultimo_erro").eq("id", true).maybeSingle();
+    if (!precisaAtualizar(cfg?.sincronizado_em, new Date(), cfg?.ultimo_erro)) return json(200, { atualizado: false, sincronizado_em: cfg?.sincronizado_em }, h);
+    if (!(await reservarRodada(admin, cfg?.sincronizado_em ?? null))) return json(200, { atualizado: false }, h);
+    const resumo = await sincronizarAndamento({ ...banco, ler: comEspera(lerDoCvdw) });
     return json(200, { atualizado: true, ...resumo }, h);
   } catch (e) {
     console.log("[cv-andamento] falha:", (e as Error)?.message ?? e);

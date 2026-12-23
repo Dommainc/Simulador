@@ -7,6 +7,9 @@ const dec = new TextDecoder("utf-8");
 
 export type RespostaHTTP = { status: number; headers: Record<string, string>; corpo: string };
 
+// Já vão na requisição. Repetidos, o CV ignora o corpo (filtro e tamanho de página) e devolve a base toda.
+const FIXOS = new Set(["host", "accept", "accept-encoding", "connection", "content-type", "content-length"]);
+
 /** Bytes de uma requisição GET com corpo. Sempre pede resposta sem compressão e fecha a conexão ao fim. */
 export function montarRequisicao(host: string, caminho: string, headers: Record<string, string>, corpo: string): Uint8Array {
   const bytesCorpo = enc.encode(corpo);
@@ -18,7 +21,7 @@ export function montarRequisicao(host: string, caminho: string, headers: Record<
     "Connection: close",
     "Content-Type: application/json",
     `Content-Length: ${bytesCorpo.length}`,
-    ...Object.entries(headers).map(([k, v]) => `${k}: ${v}`),
+    ...Object.entries(headers).filter(([k]) => !FIXOS.has(k.toLowerCase())).map(([k, v]) => `${k}: ${v}`),
   ];
   const cabecalho = enc.encode(`${linhas.join("\r\n")}\r\n\r\n`);
   const resultado = new Uint8Array(cabecalho.length + bytesCorpo.length);

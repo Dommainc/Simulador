@@ -14,6 +14,16 @@ function exigir<T>(r: { data: T; error: { message: string } | null }): T {
 
 const LOTE = 10;
 
+/**
+ * Reserva a rodada para quem chamou: só um consegue trocar o horário que todos leram. Evita
+ * que duas telas abertas juntas leiam o CV em dobro.
+ */
+export async function reservarRodada(admin: Cliente, sincronizadoEm: string | null): Promise<boolean> {
+  const troca = admin.from('cv_andamento_config').update({ sincronizado_em: new Date().toISOString() }).eq('id', true);
+  const filtrada = sincronizadoEm ? troca.eq('sincronizado_em', sincronizadoEm) : troca.is('sincronizado_em', null);
+  return (exigir(await filtrada.select('id')) as unknown[]).length > 0;
+}
+
 export function bancoDoAndamento(admin: Cliente): Omit<DependenciasAndamento, 'ler' | 'agora'> {
   return {
     async config(): Promise<ConfigAndamento> {

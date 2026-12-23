@@ -13,7 +13,7 @@ import https from 'node:https';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createClient } from '@supabase/supabase-js';
-import { precisaAtualizar, sincronizarAndamento, type LerPagina } from '../supabase/functions/_shared/andamentoCv';
+import { comEspera, LimiteDoCv, limitouConsultas, precisaAtualizar, sincronizarAndamento, type LerPagina } from '../supabase/functions/_shared/andamentoCv';
 import { bancoDoAndamento } from '../supabase/functions/_shared/andamentoCvBanco';
 
 function lerEnv(raiz: string): Record<string, string> {
@@ -52,6 +52,7 @@ function lerDoCvdw(env: Record<string, string>): LerPagina {
       res.on('data', (c) => (texto += c));
       res.on('end', () => {
         if (res.statusCode === 204) return ok({ dados: [], total_de_paginas: 0 });
+        if (limitouConsultas(res.statusCode ?? 0, texto)) return erro(new LimiteDoCv(`CV respondeu ${res.statusCode} em ${caminho}`));
         if (res.statusCode !== 200) return erro(new Error(`CV respondeu ${res.statusCode} em ${caminho}`));
         try {
           const j = JSON.parse(texto || '{}');
@@ -106,10 +107,10 @@ export function andamentoLocal(): Plugin {
 
         try {
           const forcar = /[?&]forcar=1\b/.test(req.url ?? '');
-          const { data: cfg } = await admin.from('cv_andamento_config').select('sincronizado_em').eq('id', true).maybeSingle();
-          if (!forcar && !precisaAtualizar(cfg?.sincronizado_em)) return json(200, { atualizado: false, sincronizado_em: cfg?.sincronizado_em });
+          const { data: cfg } = await admin.from('cv_andamento_config').select('sincronizado_em, ultimo_erro').eq('id', true).maybeSingle();
+          if (!forcar && !precisaAtualizar(cfg?.sincronizado_em, new Date(), cfg?.ultimo_erro)) return json(200, { atualizado: false, sincronizado_em: cfg?.sincronizado_em });
           // Uma leitura por vez: dois cliques seguidos esperam a mesma rodada.
-          rodando ??= sincronizarAndamento({ ...bancoDoAndamento(admin), ler: lerDoCvdw(env) }).finally(() => { rodando = null; });
+          rodando ??= sincronizarAndamento({ ...bancoDoAndamento(admin), ler: comEspera(lerDoCvdw(env)) }).finally(() => { rodando = null; });
           const resumo = await rodando;
           server.config.logger.info(`[andamento-cv] ${JSON.stringify(resumo)}`);
           return json(200, { atualizado: true, ...(resumo as object) });

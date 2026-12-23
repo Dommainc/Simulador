@@ -19,6 +19,13 @@ describe("montarRequisicao", () => {
     expect(cabecalho).toContain(`Content-Length: ${enc.encode(corpo).length}`); // "ç" e "ã" ocupam 2 bytes
     expect(corpoEnviado).toBe(corpo);
   });
+
+  it("não repete cabeçalhos: com Content-Type em dobro o CV ignora o corpo e devolve a base toda", () => {
+    const bytes = montarRequisicao("exemplo.cvcrm.com.br", "/x", { token: "t", accept: "application/json", "content-type": "application/json" }, "{}");
+    const nomes = dec.decode(bytes).split("\r\n\r\n")[0].split("\r\n").slice(1).map((l) => l.split(":")[0].toLowerCase());
+    expect(new Set(nomes).size).toBe(nomes.length);
+    expect(nomes).toContain("token");
+  });
 });
 
 describe("lerResposta", () => {
